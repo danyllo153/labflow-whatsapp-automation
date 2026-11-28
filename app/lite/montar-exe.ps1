@@ -25,9 +25,12 @@ function Ler-Produto($caminho) {
   if (-not $caminho) { return $null }
   if (-not (Test-Path -LiteralPath $caminho)) { throw "Produto nao encontrado: $caminho" }
   $p = Get-Content -Raw -Encoding UTF8 -LiteralPath $caminho | ConvertFrom-Json
-  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}$' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
-  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
-  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe$' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}\z' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
+  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}\z' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
+  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe\z' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  if ($p.nome_pasta -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?\z') { throw "produto.json: nome_pasta e nome reservado do Windows" }
+  if ($p.nome_exe -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?\.exe\z') { throw "produto.json: nome_exe e nome reservado do Windows" }
+  if ($null -ne $p.versao_texto -and $p.versao_texto -notmatch '^[0-9A-Za-z .()/-]{1,40}\z') { throw "produto.json: versao_texto invalida (letras, numeros, espaco, ponto, parenteses, barra, traco)" }
   return $p
 }
 
@@ -49,7 +52,7 @@ if (-not $Saida) { $Saida = Join-Path $Pacote $nomeExe }
 if (Test-Path -LiteralPath $Saida) { Remove-Item -LiteralPath $Saida -Force }
 
 $versao = (Get-Content -LiteralPath (Join-Path $inst "VERSAO.txt") -TotalCount 1).Trim()
-if ($versao -notmatch '^[A-Za-z0-9._-]+$') { throw "Versao com caracteres invalidos: $versao" }
+if ($versao -notmatch '^[A-Za-z0-9._-]+\z') { throw "Versao com caracteres invalidos: $versao" }
 $hash = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($versao))) -replace '-', '').Substring(0, 7).ToLower()
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("lite-exe-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -102,9 +105,11 @@ try {
 } finally { Pop-Location }
 Remove-Item -Recurse -Force $tmp
 if ($prod -and $Rcedit -and (Test-Path -LiteralPath $Rcedit)) {
+  $numerica = "1.0.0.0"
+  if ($prod.versao_texto -match '^\d+(\.\d+){0,3}') { $numerica = $Matches[0] }
   & $Rcedit $Saida --set-version-string "ProductName" $prod.nome_exibicao --set-version-string "FileDescription" $prod.nome_exibicao `
     --set-version-string "InternalName" $prod.nome_exibicao --set-version-string "OriginalFilename" $prod.nome_exe `
-    --set-version-string "CompanyName" "" --set-version-string "LegalCopyright" "" --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $prod.versao_texto
+    --set-version-string "CompanyName" "" --set-version-string "LegalCopyright" "" --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $numerica --set-product-version $numerica
 } elseif ($prod) { Write-Host "Aviso: sem -Rcedit, as propriedades do .exe (descricao, versao) ficam as do modulo do WinRAR." }
 $mb = [math]::Round((Get-Item -LiteralPath $Saida).Length / 1MB, 0)
 Write-Host "Pronto: $Saida ($mb MB). Copie para a pasta de rede do LabFlow (ao lado de dados\) e de dois cliques."

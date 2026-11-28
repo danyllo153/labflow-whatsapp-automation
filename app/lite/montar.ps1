@@ -24,9 +24,12 @@ function Ler-Produto($caminho) {
   if (-not $caminho) { return $null }
   if (-not (Test-Path -LiteralPath $caminho)) { throw "Produto nao encontrado: $caminho" }
   $p = Get-Content -Raw -Encoding UTF8 -LiteralPath $caminho | ConvertFrom-Json
-  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}$' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
-  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
-  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe$' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}\z' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
+  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}\z' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
+  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe\z' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  if ($p.nome_pasta -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?\z') { throw "produto.json: nome_pasta e nome reservado do Windows" }
+  if ($p.nome_exe -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?\.exe\z') { throw "produto.json: nome_exe e nome reservado do Windows" }
+  if ($null -ne $p.versao_texto -and $p.versao_texto -notmatch '^[0-9A-Za-z .()/-]{1,40}\z') { throw "produto.json: versao_texto invalida (letras, numeros, espaco, ponto, parenteses, barra, traco)" }
   return $p
 }
 

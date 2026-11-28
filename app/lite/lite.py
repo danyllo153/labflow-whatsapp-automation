@@ -77,9 +77,23 @@ Esta pasta fica em "dados": a troca da pasta "instalacao" numa atualização nã
 """
 
 
+_RESERVADOS_WINDOWS = re.compile(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?")
+
+
+def _reservado_windows(nome: str) -> bool:
+    """CON, PRN, AUX, NUL, COM1-9, LPT1-9, com ou sem extensão (CON.txt também é reservado)."""
+    return bool(_RESERVADOS_WINDOWS.fullmatch(nome.strip()))
+
+
 def _nome_pasta_valido(texto: object) -> str | None:
-    t = texto.strip() if isinstance(texto, str) else ""
-    return t if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", t) and ".." not in t and not t.endswith((".", " ")) else None
+    t = texto.strip() if isinstance(texto, str) and "\n" not in texto and "\r" not in texto else ""
+    ok = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", t) and ".." not in t and not t.endswith((".", " ")) and not _reservado_windows(t)
+    return t if ok else None
+
+
+def versao_texto_valida(texto: object) -> str | None:
+    t = texto.strip() if isinstance(texto, str) and "\n" not in texto and "\r" not in texto else ""
+    return t if re.fullmatch(r"[0-9A-Za-z .()/-]{1,40}", t) else None
 
 
 def carregar_produto(pasta_programa: Path) -> dict:
@@ -96,10 +110,10 @@ def carregar_produto(pasta_programa: Path) -> dict:
     if _nome_pasta_valido(bruto.get("nome_pasta")):
         produto["nome_pasta"] = _nome_pasta_valido(bruto.get("nome_pasta"))
     exe = nome_valido_de_atalho(bruto.get("nome_exe"))
-    if exe and exe.lower().endswith(".exe") and len(exe) > 4:
+    if exe and exe.lower().endswith(".exe") and len(exe) > 4 and not _reservado_windows(exe[:-4]):
         produto["nome_exe"] = exe
-    if isinstance(bruto.get("versao_texto"), str):
-        produto["versao_texto"] = bruto["versao_texto"].strip()[:40]
+    if versao_texto_valida(bruto.get("versao_texto")):
+        produto["versao_texto"] = versao_texto_valida(bruto.get("versao_texto"))
     return produto
 
 
@@ -1045,7 +1059,8 @@ class Servidor:
         hoje = self.dados.backup / f"{PREFIXO_DADOS}-{dt.date.today():%Y-%m-%d}.dump"
         if not hoje.exists():
             shutil.copyfile(self.dados.dump, hoje)
-        antigos = sorted([*self.dados.backup.glob("labflow-*.dump"), *self.dados.backup.glob(f"{PREFIXO_DADOS}-*.dump")], key=lambda c: (re.search(r"\d{4}-\d{2}-\d{2}", c.name) or re.search(".*", c.name)).group())
+        unicos = {os.path.normcase(str(c.resolve())).casefold(): c for c in [*self.dados.backup.glob("labflow-*.dump"), *self.dados.backup.glob(f"{PREFIXO_DADOS}-*.dump")]}
+        antigos = sorted(unicos.values(), key=lambda c: ((re.search(r"\d{4}-\d{2}-\d{2}", c.name) or re.search(".*", c.name)).group(), c.name))
         for velho in antigos[:-MANTER_BACKUPS]:
             with contextlib.suppress(OSError):
                 velho.unlink()
@@ -1154,7 +1169,7 @@ class Servidor:
             log("  Da próxima vez neste PC, o LabFlow abre oculto, com o ícone perto do relógio.")
         log("=" * 60)
         marcar_que_abriu()
-        if LOCAL is not None and LOCAL.name != PASTA_PADRAO and not self.args.local:
+        if LOCAL is not None and LOCAL.name.casefold() != PASTA_PADRAO.casefold() and not self.args.local:
             limpar_pasta_antiga(LOCAL.parent / PASTA_PADRAO)  # abriu bem: a pasta antiga (se havia) já não faz falta
         if OCULTO:
             self.icone = iniciar_bandeja(self, endereco)
@@ -1487,8 +1502,8 @@ def limpar_pasta_antiga(antiga: Path) -> None:
     """Depois de abrir bem: apaga os programas e arquivos que sobraram na pasta antiga (só o que não está em uso: cada pasta é
     primeiro renomeada) e remove a pasta se ficou vazia (rmdir; nunca recursivo)."""
     try:
-        if not antiga.is_dir():
-            return
+        if not antiga.is_dir() or (LOCAL is not None and os.path.normcase(str(antiga.resolve())).casefold() == os.path.normcase(str(LOCAL.resolve())).casefold()):
+            return  # a "antiga" é a própria pasta em uso (só muda maiúscula/minúscula): nunca limpar
         for pasta in antiga.iterdir():
             if pasta.is_dir() and (NOME_PROGRAMA.match(pasta.name) or pasta.name.startswith(("programa", "apagar-")) or pasta.name == "atalho"):
                 alvo = pasta.with_name(f"apagar-{pasta.name}-{os.getpid()}")
@@ -1767,7 +1782,7 @@ def main() -> int:
         base = Path.home() / ".labflow-lite"
     LOCAL = Path(args.local) if args.local else base
     LOCAL.mkdir(parents=True, exist_ok=True)
-    antiga = LOCAL.parent / PASTA_PADRAO if (EH_WINDOWS and not args.local and LOCAL.name != PASTA_PADRAO) else None
+    antiga = LOCAL.parent / PASTA_PADRAO if (EH_WINDOWS and not args.local and LOCAL.name.casefold() != PASTA_PADRAO.casefold()) else None
     if antiga is not None:
         migrar_pasta_antiga(antiga, LOCAL)
     dados = Dados(Path(args.raiz).resolve())

@@ -163,3 +163,79 @@ def test_scripts_de_montagem_aceitam_produto_e_continuam_ascii():
     exe = (AQUI / "montar-exe.ps1").read_text(encoding="ascii")
     assert "$Rcedit" in exe and "Test-Path -LiteralPath $Rcedit" in exe  # só aplica as propriedades do .exe se a ferramenta existir
     assert "produto.json" in (AQUI / "montar.ps1").read_text(encoding="ascii")
+
+
+def _servidor_de_backup(tmp_path, monkeypatch, prefixo):
+    monkeypatch.setattr(lite, "PREFIXO_DADOS", prefixo)
+    d = lite.Dados(tmp_path)
+    d.backup.mkdir(parents=True, exist_ok=True)
+    srv = lite.Servidor.__new__(lite.Servidor)
+    srv.dados = d
+    return srv, d
+
+
+def test_limpeza_de_backups_prefixo_labflow_nao_duplica_a_lista(tmp_path, monkeypatch):
+    srv, d = _servidor_de_backup(tmp_path, monkeypatch, "labflow")
+    (d.dir / "labflow.dump").write_bytes(b"d")
+    for i in range(1, 32):
+        (d.backup / f"labflow-2026-01-{i:02d}.dump").write_bytes(b"b")
+    srv.backup_do_dia()
+    nomes = sorted(p.name for p in d.backup.glob("*.dump"))
+    assert len(nomes) == 30
+    assert "labflow-2026-01-01.dump" not in nomes and "labflow-2026-01-31.dump" in nomes
+
+
+def test_limpeza_de_backups_com_dois_prefixos_mantem_30(tmp_path, monkeypatch):
+    srv, d = _servidor_de_backup(tmp_path, monkeypatch, "produto-y")
+    (d.dir / "labflow.dump").write_bytes(b"d")
+    for i in range(1, 17):
+        (d.backup / f"labflow-2026-01-{i:02d}.dump").write_bytes(b"b")
+    for i in range(17, 32):
+        (d.backup / f"produto-y-2026-01-{i:02d}.dump").write_bytes(b"b")
+    srv.backup_do_dia()
+    nomes = sorted(p.name for p in d.backup.glob("*.dump"))
+    assert len(nomes) == 30  # 31 antigos + o de hoje = 32; sem repetidos, sobram os 30 mais novos
+    assert "labflow-2026-01-01.dump" not in nomes and "labflow-2026-01-02.dump" not in nomes
+
+
+def test_limpar_pasta_antiga_ignora_a_propria_pasta_so_com_outra_caixa(tmp_path, monkeypatch):
+    local = tmp_path / "labflowlite"
+    prog = local / "p-abc1234"
+    prog.mkdir(parents=True)
+    monkeypatch.setattr(lite, "LOCAL", local)
+    lite.limpar_pasta_antiga(tmp_path / "LabFlowLite")  # no Windows e o mesmo lugar; no resto nem existe
+    assert prog.exists()
+    lite.limpar_pasta_antiga(local)  # a mesma pasta nunca e limpa
+    assert prog.exists()
+
+
+def test_comparacao_com_pasta_padrao_ignora_maiuscula():
+    assert "labflowlite".casefold() == lite.PASTA_PADRAO.casefold()
+
+
+def test_nomes_reservados_do_windows_sao_recusados():
+    for n in ("CON", "con", "PRN", "AUX", "NUL", "COM1", "com9", "LPT1", "LPT9", "CON.txt", "nul.log"):
+        assert lite._nome_pasta_valido(n) is None, n
+    assert lite._nome_pasta_valido("Console") == "Console" and lite._nome_pasta_valido("COM10") == "COM10"
+    assert lite._nome_pasta_valido("X\n") is None and lite._nome_pasta_valido("X") == "X"
+
+
+def test_produto_json_recusa_exe_reservado_e_versao_ruim(tmp_path):
+    def carrega(**campos):
+        (tmp_path / "produto.json").write_text(json.dumps(campos), encoding="utf-8")
+        return lite.carregar_produto(tmp_path)
+
+    assert "nome_exe" not in carrega(nome_exe="NUL.exe") and "nome_exe" not in carrega(nome_exe="con.exe")
+    assert carrega(nome_exe="Produto Y.exe")["nome_exe"] == "Produto Y.exe"
+    assert carrega(versao_texto="1.0 (28/11/2026)")["versao_texto"] == "1.0 (28/11/2026)"
+    for ruim in ("1.0\n", 'a"b', "x" * 41, "1;2", ""):
+        assert "versao_texto" not in carrega(versao_texto=ruim), ruim
+
+
+def test_scripts_de_montagem_usam_fim_de_texto_estrito_e_validam_versao():
+    for nome in ("montar.ps1", "montar-exe.ps1"):
+        t = (AQUI / nome).read_text(encoding="ascii")
+        assert not re.search(r"-notmatch '[^\n]*\$'", t)  # `$` no .NET aceita \n no fim: so \z
+        assert "COM[1-9]|LPT[1-9]" in t and r"{1,40}\z" in t
+    exe = (AQUI / "montar-exe.ps1").read_text(encoding="ascii")
+    assert "--set-file-version $numerica" in exe and "--set-product-version $numerica" in exe and '"1.0.0.0"' in exe
