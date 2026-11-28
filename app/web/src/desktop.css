@@ -922,3 +922,206 @@
     white-space: normal;
   }
 }
+
+/* ======================= Alinhamento (28/11): etiquetas, estufas, administração das estufas ======================= */
+
+/* etiquetas: sempre numa linha, mesma altura e padding, centradas na linha (vale para o app todo, também em tabela rolável) */
+:root .etiqueta,
+:root .conteudo .etiqueta,
+:root .conteudo table.tabela-dados td .etiqueta,
+:root .conteudo .tabela-rolavel table.tabela-dados td span.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 9px;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+:root .conteudo .tabela-dados td .situacoes {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--e2);
+  white-space: nowrap;
+}
+
+:root .conteudo .tabela-dados td.celula-acao,
+:root .conteudo .tabela-dados td.numero-coluna,
+:root .conteudo .tabela-dados td:has(> .situacoes) {
+  vertical-align: middle;
+}
+
+/* estufas do turno: colunas de largura fixa (Sup. e Field) e nome inteiro, sem corte */
+.coluna-estufas .estufa-linha {
+  grid-template-columns: minmax(0, 1fr) 112px 112px;
+  align-items: center;
+}
+
+.coluna-estufas .estufa-nome {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.coluna-estufas .estufa-nome strong {
+  flex: 0 0 auto;
+}
+
+.coluna-estufas .estufa-nome .texto-secundario {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coluna-estufas .leitura-estufa {
+  min-width: 0;
+}
+
+/* o formulário do Não ok: linha própria abaixo da estufa, na largura da tabela, tudo numa linha */
+.coluna-estufas .estufa-linha > .nao-ok-estufa,
+.nao-ok-estufa {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: var(--e3);
+  margin: 0;
+  padding: var(--e2) 0 var(--e1);
+  border-top: 1px dashed var(--borda);
+  min-width: 0;
+}
+
+.nao-ok-estufa .nao-ok-quem {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+:root .conteudo .nao-ok-estufa .campo {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-rotulo, 12px);
+  white-space: nowrap;
+}
+
+.nao-ok-estufa .campo-hora {
+  flex: 0 0 110px;
+}
+
+.nao-ok-estufa .nao-ok-obs {
+  flex: 1 1 120px;
+}
+
+:root .conteudo .nao-ok-estufa .campo input {
+  height: var(--h-campo, 32px);
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.nao-ok-estufa .botoes-lado {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--e2);
+  margin: 0;
+}
+
+:root .conteudo .nao-ok-estufa .botoes-lado .botao {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: var(--h-campo, 32px);
+  min-height: 0;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.nao-ok-estufa .nao-ok-erro {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .nao-ok-estufa {
+    flex-wrap: wrap;
+  }
+  .nao-ok-estufa .campo-hora,
+  .nao-ok-estufa .nao-ok-obs {
+    flex: 1 1 100%;
+  }
+}
+
+/* administração das estufas: "Número da nova estufa" + Auxiliar + Adicionar, numa linha alinhada pela base */
+:root .admin-turnos form[aria-label="Nova estufa"].linha-formulario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e3);
+  max-width: none;
+  margin: var(--e3) 0 0;
+}
+
+:root .admin-turnos form[aria-label="Nova estufa"] .campo {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+:root .admin-turnos form[aria-label="Nova estufa"] .campo-hora input {
+  width: 110px;
+  max-width: none;
+  height: var(--h-campo, 32px);
+  box-sizing: border-box;
+}
+
+:root .admin-turnos form[aria-label="Nova estufa"] .marcar-feito {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e2);
+  height: var(--h-campo, 32px);
+  margin: 0;
+  white-space: nowrap;
+}
+
+:root .admin-turnos form[aria-label="Nova estufa"] > button {
+  flex: 0 0 auto;
+  width: auto;
+  height: var(--h-campo, 32px);
+  min-height: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* caixas de marcar (Exibir desativadas, Opcional, dias da semana, Auxiliar): caixa e texto centrados na mesma linha */
+@media (min-width: 900px) {
+  :root .conteudo .marcar-feito {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e2);
+    padding: 2px 0;
+  }
+
+  :root .conteudo .marcar-feito input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+}
+
+/* Registros diários: os cartões dividem a largura toda; Início: o cartão fica na altura do conteúdo, não do gráfico ao lado */
+:root .conteudo .grade-paginas.grade-laudos {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+:root .conteudo .inicio-linha-star {
+  align-items: start;
+}

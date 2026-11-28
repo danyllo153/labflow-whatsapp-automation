@@ -84,7 +84,7 @@ describe("Estufas (APP-027; no Turno desde 26/10)", () => {
     await userEvent.click(within(grupo).getByRole("button", { name: "Não ok" }));
     const form = screen.getByRole("form", { name: "Não ok: Field chart da Estufa 04" });
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
-    expect(within(grupo).getByRole("alert")).toHaveTextContent("Digite a temperatura");
+    expect(within(form).getByRole("alert")).toHaveTextContent("Digite a temperatura");
     expect(api.vezes("PUT /estufas/4")).toBe(0);
     await userEvent.type(within(form).getByLabelText("Temperatura (°C)"), "43,8");
     await userEvent.type(within(form).getByLabelText("Observação (opcional)"), "porta aberta");
@@ -95,6 +95,19 @@ describe("Estufas (APP-027; no Turno desde 26/10)", () => {
       temperatura: 43.8,
       observacao: "porta aberta",
     });
+  });
+
+  it("só um formulário Não ok fica aberto por vez, e Cancelar fecha", async () => {
+    abrir("/turno", BASE);
+    const sup = await screen.findByRole("group", { name: "Supervisório da Estufa 04" });
+    const field = await screen.findByRole("group", { name: "Field chart da Estufa 04" });
+    await userEvent.click(within(sup).getByRole("button", { name: "Não ok" }));
+    expect(screen.getAllByRole("form", { name: /^Não ok:/ })).toHaveLength(1);
+    await userEvent.click(within(field).getByRole("button", { name: "Não ok" }));
+    expect(screen.getAllByRole("form", { name: /^Não ok:/ })).toHaveLength(1);
+    const form = screen.getByRole("form", { name: "Não ok: Field chart da Estufa 04" });
+    await userEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("form", { name: /^Não ok:/ })).not.toBeInTheDocument();
   });
 
   it("mostra o erro da API", async () => {
