@@ -106,6 +106,13 @@ def carregar_produto(pasta_programa: Path) -> dict:
 PRODUTO: dict = {}
 NOME = "LabFlow"  # o nome que o usuário lê: com marca/produto, nenhum texto diz "LabFlow"
 PASTA_PADRAO = "LabFlowLite"
+PREFIXO_DADOS = "labflow"  # nome dos arquivos em dados\ (cópia do banco, backups); com produto, vem do nome_pasta
+
+
+def prefixo_de(nome_pasta: str | None) -> str:
+    """'Produto Y' -> 'produto-y' (só letras minúsculas, números e traço); sem produto, 'labflow'."""
+    p = re.sub(r"[^a-z0-9]+", "-", (nome_pasta or "").lower()).strip("-")
+    return p or "labflow"
 
 
 def m(texto: str) -> str:
@@ -149,6 +156,7 @@ def confirmar(titulo: str, texto: str) -> bool:
 INST = Path(__file__).resolve().parents[1]  # <programa>/lite/lite.py -> <programa>
 PRODUTO = carregar_produto(INST)
 NOME = PRODUTO.get("nome_exibicao", "LabFlow")
+PREFIXO_DADOS = prefixo_de(PRODUTO.get("nome_pasta"))
 PROGRAMA_VERSAO = (INST / "VERSAO.txt").read_text(encoding="utf-8").strip() if (INST / "VERSAO.txt").exists() else "dev"
 
 
@@ -159,10 +167,17 @@ class Dados:
     def __init__(self, raiz: Path) -> None:
         self.dir = raiz / "dados"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.dump = self.dir / "labflow.dump"
-        self.novo = self.dir / "labflow.dump.novo"
-        self.anterior = self.dir / "labflow.anterior.dump"
-        self.info = self.dir / "labflow.info.json"
+        p = PREFIXO_DADOS
+        self.dump = self.dir / f"{p}.dump"
+        self.novo = self.dir / f"{p}.dump.novo"
+        self.anterior = self.dir / f"{p}.anterior.dump"
+        self.info = self.dir / f"{p}.info.json"
+        if p != "labflow":  # com produto: os arquivos antigos (labflow.*) passam ao nome novo, uma vez; sem produto nada muda
+            for velho, novo in (("labflow.dump", self.dump), ("labflow.dump.novo", self.novo), ("labflow.anterior.dump", self.anterior),
+                                ("labflow.info.json", self.info)):
+                with contextlib.suppress(OSError):
+                    if (self.dir / velho).is_file() and not novo.exists():
+                        os.replace(self.dir / velho, novo)
         self.servidor = self.dir / "servidor.json"
         self.backup = self.dir / "backup"
         self.recuperacao = self.dir / "recuperacao"
@@ -1034,10 +1049,10 @@ class Servidor:
 
     def backup_do_dia(self) -> None:
         self.dados.backup.mkdir(parents=True, exist_ok=True)
-        hoje = self.dados.backup / f"labflow-{dt.date.today():%Y-%m-%d}.dump"
+        hoje = self.dados.backup / f"{PREFIXO_DADOS}-{dt.date.today():%Y-%m-%d}.dump"
         if not hoje.exists():
             shutil.copyfile(self.dados.dump, hoje)
-        antigos = sorted(self.dados.backup.glob("labflow-*.dump"))
+        antigos = sorted([*self.dados.backup.glob("labflow-*.dump"), *self.dados.backup.glob(f"{PREFIXO_DADOS}-*.dump")], key=lambda c: (re.search(r"\d{4}-\d{2}-\d{2}", c.name) or re.search(".*", c.name)).group())
         for velho in antigos[:-MANTER_BACKUPS]:
             with contextlib.suppress(OSError):
                 velho.unlink()
@@ -1602,7 +1617,7 @@ def criar_atalho(programa: Path, raiz: Path, nome: str = NOME_ATALHO_PADRAO, ico
         return False
     pythonw = programa / "python" / "pythonw.exe"
     script = programa / "lite" / "lite.py"
-    icone = icone_marca if icone_marca is not None and icone_marca.exists() else programa / "lite" / "labflow.ico"
+    icone = icone_marca if icone_marca is not None and icone_marca.exists() else programa / "lite" / ("icone.ico" if PRODUTO else "labflow.ico")
     comando = (
         "$d=$env:LABFLOW_DESKTOP; if(-not $d){$d=[Environment]::GetFolderPath('Desktop')};"
         "$sh=New-Object -ComObject WScript.Shell;"

@@ -77,7 +77,9 @@ $bw.Write([byte]0); $bw.Write([byte]0); $bw.Write([byte]0); $bw.Write([byte]0) #
 $bw.Write([uint16]1); $bw.Write([uint16]32); $bw.Write([uint32]$png.Length); $bw.Write([uint32]22)
 $bw.Write($png)
 $bw.Close()
-Copy-Item $ico (Join-Path $inst "lite\labflow.ico") -Force  # o atalho usa este icone (fica dentro do programa extraido)
+$nomeIco = "labflow.ico"
+if ($prod) { $nomeIco = "icone.ico" }
+Copy-Item $ico (Join-Path $inst ("lite\" + $nomeIco)) -Force  # o atalho usa este icone (fica dentro do programa extraido)
 
 # Comandos do SFX: sfx.txt com o hash curto da versao (7 caracteres) no lugar de {{HASH}}: caminho curto, o Windows limita ~260 (o caminho de extracao e fixo na montagem, nada vem do usuario)
 $sfx = Join-Path $tmp "sfx.txt"

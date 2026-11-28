@@ -262,3 +262,28 @@ def _nome_global_limpo():
     antes = (lite.NOME, lite.NOME_ATALHO_PADRAO)
     yield
     lite.NOME, lite.NOME_ATALHO_PADRAO = antes
+
+
+def test_prefixo_dos_arquivos_de_dados():
+    assert lite.prefixo_de(None) == "labflow" and lite.prefixo_de("Produto Y") == "produto-y" and lite.prefixo_de("..") == "labflow"
+
+
+def test_com_produto_dados_e_backups_usam_o_nome_novo_e_aceitam_os_antigos(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "PREFIXO_DADOS", "produto-y")
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    (dados / "labflow.dump").write_bytes(b"d")
+    (dados / "labflow.info.json").write_text("{}")
+    d = lite.Dados(tmp_path)
+    assert d.dump.name == "produto-y.dump" and d.dump.read_bytes() == b"d" and d.info.exists()
+    assert not (dados / "labflow.dump").exists() and not (dados / "labflow.info.json").exists()
+    srv = lite.Servidor.__new__(lite.Servidor)
+    srv.dados = d
+    (d.backup).mkdir()
+    for n in ("labflow-2026-01-01.dump", "produto-y-2026-01-02.dump"):
+        (d.backup / n).write_bytes(b"b")
+    monkeypatch.setattr(lite, "MANTER_BACKUPS", 2)
+    srv.backup_do_dia()
+    nomes = sorted(p.name for p in d.backup.iterdir())
+    assert len(nomes) == 2 and not any(n.startswith("labflow-2026-01-01") for n in nomes)  # o mais velho (nome antigo) saiu
+    assert any(n.startswith("produto-y-") for n in nomes)
