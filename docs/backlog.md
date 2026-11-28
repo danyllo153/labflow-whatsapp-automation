@@ -20,6 +20,13 @@
 - [ ] Aplicar o mesmo contraste no app Documentos (perguntado, sem resposta)
 - [ ] Limpeza local (fora do Git): pastas temporárias de teste e worktrees já mescladas
 
+### Varredura desktop da Lite (28/11)
+- [x] PR #402: PostgreSQL esquecido de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min
+- [x] PR #403: Coletas só em Colunas; Desvios sem IT e Vídeo
+- [x] PR #404: botão "Adicionar" ao turno; Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" escolhendo quem sai
+- [x] PR #405: varredura de densidade para desktop (levas A a E); estufas em 2 colunas; Administração recolhível; logo, ícones e bolinhas do menu mantidos
+- [ ] Próxima leva: aplicar o visual do Kit I/EA no app (manter a logo de `dados\marca`, os ícones e as bolinhas do menu)
+
 ### 🤖 Bot
 - [x] **PB10 (dia da incubação) no ar** (24/10, #225, migration 038 aplicada; `bi.incubacao` conferida)
 - [x] **PB8 e PB9** feitos (ver abaixo)

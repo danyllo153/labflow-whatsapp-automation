@@ -13,6 +13,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Adicionado
+- **Lite: botão Adicionar ao turno e Sair do turno** (28/11, #404): Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" ao lado do Adicionar, escolhendo quem sai
 - **Instalador da Lite de um arquivo, sem console** (28/11, #400): "Abrir LabFlow.exe" extrai no PC (`%LOCALAPPDATA%\LabFlowLite`), cria o atalho com `pythonw`, atualiza trocando um arquivo e não pede administrador; cerca de 30 s para instalar, abrir e atualizar
 - **Lite: entrar por nome, sem senha** (28/11, #396, migrations 086 a 089): só no modo Lite; o Admin vira o nome digitado (088); equipe do turno com quem colocou (089); nomes no laudo (086 e 087)
 - **Lite: PostgreSQL 17.12 padrão e trava de versão** (28/11, #393); a Lite escuta só em 127.0.0.1
@@ -54,6 +55,8 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Laudo do Recebimento NFC** (25/10, migration 073 do app): aba **Laudo** no app Recebimento NFC, no mesmo papel e modelo do laudo do Recebimento FCOJ, em folhas próprias: uma linha por lote e tipo, C.T/B.L como lidos na placa e, na Observação, o tipo e a diluição (`past 10¹`, `fresh 10³`).
 
 ### Alterado
+- **Coletas só em Colunas; Desvios sem IT e Vídeo** (28/11, #403)
+- **Varredura de densidade para desktop na Lite** (28/11, #405): levas A a E; estufas em 2 colunas (1 4 / 2 5 / 3 6); Administração recolhível; logo, ícones e bolinhas do menu mantidos
 - **Data inicial da caixa de navio** (PB24, 01/11, migration 109): o pote (1 ano) e o FCOJ (2 anos) contam da data inicial da caixa, que é a última amostra do navio e viagem mais 5 dias e anda junto enquanto chegam amostras; Admin e Analista fixam a data com `caixa 67 começa em 10/11/2026` e voltam com `caixa 67 começa automático`, com sim. A linha da carga inicial mantém a data da planilha. `quais potes posso descartar hoje` passou a seguir esse prazo e a mostrar também os vencidos antes de hoje
 - **Arquivo de contra-amostras** (01/11): a busca acha **load ou navio** (`O.WAVE 223`, `owave 223` ou só a família) e **Abrir a caixa** leva à caixa; a aba **Navios** filtra por **família**, como as fábricas; na caixa, o botão **Laudo** abre a folha do laudo de contra-amostra onde ela está (navio e recebimento), no lugar do Imprimir (que imprimia a tela). Data inicial da caixa de navio (5 dias depois da última amostra, ou escolhida à mão; dela contam o 1 ano do pote e os 2 anos do FCOJ): pedido **PB24** à sessão do bot
 - **Embarque FCOJ** (01/11): o campo **Load** aceita vários loads (`43783, 43784` vira `43783/43784`, como o bot; antes travava em 10 letras), e o Item também; a aba **Compostas** mostra as **amostras sem composta** por navio, linha e fase, com **Fazer compostas** que preenche o formulário; no **laudo** do embarque, o Load é o da amostra e a **Observação** leva o **item** e os outros loads da linha e fase. O laudo do **Howard** não ganha mais o traço ao finalizar
@@ -82,6 +85,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Ok e Não ok em ícone redondo** (25/10): nas estufas, os botões viraram o círculo verde com visto e o vermelho com X (cheio quando escolhido, contorno cinza quando não); a temperatura do Não ok fica ao lado. Nas Leituras, as marcas de lido e de fora do limite usam os mesmos ícones.
 
 ### Corrigido
+- **Lite: abertura travada por PostgreSQL esquecido** (28/11, #402): um PostgreSQL de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min
 - **Pendências herdadas da Lite** (28/11, #398): só entram as de turno anterior que tenham uso
 - **Tema claro mais legível** (28/11, #394 e #397): fonte mais escura e item ativo do menu legível
 - **Laudo do embarque** (01/11): na Observação, os outros loads da linha e fase vão só separados por ";" ("Item 444; 44445 (item 344)"), sem o "também" nem a palavra "load".
