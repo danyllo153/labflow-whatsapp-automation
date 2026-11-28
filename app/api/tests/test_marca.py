@@ -65,3 +65,37 @@ def test_limites_de_tamanho(pasta):
     (pasta / "estilo.css").write_bytes(b"a" * (marca.ESTILO_MAXIMO + 1))
     m = marca.carregar(pasta)
     assert len(m.nome) == marca.TAMANHO_NOME and m.logo is None and m.estilo is None
+
+
+SVG_MINIMO = b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#fff"/></svg>'
+
+
+def test_logo_branca_svg_vai_para_o_menu_azul(pasta):
+    (pasta / "logo-branco.svg").write_bytes(SVG_MINIMO)
+    cliente = TestClient(app)
+    assert cliente.get("/marca").json()["logo_branco"] is True
+    resposta = cliente.get("/marca/logo-branco")
+    assert resposta.status_code == 200 and resposta.headers["content-type"] == "image/svg+xml" and resposta.content == SVG_MINIMO
+    assert "sandbox" in resposta.headers["content-security-policy"] and resposta.headers["x-content-type-options"] == "nosniff"
+
+
+def test_logo_branca_png_e_aceita_e_svg_tem_prioridade(pasta):
+    (pasta / "logo-branco.png").write_bytes(PNG_MINIMO)
+    assert marca.carregar(pasta).logo_branco_tipo == "image/png"
+    (pasta / "logo-branco.svg").write_bytes(SVG_MINIMO)
+    assert marca.carregar(pasta).logo_branco_tipo == "image/svg+xml"
+
+
+def test_logo_branca_errada_e_ignorada(pasta):
+    (pasta / "logo-branco.svg").write_bytes(b"<html><script>alert(1)</script></html>")
+    (pasta / "logo-branco.png").write_bytes(b"GIF89a nao e png")
+    m = marca.carregar(pasta)
+    assert m.logo_branco is None
+    cliente = TestClient(app)
+    assert "logo_branco" not in cliente.get("/marca").json()
+    assert cliente.get("/marca/logo-branco").status_code == 404
+
+
+def test_logo_branca_svg_grande_demais_e_ignorada(pasta):
+    (pasta / "logo-branco.svg").write_bytes(SVG_MINIMO + b" " * marca.LOGO_BRANCO_SVG_MAXIMO)
+    assert marca.carregar(pasta).logo_branco is None

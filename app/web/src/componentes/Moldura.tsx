@@ -35,7 +35,7 @@ export default function Moldura() {
     <div className="moldura">
       <aside id="menu-lateral" className={`menu-lateral${gaveta ? " aberta" : ""}`} aria-label="Menu">
         <div className="menu-lateral-topo">
-          <Marca />
+          <Marca noMenu />
           {!lite && (
             <button type="button" className="botao-icone fechar-gaveta" aria-label="Fechar o menu" onClick={() => setGaveta(false)}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -116,13 +116,32 @@ function Saudacao({ nome }: { nome?: string }) {
   );
 }
 
-/** Logo: o frasco num círculo marinho, com o nome ao lado; na Lite, com logo em dados\marca, só a logo inteira (nome no alt e no title). */
-function Marca() {
+/**
+ * Logo: o frasco num círculo, com o nome ao lado; na Lite, com logo em dados\marca, a logo inteira (nome no alt e no title).
+ * No menu lateral azul, a logo BRANCA (logo-branco.svg/.png) quando existe; sem ela, a logo normal numa pastilha branca.
+ * Só no menu, com logo, vêm abaixo o nome do app em negrito, o subtítulo e o tracinho laranja.
+ */
+function Marca({ noMenu = false }: { noMenu?: boolean }) {
   const marca = useMarca();
+  const branca = noMenu && marca.logo_branco === true;
   return (
-    <div className="marca">
+    <div className={`marca${marca.logo && noMenu ? " marca-com-nome" : ""}`}>
       {marca.logo ? (
-        <img className="marca-logo marca-logo-imagem" src="/marca/logo.png" alt={marca.nome} title={marca.nome} />
+        <>
+          <img
+            className={`marca-logo marca-logo-imagem${branca ? " marca-logo-branca" : ""}`}
+            src={branca ? "/marca/logo-branco" : "/marca/logo.png"}
+            alt={marca.nome}
+            title={marca.nome}
+          />
+          {noMenu && (
+            <span className="marca-app" aria-hidden="true">
+              <strong className="marca-app-nome">{marca.nome}</strong>
+              <small className="marca-app-sub">LabFlow</small>
+              <span className="marca-traco" />
+            </span>
+          )}
+        </>
       ) : (
         <>
           <span className="marca-logo" aria-hidden="true">

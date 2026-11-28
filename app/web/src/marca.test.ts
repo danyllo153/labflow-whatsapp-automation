@@ -19,7 +19,7 @@ describe("marca da instalação (Lite)", () => {
 
   it("a cor principal vale nos botões e links, nos dois temas", () => {
     const css = cssDasCores({ cor_principal: "#0a7c4a", cor_secundaria: null });
-    expect(css).toContain(":root { --acao: #0a7c4a;");
+    expect(css).toContain(':root:not([data-tema="escuro"]) { --acao: #0a7c4a;');
     expect(css).toContain(':root[data-tema="escuro"]');
     expect(css).toContain('@media (prefers-color-scheme: dark) { :root:not([data-tema="claro"])');
     expect(css).not.toContain("--menu-fundo");

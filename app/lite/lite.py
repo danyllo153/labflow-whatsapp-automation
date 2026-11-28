@@ -65,6 +65,7 @@ Coloque aqui os arquivos e reabra o LabFlow (feche no PC servidor e abra de novo
                cor principal = botões, links e abas; cor secundária = menu lateral e topo (formato #rrggbb)
   logo.png     a logo (PNG, até 2 MB; aparece no menu e na tela de entrar). Ao abrir, o programa gera dela,
                sozinho, icone.ico e icone.png (o símbolo da logo num quadrado): o ícone da janela e da aba.
+  logo-branco.svg  a logo toda branca (SVG até 1 MB, ou logo-branco.png), para o menu lateral azul; sem ela o menu usa a logo.png numa pastilha branca
   estilo.css   ajustes de visual (CSS, até 200 KB), aplicados por último
   icone.ico    o ícone do atalho da área de trabalho (.ico de verdade, até 2 MB); vale no próximo abrir
   nome-atalho.txt  o nome do atalho (UTF-8, uma linha, até 60 letras, sem \\ / : * ? " < > |); vazio ou inválido: "LabFlow"
@@ -881,7 +882,7 @@ class Servidor:
         shutil.rmtree(destino, ignore_errors=True)
         destino.mkdir(parents=True, exist_ok=True)
         achados = []
-        for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
+        for nome in ("marca.json", "logo.png", "logo-branco.svg", "logo-branco.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
             with contextlib.suppress(OSError):
                 if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)

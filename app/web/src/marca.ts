@@ -13,6 +13,7 @@ export interface Marca {
   cor_secundaria: string | null;
   logo: boolean;
   estilo: boolean;
+  logo_branco?: boolean; // dados\marca\logo-branco.svg/.png: a logo branca do menu azul
   nome_janela?: string | null; // só na Lite (nome-janela.txt): o título da janela
 }
 
@@ -77,7 +78,7 @@ export function cssDasCores(m: Pick<Marca, "cor_principal" | "cor_secundaria">):
     Object.assign(escuro, { "--menu-fundo": fundoEscuro, "--topo-fundo": fundoEscuro, "--menu-ativo-fundo": misturar(fundoEscuro, "#ffffff", 0.1), "--topo-campo": misturar(fundoEscuro, "#ffffff", 0.1) });
   }
   if (!p && !s) return "";
-  return [bloco(":root", claro), ...ESCURO.map((sel) => bloco(sel, escuro))].join("\n");
+  return [bloco(':root:not([data-tema="escuro"])', claro), ...ESCURO.map((sel) => bloco(sel, escuro))].join("\n");
 }
 
 function elemento<T extends HTMLElement>(id: string, criar: () => T): T {

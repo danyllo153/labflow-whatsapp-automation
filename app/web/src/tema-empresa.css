@@ -1,0 +1,667 @@
+/*
+ * Visual "azul e laranja" (28/11), claro e escuro. Carregado POR ÚLTIMO (depois de desktop.css): só cores, fonte, raios,
+ * bordas e densidade de tabela. Não muda logo, ícones do menu, bolinhas das análises, rotas, regras nem permissões.
+ * São só cores (sem nome de empresa): azul #101956, azul escuro #080E38, laranja #FF7701 como destaque.
+ * As cores da instalação (marca.json: cor_principal e cor_secundária) continuam valendo por cima (ver marca.ts).
+ * Fonte: Source Sans 3 (licença OFL, ver fontes/OFL-SourceSans3.txt), incluída no app: não precisa de internet.
+ */
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --fonte: "Source Sans 3", "Segoe UI", Roboto, Arial, sans-serif;
+  --fonte-numero: var(--fonte);
+  --raio: 6px;
+  --raio-cartao: 10px;
+  --fs-corpo: 14.5px;
+  --fs-tabela: 13.5px;
+  --tema-laranja: #ff7701;
+  --tema-laranja-escuro: #d96300;
+}
+
+/* ============================= CLARO ============================= */
+:root[data-tema="claro"],
+:root:not([data-tema="escuro"]) {
+  --fundo: #eff0f2;
+  --cartao: #ffffff;
+  --texto: #141b3d;
+  --texto-titulo: #141b3d;
+  --texto-secundario: #566277; /* o cinza azulado da marca (#6b798e) escurecido: 6,1:1 no branco (AA) */
+  --borda: #dcdfe6;
+  --linha-suave: #e7e9ef;
+  --cabecalho-tabela: #f7f8fb;
+  --zebra: #fafbfc;
+  --laranja: #ff7701;
+  --laranja-suave: #fff1e0;
+  --acao: #101956;
+  --acao-botao: #101956;
+  --acao-escura: #080e38;
+  --acao-fundo: #e8eaf3;
+  --acao-marinho: #101956;
+  --acao-texto: #ffffff;
+  --link: #27307a;
+  --ok: #2e9a57;
+  --ok-texto: #1c6e3a;
+  --ok-fundo: #e2f3e8;
+  --nao-ok: #d0392b;
+  --nao-ok-texto: #a5281a;
+  --nao-ok-fundo: #fbe3df;
+  --pendente-texto: #7a5700;
+  --pendente-fundo: #fff3d6;
+  --no-prazo-texto: #24497a;
+  --no-prazo-fundo: #e6eef8;
+  --campo-fundo: #ffffff;
+  --campo-borda: #cdd2de;
+  --sombra-cartao: none;
+  --anel: 0 0 0 3px rgba(255, 119, 1, 0.3);
+  --cartao-borda: 1px solid #dcdfe6;
+  --grupo-borda: #27307a;
+  /* menu lateral azul */
+  --menu-fundo: #101956;
+  --menu-texto: #dce0ef;
+  --menu-texto-ativo: #ffffff;
+  --menu-ativo-fundo: rgba(255, 255, 255, 0.12);
+  --menu-marca: #ff7701;
+  --menu-secao-texto: rgba(255, 255, 255, 0.62);
+  --menu-borda: transparent;
+  /* topo branco */
+  --tema-topo-fundo: #ffffff;
+  --tema-topo-borda: #dcdfe6;
+  --topo-fundo: #ffffff;
+  --topo-campo: #f1f2f6;
+  --topo-texto: #141b3d;
+  --topo-texto-suave: #566277;
+  --topo-linha: #dcdfe6;
+  --topo-icone-tema: #d96300;
+}
+
+/* ============================= ESCURO ============================= */
+:root[data-tema="escuro"] {
+  --fundo: #070c30;
+  --cartao: #0f1747;
+  --texto: #e8eaf3;
+  --texto-titulo: #ffffff;
+  --texto-secundario: #a9b1cf; /* 8,2:1 no cartão */
+  --borda: #252f6e;
+  --linha-suave: #1b2459;
+  --cabecalho-tabela: #131c52;
+  --zebra: #121b50;
+  --laranja: #ff7701;
+  --laranja-suave: #3a2410;
+  --acao: #5865e0; /* fundo de chips e ícones com texto branco (4,8:1); o texto azul claro usa --link */
+  --acao-botao: #3a47b0;
+  --acao-escura: #2f3b9c;
+  --acao-fundo: #1a2563;
+  --acao-marinho: #1a2563;
+  --acao-texto: #ffffff;
+  --link: #b4bdff;
+  --ok: #3fbf72;
+  --ok-texto: #7fdca6;
+  --ok-fundo: #123d2b;
+  --nao-ok: #ff6b5c;
+  --nao-ok-texto: #ffa397;
+  --nao-ok-fundo: #4a1f26;
+  --pendente-texto: #f7cd68;
+  --pendente-fundo: #3d3411;
+  --no-prazo-texto: #93c7ff;
+  --no-prazo-fundo: #14295a;
+  --campo-fundo: #0a1038;
+  --campo-borda: #2f3a7e;
+  --sombra-cartao: none;
+  --anel: 0 0 0 3px rgba(255, 119, 1, 0.45);
+  --cartao-borda: 1px solid #252f6e;
+  --grupo-borda: #5a67c9;
+  --menu-fundo: #050924;
+  --menu-texto: #d5daee;
+  --menu-texto-ativo: #ffffff;
+  --menu-ativo-fundo: rgba(255, 255, 255, 0.1);
+  --menu-marca: #ff7701;
+  --menu-secao-texto: rgba(255, 255, 255, 0.6);
+  --menu-borda: #1a2260;
+  --tema-topo-fundo: #0a1038;
+  --tema-topo-borda: #252f6e;
+  --topo-fundo: #0a1038;
+  --topo-campo: #131b52;
+  --topo-texto: #e8eaf3;
+  --topo-texto-suave: #a9b1cf;
+  --topo-linha: #252f6e;
+  --topo-icone-tema: #ffb066;
+}
+
+@media (min-width: 900px) {
+  :root[data-tema="claro"] {
+    --texto: #141b3d;
+    --texto-titulo: #141b3d;
+    --texto-secundario: #566277;
+    --menu-texto: #dce0ef;
+    --menu-texto-ativo: #ffffff;
+    --menu-secao-texto: rgba(255, 255, 255, 0.62);
+    --topo-texto: #141b3d;
+    --topo-texto-suave: #566277;
+  }
+}
+
+/* ---------------------------- base ---------------------------- */
+body {
+  font-size: var(--fs-corpo);
+  background: var(--fundo);
+  color: var(--texto);
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 2px solid var(--tema-laranja);
+  outline-offset: 2px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid #ffc58f;
+  border-color: var(--tema-laranja);
+  box-shadow: none;
+}
+
+:root[data-tema="escuro"] input:focus,
+:root[data-tema="escuro"] select:focus,
+:root[data-tema="escuro"] textarea:focus {
+  outline-color: var(--tema-laranja);
+}
+
+/* ---------------------------- menu lateral azul ---------------------------- */
+:root .menu-lateral {
+  background: var(--menu-fundo);
+  color: var(--menu-texto);
+  border-right: 1px solid var(--menu-borda);
+}
+
+:root .menu-lateral-topo {
+  display: block;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+}
+
+:root .menu-lateral-topo .marca {
+  display: block;
+  color: #fff;
+}
+
+:root .menu-lateral-topo .marca-nome {
+  color: #fff;
+  font-weight: 700;
+}
+
+/* logo branca no menu azul; sem ela, a logo normal numa pastilha branca para ler bem */
+:root .menu-lateral-topo .marca-logo.marca-logo-imagem {
+  display: block;
+  width: 118px;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+  object-position: left center;
+}
+
+:root .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+  width: 132px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+:root .menu-lateral-topo .marca-com-nome {
+  display: block;
+}
+
+.marca-app {
+  display: block;
+}
+
+.marca-app-nome {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #fff;
+}
+
+.marca-app-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.8;
+  color: #fff;
+}
+
+.marca-traco {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--tema-laranja);
+}
+
+:root .menu-lateral .marca-logo svg {
+  color: #fff;
+}
+
+:root .menu-navegacao .item-menu,
+:root .menu-navegacao .menu-grupo-botao {
+  color: var(--menu-texto);
+}
+
+:root .menu-navegacao .item-menu.active {
+  background: var(--menu-ativo-fundo);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--menu-marca);
+}
+
+:root[data-tema="claro"] .menu-navegacao .item-menu:hover,
+:root[data-tema="claro"] .menu-filho:hover,
+:root .menu-navegacao .item-menu:hover,
+:root .menu-filho:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+:root .menu-filho {
+  color: var(--menu-texto);
+}
+
+:root[data-tema="claro"] .menu-filho.active,
+:root .menu-filho.active {
+  background: var(--menu-ativo-fundo);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--menu-marca);
+}
+
+:root[data-tema="claro"] .menu-grupo.com-ativo > .menu-grupo-botao,
+:root .menu-grupo.com-ativo > .menu-grupo-botao {
+  color: #fff;
+  font-weight: 700;
+}
+
+:root .menu-lateral .menu-secao,
+:root[data-tema="claro"] .menu-lateral .menu-secao {
+  color: var(--menu-secao-texto);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+:root .menu-lateral .menu-secao-link,
+:root[data-tema="claro"] .menu-lateral .menu-secao-link {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+:root .menu-navegacao .item-menu:focus-visible,
+:root .menu-filho:focus-visible {
+  outline: 2px solid var(--tema-laranja);
+  outline-offset: -2px;
+}
+
+/* bolinhas coloridas das análises: ganham um aro claro para aparecer no fundo azul (cor continua a da análise) */
+:root .menu-bolinha {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+
+/* números (contadores) do menu */
+:root .menu-lateral .menu-contador,
+:root .menu-lateral .etiqueta-breve {
+  color: #fff;
+}
+
+/* ---------------------------- topo branco ---------------------------- */
+:root .moldura header.topo-celular {
+  background: var(--tema-topo-fundo);
+  border-bottom: 1px solid var(--tema-topo-borda);
+  box-shadow: none;
+  color: var(--topo-texto);
+}
+
+:root .moldura .topo-celular .busca-rapida,
+:root .moldura .topo-celular .busca-rapida input {
+  background: var(--topo-campo);
+  color: var(--topo-texto);
+}
+
+:root .moldura .topo-celular .busca-rapida {
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+:root[data-tema="claro"] .moldura .topo-celular .marca,
+:root[data-tema="claro"] .moldura .topo-celular .marca-nome {
+  color: var(--topo-texto);
+}
+
+/* o topo (celular) é claro: a logo branca não vale ali, só no menu; sem imagem branca, fica a logo normal */
+:root .moldura .topo-celular .marca-logo.marca-logo-imagem {
+  background: transparent;
+}
+
+/* ---------------------------- cartões ---------------------------- */
+:root .cartao {
+  background: var(--cartao);
+  border: var(--cartao-borda);
+  border-radius: var(--raio-cartao);
+  box-shadow: none;
+}
+
+.cartao-azul,
+:root[data-tema="escuro"] .cartao-azul {
+  background: var(--acao-marinho);
+  border-color: transparent;
+}
+
+/* ---------------------------- tabelas compactas ---------------------------- */
+:root table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  background: var(--cabecalho-tabela);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root table td {
+  border-bottom-color: var(--borda);
+}
+
+:root table th {
+  border-bottom: 1px solid var(--borda);
+}
+
+:root table tr:hover td {
+  background: var(--zebra);
+}
+
+@media (min-width: 900px) {
+  :root .cartao table th,
+  :root .cartao table td {
+    padding: 7px 8px;
+  }
+}
+
+/* ---------------------------- etiquetas (fundo suave, sem borda) ---------------------------- */
+:root .etiqueta {
+  border: none;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root .etiqueta-ok {
+  background: var(--ok-fundo);
+  color: var(--ok-texto);
+}
+
+:root .etiqueta-nao-ok {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+}
+
+:root .etiqueta-pendente {
+  background: var(--pendente-fundo);
+  color: var(--pendente-texto);
+}
+
+:root .etiqueta-neutra {
+  background: var(--linha-suave);
+  color: var(--texto-secundario);
+}
+
+:root .etiqueta-no-prazo {
+  background: var(--no-prazo-fundo);
+  color: var(--no-prazo-texto);
+}
+
+:root[data-tema="claro"] .etiqueta-pendente,
+:root[data-tema="claro"] .estatistica-detalhe.tom-pendente {
+  color: var(--pendente-texto);
+}
+
+:root[data-tema="claro"] .etiqueta-no-prazo {
+  color: var(--no-prazo-texto);
+}
+
+/* ---------------------------- botões ---------------------------- */
+:root .botao-principal,
+:root .botao.botao-principal {
+  background: var(--acao-botao);
+  border-color: var(--acao-botao);
+  color: var(--acao-texto);
+}
+
+:root .botao-principal:hover:not(:disabled) {
+  background: var(--acao-escura);
+  border-color: var(--acao-escura);
+}
+
+:root .botao-secundario {
+  background: var(--cartao);
+  border: 1px solid var(--acao);
+  color: var(--acao);
+}
+
+:root[data-tema="claro"] .botao-secundario {
+  color: var(--acao);
+}
+
+:root .botao-secundario:hover:not(:disabled) {
+  background: var(--acao-fundo);
+}
+
+:root .botao-perigo {
+  background: var(--tema-laranja);
+  border-color: var(--tema-laranja);
+  color: #141b3d;
+}
+
+:root .botao-perigo:hover:not(:disabled) {
+  background: var(--tema-laranja-escuro);
+  border-color: var(--tema-laranja-escuro);
+}
+
+/* ---------------------------- abas: sublinhado laranja ---------------------------- */
+:root .abas-app button,
+:root .abas-app a {
+  color: var(--texto-secundario);
+}
+
+:root .abas-app button:hover,
+:root .abas-app a:hover {
+  color: var(--texto);
+}
+
+:root .abas-app button[aria-current="page"],
+:root .abas-app a[aria-current="page"] {
+  color: var(--texto-titulo);
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 var(--tema-laranja);
+}
+
+/* faixa do turno e avisos */
+:root .faixa-demonstracao {
+  background: var(--laranja-suave);
+  border-color: var(--tema-laranja);
+}
+
+/* ---------------------------- escuro: ajustes pontuais ---------------------------- */
+:root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+  background: #ffffff;
+}
+
+:root[data-tema="escuro"] .marca-logo-entrar {
+  box-sizing: content-box;
+  width: auto;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+/* ---------------------------- escuro: mesma leitura do claro no computador (14px nos textos, 13px nos rótulos) ---------------------------- */
+@media (min-width: 900px) {
+
+  /* menu lateral: itens em 14px e peso 500 */
+  :root[data-tema="escuro"] .menu-lateral .item-rotulo,
+  :root[data-tema="escuro"] .menu-lateral .menu-filho-nome {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .menu-secao,
+  :root[data-tema="escuro"] .menu-lateral .etiqueta-breve {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .etiqueta-breve {
+    white-space: nowrap;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .menu-secao-link {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* texto corrido: 14px e peso 500 */
+  :root[data-tema="escuro"] .texto-secundario,
+  :root[data-tema="escuro"] .vazio-tabela,
+  :root[data-tema="escuro"] .saudacao-topo span,
+  :root[data-tema="escuro"] .aviso-turno-faixa,
+  :root[data-tema="escuro"] .aviso-turno-faixa a,
+  :root[data-tema="escuro"] .relogio-detalhe,
+  :root[data-tema="escuro"] .voltar a,
+  :root[data-tema="escuro"] .cartao:not(.cartao-azul) p,
+  :root[data-tema="escuro"] .cartao:not(.cartao-azul) li {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  /* rótulos, números pequenos e legendas: 13px e peso 500 ou mais */
+  :root[data-tema="escuro"] .cartao small,
+  :root[data-tema="escuro"] .atualizado,
+  :root[data-tema="escuro"] .contador,
+  :root[data-tema="escuro"] .abas-contador,
+  :root[data-tema="escuro"] .chip-equipe,
+  :root[data-tema="escuro"] .estatistica-titulo,
+  :root[data-tema="escuro"] .estatistica-detalhe,
+  :root[data-tema="escuro"] .etiqueta {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* abas, botões pequenos e o aviso do turno: peso 500 ou 600, 14px */
+  :root[data-tema="escuro"] .abas-app button,
+  :root[data-tema="escuro"] .botao-pequeno,
+  :root[data-tema="escuro"] .botao-arquivo {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+/* a placa creme que o tema escuro antigo punha atrás da logo sai: a logo branca já aparece bem no azul escuro */
+@media (min-width: 900px) {
+  :root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem.marca-logo-branca {
+    box-sizing: border-box;
+    width: 118px;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+    box-sizing: border-box;
+    width: 132px;
+    height: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+}
+
+/* ---------------------------- pílulas do dia (Turno): fundo suave, sem borda, como as etiquetas ---------------------------- */
+:root .pilula-do-dia {
+  border: none;
+  background: var(--linha-suave);
+  color: var(--texto);
+  font-weight: 600;
+}
+
+:root .pilula-do-dia:hover {
+  background: var(--acao-fundo);
+  color: var(--link);
+}
+
+:root .pilula-do-dia.com-atraso {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+}
+
+:root .pilula-do-dia.com-atraso b {
+  color: var(--nao-ok-texto);
+}
+
+/* Normal | Stress: a divisão entre os grupos em azul (o laranja fica para destaque), 2 px */
+:root .tabela-normal-stress th.inicio-de-grupo,
+:root .tabela-normal-stress td.inicio-de-grupo {
+  border-left: 2px solid var(--grupo-borda);
+}
+
+/* estado de cada etapa: fundo suave, sem borda (igual às etiquetas) */
+:root .estado-para_ler {
+  background: var(--linha-suave);
+  color: var(--texto-secundario);
+}
+
+:root .estado-em_analise {
+  background: var(--pendente-fundo);
+  color: var(--pendente-texto);
+}
+
+:root .estado-atrasado {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+  border: none;
+}
+
+:root[data-tema="escuro"] .botao-secundario {
+  border-color: var(--link);
+  color: var(--link);
+}

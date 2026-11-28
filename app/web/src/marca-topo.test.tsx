@@ -37,6 +37,29 @@ describe("topo com a marca da instalação", () => {
     expect(container.querySelector(".marca-nome")).toBeNull();
   });
 
+  it("com logo branca: o menu azul usa a logo branca e mostra o nome do app com o tracinho", async () => {
+    aplicarMarca({ ...MARCA_PADRAO, nome: "Laboratório Exemplo", logo: true, logo_branco: true });
+    servidorFalso({ "GET /me": () => ({ status: 200, corpo: ANA }) });
+    const { container } = abrir();
+    await screen.findByRole("heading", { level: 1, name: "Início" });
+    const noMenu = container.querySelector(".menu-lateral img.marca-logo-branca");
+    expect(noMenu).toHaveAttribute("src", "/marca/logo-branco");
+    expect(container.querySelector(".menu-lateral .marca-app-nome")?.textContent).toBe("Laboratório Exemplo");
+    expect(container.querySelector(".menu-lateral .marca-traco")).not.toBeNull();
+    // o topo (claro) continua com a logo normal
+    expect(container.querySelector(".topo-celular img")).toHaveAttribute("src", "/marca/logo.png");
+  });
+
+  it("com logo e sem logo branca: o menu usa a logo normal (numa pastilha branca, só no CSS)", async () => {
+    aplicarMarca({ ...MARCA_PADRAO, nome: "Laboratório Exemplo", logo: true });
+    servidorFalso({ "GET /me": () => ({ status: 200, corpo: ANA }) });
+    const { container } = abrir();
+    await screen.findByRole("heading", { level: 1, name: "Início" });
+    const noMenu = container.querySelector(".menu-lateral img.marca-logo-imagem");
+    expect(noMenu).toHaveAttribute("src", "/marca/logo.png");
+    expect(noMenu?.classList.contains("marca-logo-branca")).toBe(false);
+  });
+
   it("sem logo: aparece o texto do nome", async () => {
     aplicarMarca({ ...MARCA_PADRAO, logo: false });
     servidorFalso({ "GET /me": () => ({ status: 200, corpo: ANA }) });
