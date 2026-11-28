@@ -1116,3 +1116,12 @@
     margin: 0;
   }
 }
+
+/* Registros diários: os cartões dividem a largura toda; Início: o cartão fica na altura do conteúdo, não do gráfico ao lado */
+:root .conteudo .grade-paginas.grade-laudos {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+:root .conteudo .inicio-linha-star {
+  align-items: start;
+}
