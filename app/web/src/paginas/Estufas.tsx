@@ -260,6 +260,14 @@ function LinhaDaEstufa({
       </div>
       <Leitura estufa={e} nome="Supervisório" leitura={e.supervisorio} pode={pode} aoMudar={aoMudar} naoOk={aberto === "Supervisório"} aoAbrir={aoAbrir} />
       <Leitura estufa={e} nome="Field chart" leitura={e.field_chart} pode={pode} aoMudar={aoMudar} naoOk={aberto === "Field chart"} aoAbrir={aoAbrir} />
+      {([["Sup.", e.supervisorio], ["Field", e.field_chart]] as const).map(
+        ([rotulo, l]) =>
+          l && !l.ok && l.observacao && (
+            <p key={rotulo} className="texto-secundario estufa-observacao" title={l.observacao}>
+              {rotulo}: {l.observacao}
+            </p>
+          ),
+      )}
       {aberto && (
         <FormularioNaoOk
           key={aberto}
@@ -328,7 +336,6 @@ function Leitura(props: {
       ) : (
         <span className="etiqueta etiqueta-pendente">Pendente</span>
       )}
-      {leitura && !leitura.ok && leitura.observacao && <span className="texto-secundario leitura-obs">{leitura.observacao}</span>}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}

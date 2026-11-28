@@ -64,7 +64,7 @@ describe("Estufas (APP-027; no Turno desde 26/10)", () => {
     const e3 = screen.getByRole("region", { name: "Estufa 03" });
     expect(e3).toHaveTextContent("35,0 °C a 37,0 °C");
     expect(within(e3).getByRole("group", { name: "Supervisório da Estufa 03" })).toHaveTextContent("43,8 °C");
-    expect(within(e3).getByRole("group", { name: "Supervisório da Estufa 03" })).toHaveTextContent("porta aberta");
+    expect(e3).toHaveTextContent("Sup.: porta aberta");
     expect(e3).toHaveTextContent("Diferença (field chart − supervisório): 1,2 °C");
     expect(screen.getByRole("region", { name: "Estufa 06" })).toHaveTextContent("auxiliar");
     const e4 = within(screen.getByRole("group", { name: "Supervisório da Estufa 04" }));
