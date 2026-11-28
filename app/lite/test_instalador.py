@@ -84,7 +84,7 @@ def test_instalacao_grava_registro_e_marca_de_pronto(tmp_path, monkeypatch):
     programa.mkdir()
     chamadas = []
     monkeypatch.setattr(lite, "INST", programa)
-    monkeypatch.setattr(lite, "criar_atalho", lambda p, r: chamadas.append((p, r)) or True)
+    monkeypatch.setattr(lite, "criar_atalho", lambda p, r, *a, **k: chamadas.append((p, r)) or True)
     monkeypatch.setattr(lite, "log", lambda *a, **k: None)
     lite.registrar_instalacao(exe, local)
     assert chamadas == [(programa, raiz)]

@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from labflow_api import laudo_asseptico as laudo
 from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.nome_exportacao import disposicao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -344,7 +345,7 @@ def baixar_pdf(
     modelo = con.execute("SELECT pdf FROM app.modelos_documento WHERE nome = %s", (laudo.NOME_DO_MODELO,)).fetchone()
     # finalizado: cada dia vazio com "-" e o traço no ciclo (modelo do Danyllo, 01/11; antes, um traço só na folha)
     pdf = laudo.gerar_pdf(dias, bytes(modelo[0]) if modelo else None, laudos.finalizada(con, pagina_id))
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="material-asseptico-{pagina_id}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"material-asseptico-{pagina_id}", f"material asseptico {pagina_id}", "pdf", "inline")})
 
 
 @roteador.post("/laudos/{pagina_id}/finalizar", response_model=Laudos)

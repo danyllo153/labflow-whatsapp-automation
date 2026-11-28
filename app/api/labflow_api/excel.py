@@ -14,6 +14,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from labflow_api.nome_exportacao import disposicao
+
 MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _FUSO = ZoneInfo("America/Sao_Paulo")
 _CABECALHO = PatternFill("solid", fgColor="F6B04A")  # laranja do app (07, Visual)
@@ -99,5 +101,5 @@ def resposta_xlsx(conteudo: bytes, nome: str) -> Response:
     return Response(
         content=conteudo,
         media_type=MIME_XLSX,
-        headers={"Content-Disposition": f'attachment; filename="labflow-{nome}-{hoje}.xlsx"'},
+        headers={"Content-Disposition": disposicao(f"labflow-{nome}-{hoje}", nome, "xlsx")},
     )

@@ -44,6 +44,16 @@ OS DADOS
 MARCA (opcional)
   Nome, logo e cores do laboratório: pasta dados\marca (instruções no LEIA-ME de lá).
   Vale ao reabrir o LabFlow e continua depois das atualizações.
+  Atalho da área de trabalho com o ícone e o nome da empresa (opcional), na mesma pasta dados\marca:
+    icone.ico        o ícone do atalho (arquivo .ico de verdade, até 2 MB). Sem ele, vale o ícone do LabFlow
+                     (ou o gerado da logo.png). Se você pôs um icone.ico, ele não é trocado pelo da logo.
+    nome-atalho.txt  o nome do atalho: texto simples (UTF-8), UMA linha, até 60 letras, sem \ / : * ? " < > |
+                     Nome vazio ou inválido: o atalho se chama "LabFlow".
+    nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF): texto simples (UTF-8), UMA linha,
+                     mesmas regras do nome do atalho. Ex.: "Empresa X" gera "Empresa X - Leituras.xlsx".
+                     Sem o arquivo, os nomes ficam como sempre (labflow-leituras-<data>.xlsx).
+  O atalho é refeito sozinho na próxima vez que alguém abrir o LabFlow (o atalho antigo "LabFlow" que o
+  próprio LabFlow criou é trocado, não fica repetido). Apagar os arquivos volta ao padrão.
 
 SE ALGO NÃO ABRIR
   O LabFlow avisa numa janelinha. Os detalhes ficam em

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
 from labflow_api import excel
+from labflow_api.nome_exportacao import disposicao
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
@@ -490,4 +491,4 @@ def relatorio_do_dia_excel(
     ]
     conteudo = excel.livro_de_abas("Leituras do dia", abas, resumo)
     return Response(content=conteudo, media_type=excel.MIME_XLSX,
-                    headers={"Content-Disposition": f'attachment; filename="labflow-leituras-{dia:%Y-%m-%d}.xlsx"'})
+                    headers={"Content-Disposition": disposicao(f"labflow-leituras-{dia:%Y-%m-%d}", "leituras", "xlsx")})

@@ -46,7 +46,10 @@ def test_sem_separacao_usa_a_logo_inteira(tmp_path):
 
 
 def test_sem_logo_ou_com_erro_apaga_e_devolve_falso(tmp_path):
+    import hashlib
+
     (tmp_path / "icone.ico").write_bytes(b"velho")
+    (tmp_path / lite.SELO_ICONE_GERADO).write_text(hashlib.sha256(b"velho").hexdigest())  # gerado pelo programa: pode apagar
     assert not lite.gerar_icone_da_logo(tmp_path)
     assert not (tmp_path / "icone.ico").exists()
     (tmp_path / "logo.png").write_bytes(b"nao e imagem")
