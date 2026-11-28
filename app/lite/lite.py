@@ -106,7 +106,7 @@ def carregar_produto(pasta_programa: Path) -> dict:
 PRODUTO: dict = {}
 NOME = "LabFlow"  # o nome que o usuário lê: com marca/produto, nenhum texto diz "LabFlow"
 PASTA_PADRAO = "LabFlowLite"
-PREFIXO_DADOS = "labflow"  # nome dos arquivos em dados\ (cópia do banco, backups); com produto, vem do nome_pasta
+PREFIXO_DADOS = "labflow"  # nome dos arquivos em dados\ (só os backups novos; o dump principal mantém o nome)
 
 
 def prefixo_de(nome_pasta: str | None) -> str:
@@ -167,17 +167,10 @@ class Dados:
     def __init__(self, raiz: Path) -> None:
         self.dir = raiz / "dados"
         self.dir.mkdir(parents=True, exist_ok=True)
-        p = PREFIXO_DADOS
-        self.dump = self.dir / f"{p}.dump"
-        self.novo = self.dir / f"{p}.dump.novo"
-        self.anterior = self.dir / f"{p}.anterior.dump"
-        self.info = self.dir / f"{p}.info.json"
-        if p != "labflow":  # com produto: os arquivos antigos (labflow.*) passam ao nome novo, uma vez; sem produto nada muda
-            for velho, novo in (("labflow.dump", self.dump), ("labflow.dump.novo", self.novo), ("labflow.anterior.dump", self.anterior),
-                                ("labflow.info.json", self.info)):
-                with contextlib.suppress(OSError):
-                    if (self.dir / velho).is_file() and not novo.exists():
-                        os.replace(self.dir / velho, novo)
+        self.dump = self.dir / "labflow.dump"  # estes 4 mantêm o nome de sempre: um PC em versão antiga não pode achar o banco "sumido"
+        self.novo = self.dir / "labflow.dump.novo"
+        self.anterior = self.dir / "labflow.anterior.dump"
+        self.info = self.dir / "labflow.info.json"
         self.servidor = self.dir / "servidor.json"
         self.backup = self.dir / "backup"
         self.recuperacao = self.dir / "recuperacao"
