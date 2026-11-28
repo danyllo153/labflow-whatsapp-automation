@@ -23,7 +23,7 @@ def nome_valido(texto: str | None) -> str | None:
     nome = (texto or "").lstrip("﻿").strip()
     if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
         return None
-    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 for c in nome):
+    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
         return None
     if nome.split(".")[0].strip().upper() in _RESERVADOS:
         return None
@@ -41,7 +41,7 @@ def prefixo_exportacao() -> str | None:
         arq = Path(pasta) / ARQUIVO
         if not arq.is_file() or arq.stat().st_size > 4096:
             return None
-        linhas = arq.read_text(encoding="utf-8-sig").splitlines()
+        linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa
         return nome_valido(linhas[0] if linhas else "")
     except (OSError, UnicodeDecodeError):
         return None

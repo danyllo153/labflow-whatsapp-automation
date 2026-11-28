@@ -25,7 +25,7 @@ def _ico(caminho: Path, cor=(200, 30, 30, 255)) -> bytes:
     ("Empresa Teste", "Empresa Teste"), ("  Lab Teste  ", "Lab Teste"), ("Ação Ñ 1", "Ação Ñ 1"), ("a" * 60, "a" * 60),
     ("", None), ("   ", None), ("a" * 61, None), ("a/b", None), ("a\\b", None), ("a:b", None), ("a*b", None), ("a?b", None),
     ('a"b', None), ("a<b", None), ("a>b", None), ("a|b", None), ("..", None), ("a..b", None), ("nome.", None),
-    ("CON", None), ("nul", None), ("COM1", None), (None, None), ("a\x01b", None),
+    ("CON", None), ("a‮b", None), ("a​b", None), ("a b", None), ("ab", None), ("nul", None), ("COM1", None), (None, None), ("a\x01b", None),
 ])
 def test_validacao_do_nome(texto, esperado):
     assert lite.nome_valido_de_atalho(texto) == esperado
@@ -153,3 +153,26 @@ def test_nao_apaga_atalho_que_nao_e_nosso(cenario):
     (raiz / "dados" / "marca" / lite.NOME_ATALHO_ARQUIVO).write_text("Empresa Teste", encoding="utf-8")
     assert lite.atualizar_atalho(programa, raiz, local, forcar=True)
     assert (area / "Empresa Teste.lnk").exists() and outro.exists()
+
+
+def test_icone_enorme_e_da_empresa_sem_ler_e_nao_vira_atalho(tmp_path):
+    marca, local = tmp_path / "marca", tmp_path / "local"
+    marca.mkdir(), local.mkdir()
+    with open(marca / "icone.ico", "wb") as f:
+        f.write(b"\x00\x00\x01\x00" + b"0" * (2 * 1024 * 1024 + 1))
+    assert lite.icone_do_usuario(marca)
+    assert lite.copiar_icone_do_atalho(marca, local) is None
+
+
+def test_preparar_marca_nao_copia_txt_acima_de_4_kb(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "atualizar_atalho", lambda *a, **k: False)
+    monkeypatch.setattr(lite, "log", lambda *a, **k: None)
+    marca = tmp_path / "rede" / "dados" / "marca"
+    marca.mkdir(parents=True)
+    (marca / "nome-exportacao.txt").write_text("Empresa X" + " " * 5000, encoding="utf-8")
+    (marca / "nome-atalho.txt").write_text("Empresa X", encoding="utf-8")
+    srv = lite.Servidor.__new__(lite.Servidor)
+    srv.dados = type("D", (), {"dir": tmp_path / "rede" / "dados"})()
+    srv.local = tmp_path / "local"
+    destino = srv.preparar_marca()
+    assert not (destino / "nome-exportacao.txt").exists()

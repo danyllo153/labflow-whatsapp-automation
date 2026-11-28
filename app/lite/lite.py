@@ -34,6 +34,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -881,7 +882,7 @@ class Servidor:
         achados = []
         for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
             with contextlib.suppress(OSError):
-                if (origem / nome).is_file():
+                if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)
                     achados.append(nome)
         if achados:
@@ -1428,7 +1429,7 @@ def nome_valido_de_atalho(texto: str | None) -> str | None:
     nome = (texto or "").strip().lstrip("\ufeff").strip()
     if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
         return None
-    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 for c in nome):
+    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
         return None
     if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
         return None
@@ -1440,7 +1441,7 @@ def nome_do_atalho(marca: Path) -> str:
     try:
         arq = marca / NOME_ATALHO_ARQUIVO
         if arq.is_file() and arq.stat().st_size <= 4096:
-            linhas = arq.read_text(encoding="utf-8-sig").splitlines()
+            linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa
             return nome_valido_de_atalho(linhas[0] if linhas else "") or NOME_ATALHO_PADRAO
     except (OSError, UnicodeDecodeError):
         pass
@@ -1453,6 +1454,8 @@ def icone_do_usuario(marca: Path) -> bool:
     if not ico.is_file():
         return False
     try:
+        if ico.stat().st_size > 2 * 1024 * 1024:
+            return True  # grande demais: é da empresa; não lê nada (a cópia para o atalho também recusa)
         return hashlib.sha256(ico.read_bytes()).hexdigest() != selo.read_text(encoding="ascii").strip()
     except OSError:
         return True  # sem selo (ou ilegível): a empresa pôs; nunca apagar nem sobrescrever

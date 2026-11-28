@@ -34,7 +34,7 @@ def test_acentos_vao_em_filename_estrela_e_o_cabecalho_cabe_em_latin1(marca):
     assert unquote(d.split("filename*=UTF-8''")[1]) == "Ação Ñandú - Leituras.xlsx"
 
 
-@pytest.mark.parametrize("texto", ["", "   ", "a/b", "a\\b", "a:b", "a*b", "a?b", 'a"b', "a<b", "a>b", "a|b", "..", "a..b", "x" * 61, "CON", "nome."])
+@pytest.mark.parametrize("texto", ["", "   ", "a/b", "a\\b", "a:b", "a*b", "a?b", 'a"b', "a<b", "a>b", "a|b", "..", "a..b", "x" * 61, "CON", "nome.", "a‮b", "a​b", "a b", "ab"])
 def test_nome_invalido_nao_vale(marca, texto):
     (marca / ne.ARQUIVO).write_text(texto, encoding="utf-8")
     assert ne.prefixo_exportacao() is None
