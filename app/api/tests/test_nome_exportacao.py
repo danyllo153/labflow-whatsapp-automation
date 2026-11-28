@@ -82,3 +82,59 @@ def test_rota_marca_expoe_o_nome_da_janela(marca):
     assert ver_marca(Response()).nome_janela is None
     (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
     assert ver_marca(Response()).nome_janela == "Empresa X Lab"
+
+
+def test_nome_vem_do_atalho_ou_do_produto_da_montagem(marca, monkeypatch):
+    (marca / ne.ARQUIVO_ATALHO).write_text("Empresa X", encoding="utf-8")
+    assert ne.nome_da_janela() == "Empresa X"
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
+    assert ne.nome_da_janela() == "Empresa X Lab"  # a janela vale mais que o atalho
+    (marca / ne.ARQUIVO_ATALHO).unlink()
+    (marca / ne.ARQUIVO_JANELA).unlink()
+    assert ne.nome_da_janela() is None
+    monkeypatch.setenv("LABFLOW_NOME_PRODUTO", "Produto Y")
+    assert ne.nome_da_janela() == "Produto Y"
+    assert ne.disposicao("labflow-a", "a", "xlsx").startswith('attachment; filename="Produto Y - A.xlsx"')  # sem nome-exportacao: vale o nome
+    monkeypatch.setenv("LABFLOW_NOME_PRODUTO", "LabFlow")
+    assert ne.nome_da_janela() is None
+    monkeypatch.setenv("LABFLOW_NOME_PRODUTO", "Produto Y")
+    monkeypatch.setenv("LABFLOW_LITE", "0")  # Completa: nada muda
+    assert ne.nome_da_janela() is None and ne.com_marca("Fale com quem cuida do LabFlow.") == "Fale com quem cuida do LabFlow."
+
+
+def test_com_marca_troca_o_nome_nos_textos(marca):
+    assert ne.com_marca("Feche e abra o LabFlow") == "Feche e abra o LabFlow"
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
+    assert ne.com_marca("Feche e abra o LabFlow") == "Feche e abra o Empresa X Lab"
+
+
+def test_excel_e_pdf_saem_sem_o_nome_da_biblioteca_com_marca(marca):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    from pypdf import PdfReader
+    from reportlab.pdfgen import canvas
+
+    saida = BytesIO()
+    c = canvas.Canvas(saida)
+    c.drawString(50, 750, "x")
+    c.save()
+    pdf = saida.getvalue()
+    assert ne.metadados_pdf(pdf) == pdf  # sem marca: igual
+    xlsx = excel.planilha("Aba", [("a", "A")], [{"a": 1}], [])
+    assert load_workbook(BytesIO(xlsx)).properties.creator == "openpyxl"
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
+    meta = PdfReader(BytesIO(ne.metadados_pdf(pdf))).metadata
+    assert meta.producer == "Empresa X Lab" and meta.creator == "Empresa X Lab"
+    assert load_workbook(BytesIO(excel.planilha("Aba", [("a", "A")], [{"a": 1}], []))).properties.creator == "Empresa X Lab"
+    folha = load_workbook(BytesIO(excel.livro_de_abas("T", [], [("LabFlow", 1)]))) if False else None  # (aba "Filtros" usa com_marca)
+
+
+def test_index_da_lite_leva_o_nome_no_titulo(marca, tmp_path, monkeypatch):
+    from labflow_api import telas
+
+    (tmp_path / "index.html").write_text('<head>\n<title>LabFlow</title>\n<meta name="description" content="LabFlow: laboratório de microbiologia" />\n</head>', encoding="utf-8")
+    assert b"<title>LabFlow</title>" in telas._indice_da_lite(tmp_path / "index.html").body
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa & Lab", encoding="utf-8")
+    corpo = telas._indice_da_lite(tmp_path / "index.html").body.decode()
+    assert "<title>Empresa &amp; Lab</title>" in corpo and "LabFlow" not in corpo and "microbiologia" not in corpo

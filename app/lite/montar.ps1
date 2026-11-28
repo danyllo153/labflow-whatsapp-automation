@@ -10,15 +10,31 @@ param(
   [string]$PostgresDir = "",
   [string]$PostgresZipVersao = "17.12-1",  # a MESMA versao principal do CI (o runner do GitHub tem a 17); o banco dos PCs e do 17
   [string]$PythonVersao = "3.12.8",
-  [string]$Versao = ""
+  [string]$Versao = "",
+  [string]$Produto = ""   # produto.json (fora do Git): nome_exibicao, nome_pasta, nome_exe, versao_texto; sem ele sai como LabFlow
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 function Checar($passo) { if ($LASTEXITCODE -ne 0) { throw "Falhou: $passo (codigo $LASTEXITCODE)" } }
 
+# Produto da montagem (OPCIONAL, fora do Git): um produto.json com nome_exibicao, nome_pasta, nome_exe e versao_texto. Sem ele, tudo sai como
+# sempre (LabFlow). Com ele, o nome do produto vai no pacote (produto.json dentro de instacao\), no LEIA-ME, no .exe e na pasta de instalacao.
+function Ler-Produto($caminho) {
+  if (-not $caminho) { return $null }
+  if (-not (Test-Path -LiteralPath $caminho)) { throw "Produto nao encontrado: $caminho" }
+  $p = Get-Content -Raw -Encoding UTF8 -LiteralPath $caminho | ConvertFrom-Json
+  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}$' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
+  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
+  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe$' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  return $p
+}
+
+$prod = Ler-Produto $Produto
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$raiz = Join-Path $Saida "LabFlow"
+$nomeRaiz = "LabFlow"
+if ($prod) { $nomeRaiz = $prod.nome_exibicao }
+$raiz = Join-Path $Saida $nomeRaiz
 $inst = Join-Path $raiz "instalacao"
 
 # Versao nova a cada montagem: lite-AAAAMMDD-HHMM-<sha>, com "-sujo" se ha mudanca ainda nao commitada (o .exe e o PC usam o
@@ -111,11 +127,13 @@ $env:PATH = $pathOriginal
 # 4. Versao do pacote (calculada no inicio; da nome a pasta programa-<versao> que o .exe extrai no PC)
 Write-Host "4/6 Versao"
 Set-Content -Encoding ascii (Join-Path $inst "VERSAO.txt") $Versao
+if ($prod) { [IO.File]::WriteAllText((Join-Path $inst "produto.json"), ($prod | ConvertTo-Json), (New-Object Text.UTF8Encoding($false))) }
 
 # 5. Arquivos da raiz: so o LEIA-ME, em UTF-8 com BOM (Bloco de Notas). Nada de .bat nem .vbs: o laboratorio abre pelo .exe/atalho.
 Write-Host "5/6 LEIA-ME"
 Get-ChildItem (Join-Path $repo "app\lite\pacote") | ForEach-Object {
   $texto = ([IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n") -replace "`n", "`r`n"
+  if ($prod) { $texto = $texto.Replace("Abrir LabFlow.exe", $prod.nome_exe).Replace("LabFlowLite", $prod.nome_pasta).Replace("LabFlow", $prod.nome_exibicao) }
   $destino = Join-Path $raiz $_.Name
   [IO.File]::WriteAllText($destino, $texto, (New-Object Text.UTF8Encoding($true)))
 }

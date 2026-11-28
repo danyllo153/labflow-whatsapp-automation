@@ -8,6 +8,7 @@ A pasta vem de LABFLOW_WEB_DIR (no container: /app/web); sem ela, /app/ responde
 """
 
 import base64
+import html as _html
 import os
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from labflow_api.dependencias import e_lite
+from labflow_api.nome_exportacao import nome_da_janela
 
 roteador = APIRouter(include_in_schema=False)
 
@@ -81,6 +83,10 @@ LINHAS_DE_APP_INSTALAVEL = ('rel="manifest"', 'rel="apple-touch-icon"')
 def _indice_da_lite(indice: Path) -> Response:
     linhas = indice.read_text(encoding="utf-8").splitlines()
     html = "\n".join(l for l in linhas if not any(marca in l for marca in LINHAS_DE_APP_INSTALAVEL))
+    nome = nome_da_janela()
+    if nome:  # com marca, nada diz o nome do produto (nem o titulo antes de o app carregar)
+        html = html.replace("<title>LabFlow</title>", f"<title>{_html.escape(nome)}</title>")
+        html = html.replace('content="LabFlow: laboratório de microbiologia"', f'content="{_html.escape(nome)}"')
     return Response(html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
 

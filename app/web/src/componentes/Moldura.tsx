@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
-import { useMarca } from "../marca";
+import { nomeDoApp, useMarca } from "../marca";
 import { MENU, TELAS_DO_COLETOR } from "../menu";
 import { useSessao } from "../sessao";
 import BotaoTema from "./BotaoTema";
@@ -137,7 +137,7 @@ function Marca({ noMenu = false }: { noMenu?: boolean }) {
           {noMenu && (
             <span className="marca-app" aria-hidden="true">
               <strong className="marca-app-nome">{marca.nome}</strong>
-              <small className="marca-app-sub">LabFlow</small>
+              {nomeDoApp(marca) === "LabFlow" && <small className="marca-app-sub">LabFlow</small>}
               <span className="marca-traco" />
             </span>
           )}

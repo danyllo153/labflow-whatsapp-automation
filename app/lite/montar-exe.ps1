@@ -13,10 +13,25 @@ param(
   [Parameter(Mandatory = $true)][string]$Pacote,
   [string]$Saida = "",
   [string]$Rar = "",
+  [string]$Produto = "",   # produto.json (fora do Git): troca nome do .exe, pasta de instalacao, titulo do SFX e texto; sem ele sai como LabFlow
+  [string]$Rcedit = "",    # (opcional) rcedit.exe: poe nome, descricao e versao do produto nas propriedades do .exe
   [switch]$Silencioso   # so para teste automatico: sem a janelinha de progresso (Silent=2); o .exe de entrega NAO usa
 )
 $ErrorActionPreference = "Stop"
 
+# Produto da montagem (OPCIONAL, fora do Git): um produto.json com nome_exibicao, nome_pasta, nome_exe e versao_texto. Sem ele, tudo sai como
+# sempre (LabFlow). Com ele, o nome do produto vai no pacote (produto.json dentro de instacao\), no LEIA-ME, no .exe e na pasta de instalacao.
+function Ler-Produto($caminho) {
+  if (-not $caminho) { return $null }
+  if (-not (Test-Path -LiteralPath $caminho)) { throw "Produto nao encontrado: $caminho" }
+  $p = Get-Content -Raw -Encoding UTF8 -LiteralPath $caminho | ConvertFrom-Json
+  if ($p.nome_exibicao -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,60}$' -or $p.nome_exibicao.Contains("..") -or $p.nome_exibicao.EndsWith(".")) { throw "produto.json: nome_exibicao invalido" }
+  if ($p.nome_pasta -notmatch '^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$' -or $p.nome_pasta.Contains("..") -or $p.nome_pasta.EndsWith(".") -or $p.nome_pasta.EndsWith(" ")) { throw "produto.json: nome_pasta invalido (letras, numeros, espaco, ponto, traco)" }
+  if ($p.nome_exe -notmatch '^[^\\/:*?"<>|\x00-\x1f]{1,56}\.exe$' -or $p.nome_exe.Contains("..")) { throw "produto.json: nome_exe invalido (termina em .exe)" }
+  return $p
+}
+
+$prod = Ler-Produto $Produto
 $Pacote = (Resolve-Path $Pacote).Path.TrimEnd("\")
 $inst = Join-Path $Pacote "instalacao"
 foreach ($item in "VERSAO.txt", "lite\lite.py", "python\pythonw.exe") {
@@ -28,7 +43,9 @@ if (-not $Rar) {
   }
 }
 if (-not $Rar -or -not (Test-Path -LiteralPath $Rar)) { throw "Rar.exe nao encontrado: instale o WinRAR ou passe -Rar <caminho>" }
-if (-not $Saida) { $Saida = Join-Path $Pacote "Abrir LabFlow.exe" }
+$nomeExe = "Abrir LabFlow.exe"
+if ($prod) { $nomeExe = $prod.nome_exe }
+if (-not $Saida) { $Saida = Join-Path $Pacote $nomeExe }
 if (Test-Path -LiteralPath $Saida) { Remove-Item -LiteralPath $Saida -Force }
 
 $versao = (Get-Content -LiteralPath (Join-Path $inst "VERSAO.txt") -TotalCount 1).Trim()
@@ -65,6 +82,12 @@ Copy-Item $ico (Join-Path $inst "lite\labflow.ico") -Force  # o atalho usa este 
 # Comandos do SFX: sfx.txt com o hash curto da versao (7 caracteres) no lugar de {{HASH}}: caminho curto, o Windows limita ~260 (o caminho de extracao e fixo na montagem, nada vem do usuario)
 $sfx = Join-Path $tmp "sfx.txt"
 $texto = (Get-Content -Raw (Join-Path $PSScriptRoot "sfx.txt")) -replace '\{\{HASH\}\}', $hash
+if ($prod) {
+  # titulo do SFX em ASCII (sem acento); a pasta de instalacao vem do produto (validada acima)
+  $titulo = ($prod.nome_exibicao.Normalize([Text.NormalizationForm]::FormD) -replace '\p{M}', '') -replace '[^\x20-\x7E]', ''
+  $texto = $texto.Replace('LabFlowLite', $prod.nome_pasta).Replace('Title=LabFlow', 'Title=' + $titulo)
+  [IO.File]::WriteAllText((Join-Path $inst 'produto.json'), ($prod | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+} elseif (Test-Path -LiteralPath (Join-Path $inst 'produto.json')) { Remove-Item -LiteralPath (Join-Path $inst 'produto.json') -Force }
 if ($Silencioso) { $texto = $texto -replace '(?m)^Silent=1', 'Silent=2' }
 [IO.File]::WriteAllText($sfx, $texto, [Text.Encoding]::ASCII)
 
@@ -76,5 +99,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Falhou: rar (codigo $LASTEXITCODE)" }
 } finally { Pop-Location }
 Remove-Item -Recurse -Force $tmp
+if ($prod -and $Rcedit -and (Test-Path -LiteralPath $Rcedit)) {
+  & $Rcedit $Saida --set-version-string "ProductName" $prod.nome_exibicao --set-version-string "FileDescription" $prod.nome_exibicao `
+    --set-version-string "InternalName" $prod.nome_exibicao --set-version-string "OriginalFilename" $prod.nome_exe `
+    --set-version-string "CompanyName" "" --set-version-string "LegalCopyright" "" --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $prod.versao_texto
+} elseif ($prod) { Write-Host "Aviso: sem -Rcedit, as propriedades do .exe (descricao, versao) ficam as do modulo do WinRAR." }
 $mb = [math]::Round((Get-Item -LiteralPath $Saida).Length / 1MB, 0)
 Write-Host "Pronto: $Saida ($mb MB). Copie para a pasta de rede do LabFlow (ao lado de dados\) e de dois cliques."

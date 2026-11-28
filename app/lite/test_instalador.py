@@ -153,3 +153,13 @@ def test_limpeza_nao_toca_pasta_fora_do_padrao(tmp_path):
         p.mkdir(parents=True)
     lite.limpar_programas_antigos(local, atual)
     assert estranha.exists()
+
+
+def test_scripts_de_montagem_aceitam_produto_e_continuam_ascii():
+    for nome in ("montar.ps1", "montar-exe.ps1"):
+        texto = (AQUI / nome).read_bytes()
+        texto.decode("ascii")  # Windows PowerShell 5.1: sem acento no script
+        assert b"$Produto" in texto and b"Ler-Produto" in texto
+    exe = (AQUI / "montar-exe.ps1").read_text(encoding="ascii")
+    assert "$Rcedit" in exe and "Test-Path -LiteralPath $Rcedit" in exe  # só aplica as propriedades do .exe se a ferramenta existir
+    assert "produto.json" in (AQUI / "montar.ps1").read_text(encoding="ascii")

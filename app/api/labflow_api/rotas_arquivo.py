@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_analise_recebimento import _chamar, _lotes
 from labflow_api.rotas_apps_analise import Gravacao, _resposta
@@ -354,6 +354,6 @@ def baixar_laudo_pdf(
     if not linha:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"A caixa {numero} ainda não tem o PDF do laudo.")
     return Response(
-        content=bytes(linha[0]), media_type="application/pdf",
+        content=metadados_pdf(bytes(linha[0])), media_type="application/pdf",
         headers={"Content-Disposition": disposicao(f"laudo-caixa-{numero}", f"laudo caixa {numero}", "pdf", "inline")},
     )

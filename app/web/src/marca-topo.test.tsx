@@ -46,6 +46,7 @@ describe("topo com a marca da instalação", () => {
     expect(noMenu).toHaveAttribute("src", "/marca/logo-branco");
     expect(container.querySelector(".menu-lateral .marca-app-nome")?.textContent).toBe("Laboratório Exemplo");
     expect(container.querySelector(".menu-lateral .marca-traco")).not.toBeNull();
+    expect(container.querySelector(".menu-lateral .marca-app-sub")).toBeNull(); // com marca, nada diz LabFlow
     // o topo (claro) continua com a logo normal
     expect(container.querySelector(".topo-celular img")).toHaveAttribute("src", "/marca/logo.png");
   });

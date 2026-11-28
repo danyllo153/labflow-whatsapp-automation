@@ -26,6 +26,11 @@ function avisar() {
   ouvintes.forEach((f) => f());
 }
 
+/** O nome que o usuário lê no lugar de "LabFlow": nome-janela/nome-atalho da Lite, senão o nome do marca.json, senão LabFlow. */
+export function nomeDoApp(m: Pick<Marca, "nome" | "nome_janela">): string {
+  return m.nome_janela || m.nome || MARCA_PADRAO.nome;
+}
+
 /** A marca em uso, para as telas (Moldura, Entrar). */
 export function useMarca(): Marca {
   return useSyncExternalStore(
@@ -55,11 +60,17 @@ function bloco(seletor: string, vars: Record<string, string>): string {
   return seletor.startsWith("@media") ? `${seletor} { ${corpo} } }` : `${seletor} { ${corpo} }`;
 }
 
+/** Só #rgb ou #rrggbb (o mesmo formato do servidor); qualquer outra coisa é ignorada, para nada de fora entrar no CSS. */
+const COR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+function corValida(c: string | null | undefined): string | null {
+  return typeof c === "string" && COR.test(c.trim()) ? c.trim().toLowerCase() : null;
+}
+
 /** O CSS das cores da marca (as mesmas variáveis do visual, nos dois temas). Vazio sem cores. */
 export function cssDasCores(m: Pick<Marca, "cor_principal" | "cor_secundaria">): string {
   const claro: Record<string, string> = {};
   const escuro: Record<string, string> = {};
-  const p = m.cor_principal;
+  const p = corValida(m.cor_principal);
   if (p) {
     Object.assign(claro, {
       "--acao": p, "--acao-botao": p, "--link": p, "--primaria": p,
@@ -70,7 +81,7 @@ export function cssDasCores(m: Pick<Marca, "cor_principal" | "cor_secundaria">):
       "--acao-escura": misturar(p, "#000000", 0.25), "--acao-fundo": misturar(p, "#1c2338", 0.75),
     });
   }
-  const s = m.cor_secundaria;
+  const s = corValida(m.cor_secundaria);
   if (s) {
     const menu = { "--menu-fundo": s, "--topo-fundo": s, "--menu-ativo-fundo": misturar(s, "#ffffff", 0.12), "--topo-campo": misturar(s, "#ffffff", 0.12) };
     Object.assign(claro, menu);
@@ -92,7 +103,7 @@ function elemento<T extends HTMLElement>(id: string, criar: () => T): T {
 
 export function aplicarMarca(m: Marca): void {
   atual = m;
-  document.title = m.nome_janela || (m.nome === MARCA_PADRAO.nome ? "LabFlow" : `${m.nome} · LabFlow`); // document.title: texto puro
+  document.title = nomeDoApp(m); // document.title: texto puro; com marca, sem "LabFlow"
   const cores = cssDasCores(m);
   if (cores) elemento("marca-cores", () => document.createElement("style")).textContent = cores;
   else document.getElementById("marca-cores")?.remove();

@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { nomeDoApp, useMarca } from "../marca";
 import { useSessao } from "../sessao";
 
 const MINIMO = 8; // 06: pelo menos 8 caracteres (decidido em 17/10)
 
 /** Troca de senha (06 §Primeiro acesso). Obrigatória depois da senha provisória; voluntária pede a senha atual. */
 export default function TrocarSenha({ obrigatoria = false }: { obrigatoria?: boolean }) {
+  const marca = useMarca();
   const { pessoa, trocarSenha, sair } = useSessao();
   const navegar = useNavigate();
   const [atual, setAtual] = useState("");
@@ -50,7 +52,7 @@ export default function TrocarSenha({ obrigatoria = false }: { obrigatoria?: boo
   const tipo = mostrar ? "text" : "password";
   const formulario = (
     <form className={obrigatoria ? "cartao cartao-entrar" : "cartao"} onSubmit={enviar} noValidate>
-      {obrigatoria && <div className="marca marca-entrar">LabFlow</div>}
+      {obrigatoria && <div className="marca marca-entrar">{nomeDoApp(marca)}</div>}
       <h1>{obrigatoria ? "Crie a sua senha" : "Trocar senha"}</h1>
       {obrigatoria && (
         <p>

@@ -15,6 +15,7 @@ import unicodedata
 import psycopg
 from fastapi import HTTPException, Request, status
 
+from labflow_api.nome_exportacao import com_marca
 from labflow_api.rotas_admin import (
     SQL_NAO_E_REGISTRO_INICIAL,
     _recusa_do_banco,
@@ -126,7 +127,7 @@ def criar_pessoa(con: psycopg.Connection, nome: str, assumir_o_registro_inicial:
                 quem = quem_cadastra(con)
                 if quem is None:
                     raise HTTPException(
-                        status.HTTP_409_CONFLICT, "Falta o registro inicial do LabFlow. Feche e abra o LabFlow de novo."
+                        status.HTTP_409_CONFLICT, com_marca("Falta o registro inicial do LabFlow. Feche e abra o LabFlow de novo.")
                     )
                 uid = con.execute(
                     "SELECT id FROM cadastrar_usuario(%s, %s, 'Analista', %s)", (nome, _telefone_marcador(con), quem)

@@ -184,3 +184,81 @@ def test_nome_da_janela_da_dica_do_icone(tmp_path):
     assert lite.nome_da_janela(tmp_path) == "Empresa X Lab"
     (tmp_path / "nome-janela.txt").write_text("a/b", encoding="utf-8")
     assert lite.nome_da_janela(tmp_path) == "LabFlow"
+
+
+# ---- produto da montagem (produto.json, fora do Git), troca de nome nos textos e migração da pasta ----------------------
+def test_produto_json_valida_cada_campo(tmp_path):
+    assert lite.carregar_produto(tmp_path) == {}
+    (tmp_path / "produto.json").write_text(
+        '{"nome_exibicao":"Produto Y","nome_pasta":"ProdutoY","nome_exe":"Abrir Produto Y.exe","versao_texto":"1.2"}', encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {"nome_exibicao": "Produto Y", "nome_pasta": "ProdutoY", "nome_exe": "Abrir Produto Y.exe",
+                                               "versao_texto": "1.2"}
+    (tmp_path / "produto.json").write_text('{"nome_exibicao":"a/b","nome_pasta":"..\\x","nome_exe":"sem-extensao","versao_texto":5}',
+                                           encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {}  # tudo inválido: ignorado, vale o padrão
+    (tmp_path / "produto.json").write_text("[1]", encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {}
+
+
+def test_m_troca_o_nome_so_com_produto_ou_marca(monkeypatch):
+    assert lite.m("Abrir o LabFlow") == "Abrir o LabFlow"
+    monkeypatch.setattr(lite, "NOME", "Empresa X Lab")
+    assert lite.m("Encerrar o LabFlow? O LabFlow fecha.") == "Encerrar o Empresa X Lab? O Empresa X Lab fecha."
+
+
+def test_nome_da_janela_cai_para_atalho_depois_produto(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "NOME_ATALHO_PADRAO", "Produto Y")
+    assert lite.nome_da_janela(tmp_path) == "Produto Y"
+    (tmp_path / "nome-atalho.txt").write_text("Empresa X", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "Empresa X"
+    (tmp_path / "nome-janela.txt").write_text("Empresa X Lab", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "Empresa X Lab"
+    lite.definir_nome(tmp_path)
+    try:
+        assert lite.NOME == "Empresa X Lab"
+    finally:
+        monkeypatch.setattr(lite, "NOME", "LabFlow")
+
+
+def test_migracao_traz_o_banco_local_e_limpa_a_pasta_antiga(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "log", lambda *a, **k: None)
+    monkeypatch.setattr(lite, "postgres_vivo_do_data", lambda d: None)
+    monkeypatch.setattr(lite, "postgres_vivo_duvidoso", lambda d: False)
+    antiga, nova = tmp_path / "LabFlowLite", tmp_path / "ProdutoY"  # LOCALAPPDATA temporário: o real nunca é tocado
+    (antiga / "data").mkdir(parents=True), (antiga / "p-abc1234" / "python").mkdir(parents=True), (antiga / "marca").mkdir()
+    (antiga / "data" / "PG_VERSION").write_text("17")
+    (antiga / "estado.json").write_text("{}")
+    (antiga / "instalado.json").write_text("{}")
+    (antiga / "lite.log").write_text("x")
+    nova.mkdir()
+    assert lite.migrar_pasta_antiga(antiga, nova)
+    assert (nova / "data" / "PG_VERSION").read_text() == "17" and (nova / "estado.json").exists() and (nova / "marca").is_dir()
+    assert not (nova / "instalado.json").exists() and not (nova / "p-abc1234").exists()  # programa e registro antigos não vêm
+    assert not lite.migrar_pasta_antiga(antiga, nova)  # já migrado: não repete
+    lite.limpar_pasta_antiga(antiga)
+    assert not antiga.exists()  # sobrou só o que era descartável: a pasta antiga sai
+    assert (nova / "data").exists()
+
+
+def test_migracao_nao_mexe_se_o_postgres_antigo_esta_vivo(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "log", lambda *a, **k: None)
+    monkeypatch.setattr(lite, "postgres_vivo_do_data", lambda d: (123, tmp_path))
+    antiga, nova = tmp_path / "LabFlowLite", tmp_path / "ProdutoY"
+    (antiga / "data").mkdir(parents=True), nova.mkdir()
+    assert not lite.migrar_pasta_antiga(antiga, nova)
+    assert (antiga / "data").exists() and not (nova / "data").exists()
+
+
+def test_limpeza_da_pasta_antiga_nao_apaga_dados_nem_pasta_nao_vazia(tmp_path):
+    antiga = tmp_path / "LabFlowLite"
+    (antiga / "data").mkdir(parents=True)  # banco ainda lá (migração não aconteceu): nada de apagar
+    (antiga / "lite.log").write_text("x")
+    lite.limpar_pasta_antiga(antiga)
+    assert (antiga / "data").exists()
+
+
+@pytest.fixture(autouse=True)
+def _nome_global_limpo():
+    antes = (lite.NOME, lite.NOME_ATALHO_PADRAO)
+    yield
+    lite.NOME, lite.NOME_ATALHO_PADRAO = antes

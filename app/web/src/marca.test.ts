@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { aplicarMarca, carregarMarca, cssDasCores, MARCA_PADRAO, misturar } from "./marca";
+import { aplicarMarca, carregarMarca, cssDasCores, MARCA_PADRAO, misturar, nomeDoApp } from "./marca";
 
 afterEach(() => {
   aplicarMarca(MARCA_PADRAO);
@@ -31,7 +31,7 @@ describe("marca da instalação (Lite)", () => {
 
   it("aplica nome, cores e estilo extra na página e tira tudo ao voltar ao padrão", () => {
     aplicarMarca({ nome: "Laboratório Exemplo", cor_principal: "#0a7c4a", cor_secundaria: null, logo: true, estilo: true });
-    expect(document.title).toBe("Laboratório Exemplo · LabFlow");
+    expect(document.title).toBe("Laboratório Exemplo");
     expect(document.getElementById("marca-cores")?.textContent).toContain("#0a7c4a");
     expect(document.getElementById("marca-estilo")?.getAttribute("href")).toBe("/marca/estilo.css");
     aplicarMarca(MARCA_PADRAO);
@@ -46,6 +46,18 @@ describe("marca da instalação (Lite)", () => {
     expect(document.head.querySelector("title")?.children.length).toBe(0);
     aplicarMarca({ ...MARCA_PADRAO, nome_janela: null });
     expect(document.title).toBe("LabFlow");
+  });
+
+  it("cor fora de #rgb/#rrggbb é ignorada (nada de fora entra no CSS)", () => {
+    expect(cssDasCores({ cor_principal: "red; } body { display:none", cor_secundaria: "url(x)" })).toBe("");
+    expect(cssDasCores({ cor_principal: "#ABC", cor_secundaria: null })).toContain("--acao: #abc;");
+    expect(cssDasCores({ cor_principal: "#12345", cor_secundaria: "#1234567" })).toBe("");
+  });
+
+  it("o nome do app é o da janela, senão o da marca, senão LabFlow", () => {
+    expect(nomeDoApp(MARCA_PADRAO)).toBe("LabFlow");
+    expect(nomeDoApp({ nome: "Lab Exemplo", nome_janela: null })).toBe("Lab Exemplo");
+    expect(nomeDoApp({ nome: "Lab Exemplo", nome_janela: "Empresa X Lab" })).toBe("Empresa X Lab");
   });
 
   it("sem resposta da API fica a marca do LabFlow, sem erro", async () => {

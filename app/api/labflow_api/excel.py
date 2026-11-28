@@ -14,11 +14,18 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import com_marca, disposicao, nome_da_janela
 
 MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _FUSO = ZoneInfo("America/Sao_Paulo")
 _CABECALHO = PatternFill("solid", fgColor="F6B04A")  # laranja do app (07, Visual)
+
+
+def _autor(livro: Workbook) -> None:
+    """Lite com marca: autor do arquivo = nome da empresa (e não o da biblioteca). Sem marca: como sempre."""
+    nome = nome_da_janela()
+    if nome:
+        livro.properties.creator = livro.properties.lastModifiedBy = nome
 
 
 def _celula(valor: Any) -> Any:
@@ -30,6 +37,7 @@ def _celula(valor: Any) -> Any:
 def planilha(titulo: str, colunas: list[tuple[str, str]], linhas: list[dict[str, Any]],
              filtros: list[tuple[str, Any]]) -> bytes:
     livro = Workbook()
+    _autor(livro)
     aba = livro.active
     aba.title = titulo
     aba.append([rotulo for _, rotulo in colunas])
@@ -50,7 +58,7 @@ def planilha(titulo: str, colunas: list[tuple[str, str]], linhas: list[dict[str,
     aba.auto_filter.ref = aba.dimensions
 
     info = livro.create_sheet("Filtros")
-    info.append(["LabFlow", titulo])
+    info.append([com_marca("LabFlow"), titulo])
     info.append(["Exportado em", datetime.now(_FUSO).strftime("%d/%m/%Y %H:%M")])
     info.append(["Linhas", len(linhas)])
     info.append([])
@@ -69,9 +77,10 @@ def livro_de_abas(titulo: str, abas: list[tuple[str, list[tuple[str, str]], list
                   resumo: list[tuple[str, Any]]) -> bytes:
     """Várias abas (uma por bloco, como o relatório do dia, 01/11) e uma aba "Resumo" com o dia e os totais."""
     livro = Workbook()
+    _autor(livro)
     info = livro.active
     info.title = "Resumo"
-    info.append(["LabFlow", titulo])
+    info.append([com_marca("LabFlow"), titulo])
     info.append(["Exportado em", datetime.now(_FUSO).strftime("%d/%m/%Y %H:%M")])
     for nome, valor in resumo:
         info.append([nome, valor.strftime("%d/%m/%Y") if isinstance(valor, date) else valor])

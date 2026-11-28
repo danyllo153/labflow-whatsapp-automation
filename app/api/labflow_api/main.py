@@ -51,8 +51,8 @@ from labflow_api.telas import roteador as roteador_telas
 seguranca_http.exigir_loopback_no_modo_lite()  # Lite: recusa subir fora do 127.0.0.1
 
 app = FastAPI(
-    title="LabFlow API",
-    description="API do app LabFlow (LIMS do laboratório).",
+    title=(os.environ.get("LABFLOW_NOME_PRODUTO") or "LabFlow") + " API" if os.environ.get("LABFLOW_LITE") == "1" else "LabFlow API",
+    description="API do app (LIMS do laboratório)." if os.environ.get("LABFLOW_LITE") == "1" else "API do app LabFlow (LIMS do laboratório).",
     version="0.1.0",
 )
 seguranca_http.ligar(app)  # Lite: Host e Origin só localhost/127.0.0.1 (Completa não muda)

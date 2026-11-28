@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useSearchParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
+import { nomeDoApp, useMarca } from "../../marca";
 import { alternarFabrica, fabricasDe } from "./fabricas";
 import { corDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
@@ -109,6 +110,7 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
 
 /** `embutida`: dentro da aba Resultados de um app (26/10): sem a faixa do título, e o endereço guarda a aba do app. */
 export default function PaginaDeDados({ def, embutida = false }: { def: DefinicaoDePagina; embutida?: boolean }) {
+  const marcaApp = useMarca();
   const [busca, setBusca] = useSearchParams();
   const aplicados = useMemo(() => filtrosDoEndereco(busca, def.filtros), [busca, def.filtros]);
   const pagina = Math.max(1, Number(busca.get("pagina")) || 1);
@@ -547,7 +549,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         <div className="so-impressao" data-testid="impressao">
           {/* só o tamanho do papel muda por página; margem e "Página X de Y" ficam no estilos.css */}
           <style>{`@page { size: A4 ${orientacao === "deitado" ? "landscape" : "portrait"}; }`}</style>
-          <h1>LabFlow · {def.titulo}</h1>
+          <h1>{nomeDoApp(marcaApp)} · {def.titulo}</h1>
           <p>
             {textoDosFiltros}
             <br />
