@@ -69,6 +69,7 @@ Coloque aqui os arquivos e reabra o LabFlow (feche no PC servidor e abra de novo
   icone.ico    o ícone do atalho da área de trabalho (.ico de verdade, até 2 MB); vale no próximo abrir
   nome-atalho.txt  o nome do atalho (UTF-8, uma linha, até 60 letras, sem \\ / : * ? " < > |); vazio ou inválido: "LabFlow"
   nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF), mesmas regras: "Empresa X" gera "Empresa X - Leituras.xlsx"
+  nome-janela.txt  o nome na barra de título da janela e na dica do ícone perto do relógio (mesmas regras); vazio ou inválido: "LabFlow"
 
 Tudo é opcional: sem estes arquivos fica o visual do LabFlow. Arquivo com erro é ignorado (o resto vale).
 Esta pasta fica em "dados": a troca da pasta "instalacao" numa atualização não mexe nela.
@@ -880,7 +881,7 @@ class Servidor:
         shutil.rmtree(destino, ignore_errors=True)
         destino.mkdir(parents=True, exist_ok=True)
         achados = []
-        for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
+        for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
             with contextlib.suppress(OSError):
                 if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)
@@ -1346,7 +1347,8 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Encerrar o LabFlow", encerrar),
         )
-        icone = pystray.Icon("LabFlow", imagem, "LabFlow (aberto neste PC)", menu)
+        titulo = nome_da_janela(srv.local / "marca")
+        icone = pystray.Icon("LabFlow", imagem, titulo + " (aberto neste PC)", menu)
         threading.Thread(target=icone.run, daemon=True).start()
         return icone
     except Exception as erro:
@@ -1436,16 +1438,21 @@ def nome_valido_de_atalho(texto: str | None) -> str | None:
     return nome
 
 
-def nome_do_atalho(marca: Path) -> str:
+def nome_do_atalho(marca: Path, arquivo: str = NOME_ATALHO_ARQUIVO) -> str:
     """Lê dados\\marca\\nome-atalho.txt (UTF-8, uma linha). Sem arquivo ou nome inválido: 'LabFlow'."""
     try:
-        arq = marca / NOME_ATALHO_ARQUIVO
+        arq = marca / arquivo
         if arq.is_file() and arq.stat().st_size <= 4096:
             linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa
             return nome_valido_de_atalho(linhas[0] if linhas else "") or NOME_ATALHO_PADRAO
     except (OSError, UnicodeDecodeError):
         pass
     return NOME_ATALHO_PADRAO
+
+
+def nome_da_janela(marca: Path) -> str:
+    """nome-janela.txt (mesmas regras): o nome na dica do ícone perto do relógio; sem ele, 'LabFlow'."""
+    return nome_do_atalho(marca, "nome-janela.txt")
 
 
 def icone_do_usuario(marca: Path) -> bool:

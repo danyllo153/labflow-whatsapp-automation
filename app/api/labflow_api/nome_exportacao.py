@@ -32,13 +32,25 @@ def nome_valido(texto: str | None) -> str | None:
 
 def prefixo_exportacao() -> str | None:
     """O prefixo da empresa, ou None (Completa, sem arquivo ou arquivo inválido)."""
+    return _ler_nome(ARQUIVO)
+
+
+ARQUIVO_JANELA = "nome-janela.txt"
+
+
+def nome_da_janela() -> str | None:
+    """O nome da barra de título da janela (nome-janela.txt), ou None (Completa, sem arquivo ou arquivo inválido)."""
+    return _ler_nome(ARQUIVO_JANELA)
+
+
+def _ler_nome(arquivo: str) -> str | None:
     if os.environ.get("LABFLOW_LITE", "0") != "1":
         return None
     pasta = os.environ.get("LABFLOW_MARCA_DIR", "").strip()
     if not pasta:
         return None
     try:
-        arq = Path(pasta) / ARQUIVO
+        arq = Path(pasta) / arquivo
         if not arq.is_file() or arq.stat().st_size > 4096:
             return None
         linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa

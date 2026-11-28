@@ -176,3 +176,11 @@ def test_preparar_marca_nao_copia_txt_acima_de_4_kb(tmp_path, monkeypatch):
     srv.local = tmp_path / "local"
     destino = srv.preparar_marca()
     assert not (destino / "nome-exportacao.txt").exists()
+
+
+def test_nome_da_janela_da_dica_do_icone(tmp_path):
+    assert lite.nome_da_janela(tmp_path) == "LabFlow"
+    (tmp_path / "nome-janela.txt").write_text("Empresa X Lab", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "Empresa X Lab"
+    (tmp_path / "nome-janela.txt").write_text("a/b", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "LabFlow"

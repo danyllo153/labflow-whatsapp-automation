@@ -58,3 +58,27 @@ def test_completa_nao_muda_mesmo_com_o_arquivo(marca, monkeypatch):
 def test_resposta_xlsx_usa_o_prefixo(marca):
     (marca / ne.ARQUIVO).write_text("Empresa X", encoding="utf-8")
     assert excel.resposta_xlsx(b"x", "tanques-terra").headers["content-disposition"].startswith('attachment; filename="Empresa X - Tanques terra.xlsx"')
+
+
+def test_nome_da_janela_so_na_lite_e_com_validacao(marca, monkeypatch):
+    assert ne.nome_da_janela() is None
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab\n", encoding="utf-8")
+    assert ne.nome_da_janela() == "Empresa X Lab"
+    (marca / ne.ARQUIVO_JANELA).write_text("a/b", encoding="utf-8")
+    assert ne.nome_da_janela() is None
+    (marca / ne.ARQUIVO_JANELA).write_text("a" + "\u202e" + "b", encoding="utf-8")
+    assert ne.nome_da_janela() is None
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab" + " " * 5000, encoding="utf-8")  # acima de 4 KB
+    assert ne.nome_da_janela() is None
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
+    monkeypatch.setenv("LABFLOW_LITE", "0")  # Completa: não muda
+    assert ne.nome_da_janela() is None
+
+
+def test_rota_marca_expoe_o_nome_da_janela(marca):
+    from labflow_api.marca import ver_marca
+    from fastapi import Response
+
+    assert ver_marca(Response()).nome_janela is None
+    (marca / ne.ARQUIVO_JANELA).write_text("Empresa X Lab", encoding="utf-8")
+    assert ver_marca(Response()).nome_janela == "Empresa X Lab"

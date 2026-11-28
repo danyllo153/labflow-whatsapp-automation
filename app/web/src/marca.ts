@@ -13,6 +13,7 @@ export interface Marca {
   cor_secundaria: string | null;
   logo: boolean;
   estilo: boolean;
+  nome_janela?: string | null; // só na Lite (nome-janela.txt): o título da janela
 }
 
 export const MARCA_PADRAO: Marca = { nome: "LabFlow", cor_principal: null, cor_secundaria: null, logo: false, estilo: false };
@@ -90,7 +91,7 @@ function elemento<T extends HTMLElement>(id: string, criar: () => T): T {
 
 export function aplicarMarca(m: Marca): void {
   atual = m;
-  document.title = m.nome === MARCA_PADRAO.nome ? "LabFlow" : `${m.nome} · LabFlow`;
+  document.title = m.nome_janela || (m.nome === MARCA_PADRAO.nome ? "LabFlow" : `${m.nome} · LabFlow`); // document.title: texto puro
   const cores = cssDasCores(m);
   if (cores) elemento("marca-cores", () => document.createElement("style")).textContent = cores;
   else document.getElementById("marca-cores")?.remove();

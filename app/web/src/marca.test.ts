@@ -40,6 +40,14 @@ describe("marca da instalação (Lite)", () => {
     expect(document.getElementById("marca-estilo")).toBeNull();
   });
 
+  it("nome da janela (nome-janela.txt) vira o título e o texto não vira HTML", () => {
+    aplicarMarca({ ...MARCA_PADRAO, nome: "Laboratório Exemplo", nome_janela: "Empresa X Lab <b>" });
+    expect(document.title).toBe("Empresa X Lab <b>");
+    expect(document.head.querySelector("title")?.children.length).toBe(0);
+    aplicarMarca({ ...MARCA_PADRAO, nome_janela: null });
+    expect(document.title).toBe("LabFlow");
+  });
+
   it("sem resposta da API fica a marca do LabFlow, sem erro", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("sem rede")));
     await carregarMarca();

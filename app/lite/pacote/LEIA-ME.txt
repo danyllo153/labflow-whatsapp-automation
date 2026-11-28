@@ -52,6 +52,8 @@ MARCA (opcional)
     nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF): texto simples (UTF-8), UMA linha,
                      mesmas regras do nome do atalho. Ex.: "Empresa X" gera "Empresa X - Leituras.xlsx".
                      Sem o arquivo, os nomes ficam como sempre (labflow-leituras-<data>.xlsx).
+    nome-janela.txt  o nome na barra de título da janela e na dica do ícone perto do relógio (mesmas regras).
+                     Ex.: "Empresa X Lab". Sem o arquivo, continua "LabFlow".
   O atalho é refeito sozinho na próxima vez que alguém abrir o LabFlow (o atalho antigo "LabFlow" que o
   próprio LabFlow criou é trocado, não fica repetido). Apagar os arquivos volta ao padrão.
 
