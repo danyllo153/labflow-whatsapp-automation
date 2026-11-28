@@ -1125,3 +1125,14 @@
 :root .conteudo .inicio-linha-star {
   align-items: start;
 }
+
+/* observação de uma leitura Não ok já salva: linha própria abaixo da estufa, sem sobrepor os botões */
+.estufa-linha > .estufa-observacao {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.75rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
