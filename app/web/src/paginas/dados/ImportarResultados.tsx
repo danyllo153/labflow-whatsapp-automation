@@ -260,7 +260,7 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
             )}
             <div className="botoes-lado">
               {previa && (
-                <button type="button" className="botao" disabled={ocupado || previa.novas === 0} onClick={() => void importar()}>
+                <button type="button" className="botao botao-principal" disabled={ocupado || previa.novas === 0} onClick={() => void importar()}>
                   {ocupado ? "Importando..." : previa.novas === 0 ? "Nada novo para importar" : `Importar ${previa.novas} ${previa.novas === 1 ? "resultado" : "resultados"}`}
                 </button>
               )}

@@ -104,9 +104,9 @@ export function AcoesDeDescarte({
           </button>
         </form>
       )}
-      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" />
-      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" />
-      <PreviaDaGravacao g={trocar} titulo="Trocar de caixa" />
+      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" rotulo="Confirmar descarte" />
+      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" rotulo="Desfazer" />
+      <PreviaDaGravacao g={trocar} titulo="Trocar de caixa" rotulo="Trocar caixa" />
     </div>
   );
 }
@@ -221,8 +221,8 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
           </table>
         </div>
       )}
-      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" />
-      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" />
+      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" rotulo="Confirmar descarte" />
+      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" rotulo="Desfazer" />
       <div className="botoes-lado acoes-caixa">
         <button type="button" className="botao botao-simples" onClick={aoFechar}>
           Fechar

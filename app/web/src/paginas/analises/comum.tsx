@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
@@ -199,6 +199,7 @@ export function CaixaDeConfirmar({
   titulo = "O que vai ser criado",
   texto,
   aviso,
+  rotulo = "Salvar",
   enviando,
   aoConfirmar,
   aoVoltar,
@@ -206,18 +207,27 @@ export function CaixaDeConfirmar({
   titulo?: string;
   texto: string;
   aviso?: string;
+  rotulo?: string;
   enviando: boolean;
   aoConfirmar: () => void;
   aoVoltar: () => void;
 }) {
+  const botao = useRef<HTMLButtonElement>(null);
+  // o quadro abre onde der: rola até ele e dá foco no botão de confirmar, para ficar à vista de quem clicou
+  useEffect(() => {
+    const b = botao.current;
+    if (!b) return;
+    b.closest(".previa-app")?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    b.focus({ preventScroll: true });
+  }, []);
   return (
     <div className="previa-app" role="status" aria-label={titulo}>
       <strong>{titulo}</strong>
       <p className="previa-texto">{texto}</p>
       {aviso && <p className="aviso-pulo-texto">⚠️ {aviso}</p>}
       <div className="botoes-lado">
-        <button type="button" className="botao botao-principal" disabled={enviando} onClick={aoConfirmar}>
-          Salvar
+        <button ref={botao} type="button" className="botao botao-principal" disabled={enviando} onClick={aoConfirmar}>
+          {rotulo}
         </button>
         <button type="button" className="botao botao-simples" onClick={aoVoltar}>
           Cancelar
@@ -245,11 +255,11 @@ export function Recados({ erro, feito }: { erro: string; feito: string }) {
 }
 
 /** A caixa da prévia ligada a um useGravacao. */
-export function PreviaDaGravacao({ g, titulo }: { g: ReturnType<typeof useGravacao>; titulo?: string }) {
+export function PreviaDaGravacao({ g, titulo, rotulo }: { g: ReturnType<typeof useGravacao>; titulo?: string; rotulo?: string }) {
   return (
     <>
       {g.previa && (
-        <CaixaDeConfirmar titulo={titulo} texto={g.previa.texto} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} />
+        <CaixaDeConfirmar titulo={titulo} rotulo={rotulo} texto={g.previa.texto} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} />
       )}
       <Recados erro={g.erro} feito={g.feito} />
     </>

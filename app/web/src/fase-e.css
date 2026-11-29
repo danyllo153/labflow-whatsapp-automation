@@ -824,7 +824,13 @@ button.numero-app {
 .secao-caixas > h3 small { font-weight: 400; font-size: 0.82rem; color: var(--texto-secundario); }
 .secao-caixas .grade-caixas { margin-top: 8px; }
 .secao-vazia { margin: 6px 0 0; font-size: 0.85rem; color: var(--texto-secundario); }
-.faixas-config .tabela-arquivo input { width: 90px; }
+.faixas-config .tabela-arquivo input {
+  width: 90px; min-height: 44px; padding: 8px 12px; font: inherit; color: inherit;
+  border: 1px solid var(--campo-borda); border-radius: 10px; background: var(--campo-fundo);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.faixas-config .tabela-arquivo input:hover { border-color: var(--campo-borda); }
+.faixas-config .tabela-arquivo input:focus { border-color: var(--acao); box-shadow: var(--anel); outline: none; }
 .faixas-config .tabela-arquivo input.nome-faixa { width: 140px; }
 .confirmar-em-linha { margin-top: 10px; }
 .conteudo-caixa h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
