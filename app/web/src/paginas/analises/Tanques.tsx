@@ -64,7 +64,7 @@ export function LeituraDosTanques({ origem, navio, buscaInicial = "" }: { origem
           { rotulo: "Vencem hoje", valor: (dados ?? []).length - atrasadas, tom: "hoje" },
         ]}
       />
-      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar tanque ou navio" dica="Tanque ou navio (ex.: 44, O.SKY)" />
+      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar tanque ou navio" dica="Tanque ou navio (ex.: 44, NAVIO TESTE 1)" />
       <Leituras leituras={dados} erro={lista.erro} pode={pode} aoGravar={lista.recarregar} />
     </>
   );
