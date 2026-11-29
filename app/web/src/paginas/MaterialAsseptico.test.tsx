@@ -78,6 +78,7 @@ describe("Material asséptico (APP-041)", () => {
     let excluido = false;
     const api = abrir({
       "GET /material-asseptico": () => ({ status: 200, corpo: excluido ? VAZIO : PREENCHIDO }),
+      "GET /lixeira/previa?tipo=material_asseptico&id=31": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
       "POST /lixeira/excluir": () => ((excluido = true), { status: 201, corpo: { lixeira_id: 3, rotulo: "Material asséptico", itens: 1 } }),
     });
     const form = await screen.findByRole("form", { name: "Material do dia" });

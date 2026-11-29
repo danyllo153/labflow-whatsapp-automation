@@ -1,6 +1,8 @@
 -- 112 — Lixeira: excluir qualquer registro pelo app e restaurar (pedido do Danyllo, 29/11/2026)
 --
 -- Como funciona (decisão: LIXEIRA COM FOTO, não coluna "excluido_em" em cada tabela):
+--   * O fecho segue SÓ as chaves com ON DELETE CASCADE (e as da lista "junto" do tipo). Filho sem cascata de outra tela (ex.:
+--     o load que está num embarque, o lote de meio já usado) segura: a exclusão é recusada com a explicação e nada muda.
 --   * Excluir tira o registro de VERDADE das tabelas (então some de listas, painéis, laudos, arquivo e views, sem depender de
 --     lembrar um filtro em cada consulta) e guarda, na mesma transação, uma foto em JSON do registro e de TUDO que depende
 --     dele (lotes, compostas, testes, contagens, arquivo em caixa...), achado pelo catálogo de chaves estrangeiras
@@ -42,7 +44,10 @@ CREATE TABLE app.lixeira_tipos (
     tipo    text PRIMARY KEY,
     tabela  text NOT NULL,       -- esquema.tabela; a chave primária é sempre "id"
     tela    text NOT NULL,
-    rotulo  text NOT NULL
+    rotulo  text NOT NULL,
+    -- filhos ligados por chave SEM cascata que são PARTE do registro na mesma tela e vão junto. Qualquer outro filho sem
+    -- cascata (dado de outra tela ou análise) SEGURA a exclusão: a função recusa e diz o que segura.
+    junto   text[] NOT NULL DEFAULT '{}'
 );
 
 INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
@@ -95,6 +100,9 @@ INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
   $r$'Superfície ' || t.tipo || ' · ' || t.ponto || ' · ' || to_char(t.coletada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY')$r$),
  ('coletas_agua_consumo', 'app.coletas_agua_consumo', 'Água de consumo',
   $r$'Água de consumo ' || t.tipo || ' · ' || t.unidade || ' · ' || to_char(t.coletada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY')$r$);
+
+UPDATE app.lixeira_tipos SET junto = ARRAY['app.leituras_drop'] WHERE tipo IN ('coletas', 'drops');
+UPDATE app.lixeira_tipos SET junto = ARRAY['app.resultados_agua_consumo'] WHERE tipo = 'coletas_agua_consumo';
 
 -- 3. linhas de laudo sem chave estrangeira: app.laudo_linhas guarda só o "ref" (texto) do que mostra. Ao excluir o registro, a
 --    linha sai da folha (nem a folha já impressa fica com um buraco); ao restaurar, volta (regra da folha acima).
@@ -176,6 +184,8 @@ DECLARE
     v_eco       jsonb;
     v_pk        text[];
     v_novo_id   bigint;
+    v_bloq      jsonb := '{}'::jsonb;
+    v_msg       text;
 BEGIN
     IF p_quem IS NULL OR NOT EXISTS (SELECT 1 FROM usuarios WHERE id = p_quem) THEN
         RAISE EXCEPTION 'Pessoa não encontrada.';
@@ -223,8 +233,13 @@ BEGIN
                         'SELECT coalesce(array_agg(DISTINCT c.ctid), ''{}''::tid[]) FROM %s c JOIN %s p ON %s WHERE p.ctid = ANY($1) AND NOT (c.ctid = ANY($2))',
                         v_fk.filho, v_tab, v_cond) INTO v_novos USING v_ids, v_ja;
                     IF cardinality(v_novos) > 0 THEN
-                        v_prox := jsonb_set(v_prox, ARRAY[v_fk.filho],
-                            coalesce(v_prox -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
+                        IF v_fk.confdeltype = 'c' OR v_fk.filho = ANY(SELECT app.lixeira_nome(x::regclass::oid) FROM unnest(v_tipo.junto) x) THEN
+                            v_prox := jsonb_set(v_prox, ARRAY[v_fk.filho],
+                                coalesce(v_prox -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
+                        ELSE   -- NO ACTION / RESTRICT de outra tela: segura (confere no fim, pois pode entrar por outro caminho)
+                            v_bloq := jsonb_set(v_bloq, ARRAY[v_fk.filho],
+                                coalesce(v_bloq -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
+                        END IF;
                     END IF;
                 END IF;
             END LOOP;
@@ -239,6 +254,23 @@ BEGIN
         END IF;
     END LOOP;
     SELECT sum(jsonb_array_length(value)) INTO v_total FROM jsonb_each(v_set);
+
+    -- 6.1b o que segura: filho sem cascata que ficou de fora do fecho
+    FOR v_tab IN SELECT jsonb_object_keys(v_bloq) LOOP
+        v_novos := ARRAY(
+            SELECT x::tid FROM jsonb_array_elements_text(v_bloq -> v_tab) x
+            WHERE NOT (x::tid = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(v_set -> v_tab, '[]'::jsonb)))::tid[])));
+        CONTINUE WHEN cardinality(v_novos) = 0;
+        IF v_tab = 'app.uso_lote_meio' THEN
+            EXECUTE 'SELECT string_agg(to_char(desde, ''DD/MM/YYYY'') || coalesce('' a '' || to_char("ate", ''DD/MM/YYYY''), '' em diante''), ''; '' ORDER BY desde) FROM app.uso_lote_meio WHERE ctid = ANY($1)'
+                INTO v_msg USING v_novos;
+            RAISE EXCEPTION 'Não dá para excluir %: o lote já foi usado (%). Lote usado fica no histórico das análises.', v_rotulo, v_msg;
+        END IF;
+        RAISE EXCEPTION 'Não dá para excluir %: ele está ligado a % registro(s) de "%" (outra tela ou análise). Exclua antes esses registros.',
+            v_rotulo, cardinality(v_novos),
+            CASE v_tab WHEN 'public.embarque_amostras' THEN 'amostra do embarque' WHEN 'public.embarque_loads' THEN 'load do embarque'
+                       WHEN 'app.leituras_drop' THEN 'leitura de drop' ELSE replace(v_tab, '"', '') END;
+    END LOOP;
 
     -- 6.2 a ordem: pais antes de filhos (desvios por último, para o gatilho das leituras não mexer neles ao restaurar)
     v_restantes := ARRAY(SELECT jsonb_object_keys(v_set));
@@ -292,6 +324,26 @@ BEGIN
     INSERT INTO historico_alteracoes (tipo, tabela, registro_id, antes, depois, motivo, quem)
     VALUES ('excluido', v_tipo.tabela, p_id, jsonb_build_object('rotulo', v_rotulo, 'lixeira_id', v_novo_id), NULL, 'lixeira', p_quem);
     RETURN v_novo_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
+
+-- 6b. prévia: roda o fecho de verdade, lê o que iria junto e DESFAZ tudo (subtransação). Recusa igual à de excluir.
+CREATE FUNCTION app.lixeira_previa(p_tipo text, p_id bigint, p_quem bigint) RETURNS jsonb AS $$
+DECLARE
+    v_lx   bigint;
+    v_out  jsonb;
+BEGIN
+    BEGIN
+        v_lx := app.lixeira_excluir(p_tipo, p_id, p_quem);
+        SELECT jsonb_build_object('rotulo', x.rotulo, 'tabelas', (
+                   SELECT jsonb_agg(jsonb_build_object('tabela', t ->> 'tabela', 'n', jsonb_array_length(t -> 'linhas')
+                                    - CASE WHEN t ->> 'tabela' = app.lixeira_nome((SELECT tabela::regclass::oid FROM app.lixeira_tipos WHERE tipo = p_tipo)) THEN 1 ELSE 0 END))
+                   FROM jsonb_array_elements(x.dados -> 'tabelas') t))
+          INTO v_out FROM app.lixeira x WHERE x.id = v_lx;
+        RAISE EXCEPTION 'previa' USING ERRCODE = 'P0999';
+    EXCEPTION WHEN SQLSTATE 'P0999' THEN
+        RETURN v_out;
+    END;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
@@ -455,9 +507,9 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
 REVOKE ALL ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar() FROM PUBLIC;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar() TO labflow_app_web;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint) TO labflow_app_web;
 GRANT USAGE ON SCHEMA app TO labflow_app_web;
 
 COMMIT;

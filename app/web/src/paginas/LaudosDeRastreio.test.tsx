@@ -135,6 +135,7 @@ describe("Água do processo (APP-037)", () => {
       "POST /aguas/processo": () => ({ status: 201, corpo: AGUA }),
       "PUT /aguas/processo/7": () => ({ status: 200, corpo: AGUA }),
       "PUT /aguas/processo/7/resultados": () => ({ status: 200, corpo: AGUA }),
+      "GET /lixeira/previa?tipo=coletas_agua_processo&id=7": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
       "POST /lixeira/excluir": () => ((excluida = true), { status: 201, corpo: { lixeira_id: 9, rotulo: "Água do processo", itens: 1 } }),
     });
     const form = await screen.findByRole("form", { name: "Nova coleta da água do processo" });

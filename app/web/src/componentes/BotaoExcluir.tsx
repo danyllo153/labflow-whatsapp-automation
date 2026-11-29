@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { enviarJson } from "../api";
+import { enviarJson, lerJson } from "../api";
 
 /**
  * "Excluir" de um registro (Lixeira, 29/11): o botão abre a confirmação na própria linha (nada de janela do navegador);
@@ -26,6 +26,20 @@ interface Confirmacao {
 export function ConfirmarExclusao({ tipo, id, oQue, aoExcluir, aoCancelar }: Confirmacao & { aoCancelar: () => void }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  // o que vai junto, dito ANTES de excluir (a API roda o fecho e desfaz); se o servidor recusa, a recusa aparece e não dá para excluir
+  const [junto, setJunto] = useState<{ o_que: string; quantidade: number }[] | null>(null);
+  const [recusa, setRecusa] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    lerJson<{ junto: { o_que: string; quantidade: number }[] }>(`/lixeira/previa?tipo=${encodeURIComponent(tipo)}&id=${id}`).then(
+      (r) => vivo && setJunto(r.junto),
+      (e) => vivo && setRecusa(e instanceof Error ? e.message : "Não foi possível conferir o que vai junto."),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [tipo, id]);
 
   async function excluir() {
     setOcupado(true);
@@ -41,14 +55,24 @@ export function ConfirmarExclusao({ tipo, id, oQue, aoExcluir, aoCancelar }: Con
 
   return (
     <div className="confirmar-exclusao" role="group" aria-label={`Confirmar exclusão: ${oQue}`}>
-      <p>Excluir {oQue}? Vai para a Lixeira e dá para restaurar por 30 dias.</p>
+      {recusa ? (
+        <p className="mensagem-erro" role="alert">
+          {recusa}
+        </p>
+      ) : (
+        <p>
+          Excluir {oQue}
+          {junto === null ? "…" : junto.length > 0 ? ` e ${junto.map((j) => `${j.quantidade} ${j.o_que}`).join(", ")}` : ""}? Vai para a Lixeira e dá para
+          restaurar por 30 dias.
+        </p>
+      )}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
       )}
       <div className="botoes-lado">
-        <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void excluir()}>
+        <button type="button" className="botao botao-perigo" disabled={ocupado || junto === null || !!recusa} onClick={() => void excluir()}>
           Excluir
         </button>
         <button type="button" className="botao botao-simples" disabled={ocupado} onClick={aoCancelar}>

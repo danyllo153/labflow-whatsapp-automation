@@ -310,3 +310,46 @@ def test_material_asseptico_em_folha_aberta_volta_na_mesma_folha(cliente, logado
     nova = conexao.execute("SELECT pagina_id FROM app.material_asseptico WHERE id = %s", (linha[0],)).fetchone()[0]
     assert nova is not None and nova != linha[1]
     assert conexao.execute("SELECT impresso_em IS NULL FROM app.paginas_laudo WHERE id = %s", (nova,)).fetchone()[0]
+
+
+# --- o que segura a exclusão (segurança): só vai junto o que é parte do registro; dado de outra tela recusa -----------------------
+
+
+def test_load_que_esta_num_embarque_e_recusado_e_nada_muda(cliente, logado, conexao):
+    logado()
+    load = conexao.execute("SELECT load_id FROM embarque_amostras ORDER BY id LIMIT 1").fetchone()[0]
+    antes = _foto(conexao)
+    r = cliente.post("/lixeira/excluir", json={"tipo": "loads", "id": load})
+    assert r.status_code == 422 and "amostra do embarque" in r.json()["detail"] and "Exclua antes" in r.json()["detail"]
+    assert cliente.get("/lixeira/previa", params={"tipo": "loads", "id": load}).status_code == 422  # a prévia já avisa
+    assert _foto(conexao) == antes and conexao.execute("SELECT count(*) FROM app.lixeira").fetchone()[0] == 0
+
+
+def test_lote_de_meio_ja_usado_e_recusado_dizendo_onde(cliente, logado, conexao):
+    uid = logado()
+    lote = conexao.execute(
+        "INSERT INTO app.lotes_meio (meio, lote, recebido_em, conservacao, ph, cadastrado_por) VALUES ('OSA', 'L-1', current_date, 'ok', 7.0, %s) RETURNING id", (uid,)
+    ).fetchone()[0]
+    livre = cliente.post("/lixeira/excluir", json={"tipo": "lotes_meio", "id": lote})
+    assert livre.status_code == 201  # sem uso, sai
+    cliente.post(f"/lixeira/{livre.json()['lixeira_id']}/restaurar")
+    conexao.execute("INSERT INTO app.uso_lote_meio (meio, lote_meio_id, desde, marcado_por) VALUES ('OSA', %s, current_date, %s)", (lote, uid))
+    antes = _foto(conexao)
+    r = cliente.post("/lixeira/excluir", json={"tipo": "lotes_meio", "id": lote})
+    assert r.status_code == 422 and "já foi usado" in r.json()["detail"]
+    assert _foto(conexao) == antes
+
+
+def test_previa_diz_o_que_vai_junto_sem_excluir(cliente, logado, conexao, hoje):
+    logado()
+    _receber(cliente, "97751", "1-5", hoje)
+    id_ = _load_id(conexao, "97751")
+    antes = _foto(conexao)
+    p = cliente.get("/lixeira/previa", params={"tipo": "loads", "id": id_})
+    assert p.status_code == 200, p.text
+    junto = {j["o_que"]: j["quantidade"] for j in p.json()["junto"]}
+    assert junto["lotes"] == 5 and p.json()["rotulo"].startswith("Load 97751")
+    assert _foto(conexao) == antes and conexao.execute("SELECT count(*) FROM app.lixeira").fetchone()[0] == 0
+    sozinho = cliente.get("/lixeira/previa", params={"tipo": "recebimento_lotes", "id": conexao.execute("SELECT id FROM recebimento_lotes WHERE load_id = %s LIMIT 1", (id_,)).fetchone()[0]})
+    assert all(j["o_que"] != "lotes" for j in sozinho.json()["junto"])
+    assert cliente.get("/lixeira/previa", params={"tipo": "loads", "id": 999999999}).status_code == 404

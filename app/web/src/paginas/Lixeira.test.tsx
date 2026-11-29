@@ -73,3 +73,25 @@ describe("Lixeira", () => {
     expect(within(topo).getByRole("link", { name: "Lixeira" })).toHaveAttribute("href", "/admin/lixeira");
   });
 });
+
+describe("Confirmação de exclusão", () => {
+  it("diz antes de excluir o que vai junto, e a recusa do servidor trava o botão", async () => {
+    const { default: BotaoExcluir } = await import("../componentes/BotaoExcluir");
+    servidorFalso({
+      "GET /lixeira/previa?tipo=loads&id=1": () => ({ status: 200, corpo: { rotulo: "Load 1", junto: [{ o_que: "lotes", quantidade: 10 }, { o_que: "compostas", quantidade: 2 }] } }),
+      "GET /lixeira/previa?tipo=loads&id=2": () => ({ status: 422, corpo: { detail: "Não dá para excluir Load 2: ele está ligado a 1 registro(s) de \"amostra do embarque\". Exclua antes esses registros." } }),
+    });
+    render(
+      <>
+        <BotaoExcluir tipo="loads" id={1} oQue="o load 1" aoExcluir={() => undefined} />
+        <BotaoExcluir tipo="loads" id={2} oQue="o load 2" aoExcluir={() => undefined} />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Excluir o load 1" }));
+    expect(await screen.findByText(/Excluir o load 1 e 10 lotes, 2 compostas\?/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Excluir o load 2" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Exclua antes esses registros");
+    const grupo2 = screen.getByRole("group", { name: "Confirmar exclusão: o load 2" });
+    expect(within(grupo2).getByRole("button", { name: "Excluir" })).toBeDisabled();
+  });
+});

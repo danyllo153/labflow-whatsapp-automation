@@ -128,6 +128,7 @@ describe("Esterilização (APP-026)", () => {
     let excluida = false;
     const api = abrir(BASE, {
       "GET /esterilizacao": () => ({ status: 200, corpo: excluida ? { ...BASE, itens: [] } : BASE }),
+      "GET /lixeira/previa?tipo=esterilizacoes&id=7": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
       "POST /lixeira/excluir": () => ((excluida = true), { status: 201, corpo: { lixeira_id: 1, rotulo: "Esterilização", itens: 1 } }),
     });
     await userEvent.click(await screen.findByRole("button", { name: /^Excluir Meio \(PDA\)/ }));

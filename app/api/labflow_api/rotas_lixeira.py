@@ -11,7 +11,7 @@ conferência das folhas de laudo na restauração (as regras de cada laudo moram
 import logging
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from psycopg import sql
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
@@ -109,6 +109,55 @@ def listar(pessoa: PessoaLogada = Depends(exigir("usar_lixeira")), con: psycopg.
             )
         )
     return Lixeira(itens=itens)
+
+
+# como cada tabela aparece na frase "e 10 lotes" da confirmação: (singular, plural)
+NOMES = {
+    "public.recebimento_lotes": ("lote", "lotes"), "public.compostas": ("composta", "compostas"), "public.testes": ("teste", "testes"),
+    "public.contagens": ("leitura", "leituras"), "public.recebimento_nfc": ("lote NFC", "lotes NFC"),
+    "public.arquivo_recebimento": ("item no arquivo", "itens no arquivo"), "public.arquivo_amostras": ("item no arquivo", "itens no arquivo"),
+    "public.composta_lotes": ("vínculo de composta", "vínculos de composta"), "public.drops": ("drop", "drops"),
+    "public.analises": ("análise", "análises"), "public.leituras_placas": ("leitura de placas", "leituras de placas"),
+    "public.desvios_drop": ("desvio de drop", "desvios de drop"), "public.desvios_tanque": ("desvio de tanque", "desvios de tanque"),
+    "public.embarque_amostras": ("amostra de embarque", "amostras de embarque"), "public.embarque_loads": ("load de embarque", "loads de embarque"),
+    "public.contagens_nfc": ("leitura NFC", "leituras NFC"), "app.leituras_drop": ("leitura de drop", "leituras de drop"),
+    "app.resultados_agua_consumo": ("ponto de água", "pontos de água"), "app.recebimento_laudo": ("linha de laudo", "linhas de laudo"),
+    "app.recebimento_nfc_laudo": ("linha de laudo", "linhas de laudo"), "app.compostas_testes": ("marca de teste", "marcas de teste"),
+    "app.pulos_dispensados": ("aviso dispensado", "avisos dispensados"),
+}
+
+
+class JuntoNaExclusao(BaseModel):
+    o_que: str
+    quantidade: int
+
+
+class PreviaDaExclusao(BaseModel):
+    rotulo: str
+    junto: list[JuntoNaExclusao]  # o que vai junto com o registro (vazio = só ele)
+
+
+@roteador.get("/previa", response_model=PreviaDaExclusao)
+def previa(
+    tipo: str = Query(min_length=1, max_length=40),
+    id: int = Query(ge=1),
+    pessoa: PessoaLogada = Depends(exigir("usar_lixeira")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> PreviaDaExclusao:
+    """O que iria junto, sem excluir nada (o banco roda o fecho e desfaz). A recusa (ex.: load que está num embarque) vem igual
+    à da exclusão, então a tela avisa antes do clique."""
+    try:
+        with con.transaction():
+            dados = con.execute("SELECT app.lixeira_previa(%s, %s, %s)", (tipo, id, pessoa.usuario_id)).fetchone()[0]
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa(erro) from None
+    junto = []
+    for t in dados["tabelas"] or []:
+        if t["n"] > 0:
+            nome = t["tabela"].replace('"', "")
+            um, varios = NOMES.get(nome, (nome.split(".")[-1].replace("_", " "),) * 2)
+            junto.append(JuntoNaExclusao(o_que=um if t["n"] == 1 else varios, quantidade=t["n"]))
+    return PreviaDaExclusao(rotulo=dados["rotulo"], junto=junto)
 
 
 @roteador.post("/excluir", response_model=Excluido, status_code=status.HTTP_201_CREATED)

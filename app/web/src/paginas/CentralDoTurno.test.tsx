@@ -72,6 +72,7 @@ describe("Turno como central (APP-033)", () => {
         itens = [{ tipo: "livre", texto: corpo.texto, quem: "Ana Souza", quando: "17:05", id: 9, pode_excluir: true }, ...itens];
         return { ...registros(), status: 201 };
       },
+      "GET /lixeira/previa?tipo=registros_turno&id=9": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
       "POST /lixeira/excluir": () => {
         itens = itens.filter((i) => i.id !== 9);
         return { status: 201, corpo: { lixeira_id: 2, rotulo: "Registro do turno", itens: 1 } };
