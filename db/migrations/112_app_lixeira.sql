@@ -428,7 +428,7 @@ BEGIN
                         USING v_row;
                 EXCEPTION
                     WHEN unique_violation THEN
-                        RAISE EXCEPTION 'Não dá para restaurar: já existe outro registro igual (mesmo número ou mesma chave).';
+                        RAISE EXCEPTION 'Não dá para restaurar: já existe outro com o mesmo número.';
                     WHEN foreign_key_violation THEN
                         RAISE EXCEPTION 'Não dá para restaurar: algo a que este registro pertencia não existe mais (restaure primeiro o registro principal).';
                 END;
@@ -439,7 +439,7 @@ BEGIN
                     USING v_linhas;
             EXCEPTION
                 WHEN unique_violation THEN
-                    RAISE EXCEPTION 'Não dá para restaurar: já existe outro registro igual (mesmo número ou mesma chave).';
+                    RAISE EXCEPTION 'Não dá para restaurar: já existe outro com o mesmo número.';
                 WHEN foreign_key_violation THEN
                     RAISE EXCEPTION 'Não dá para restaurar: algo a que este registro pertencia não existe mais (restaure primeiro o registro principal).';
             END;

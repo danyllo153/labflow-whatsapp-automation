@@ -854,3 +854,56 @@ textarea:focus {
     grid-column: auto;
   }
 }
+
+/* ---- Lixeira: confirmação de exclusão (29/11) ------------------------------------------------------------------------ */
+/* em lista: ocupa a linha inteira embaixo do item (não espreme o texto nem deixa buraco na vizinha) */
+:root .confirmar-exclusao {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root li:has(> .confirmar-exclusao) {
+  grid-column: 1 / -1;
+  flex-wrap: wrap !important;
+  height: auto;
+}
+/* botões do tamanho dos das outras telas (32 px) */
+:root .confirmar-exclusao .botoes-lado .botao {
+  min-height: 32px !important;
+  height: 32px;
+  padding: 0 12px;
+  flex: 0 0 auto;
+  min-width: 96px;
+}
+/* em tabela: o invólucro tem largura zero (não alarga a tabela) e a pergunta fica à vista mesmo se a tabela rolar de lado */
+.confirmar-na-tabela {
+  width: 0;
+  min-width: 100%;
+}
+:root .tabela-rolavel .confirmar-exclusao {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: min(560px, calc(100vw - 72px));
+}
+/* o link "Excluir" no escuro com contraste AA */
+.link-excluir {
+  color: var(--acao);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) .link-excluir {
+    color: #9ccaf8;
+  }
+}
+:root[data-tema="escuro"] .link-excluir {
+  color: #9ccaf8;
+}
+/* Lixeira: avisos dentro do cartão e sucesso como os outros avisos */
+.lixeira .aviso-restaurado {
+  padding: 10px 12px;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+  margin: 8px 0;
+}
+

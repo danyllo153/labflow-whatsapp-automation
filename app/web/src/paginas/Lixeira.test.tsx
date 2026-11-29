@@ -59,7 +59,7 @@ describe("Lixeira", () => {
 
   it("mostra a recusa de restaurar como veio do servidor", async () => {
     abrir([ITEM], {
-      "POST /lixeira/12/restaurar": () => ({ status: 409, corpo: { detail: "Não dá para restaurar: já existe outro registro igual (mesmo número ou mesma chave)." } }),
+      "POST /lixeira/12/restaurar": () => ({ status: 409, corpo: { detail: "Não dá para restaurar: já existe outro com o mesmo número." } }),
     });
     await userEvent.click(await screen.findByRole("button", { name: "Restaurar Load 90001 · 9100" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não dá para restaurar");

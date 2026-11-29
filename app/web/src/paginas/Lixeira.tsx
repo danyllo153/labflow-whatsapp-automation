@@ -23,7 +23,8 @@ interface Dados {
 
 export default function Lixeira() {
   const [dados, setDados] = useState<Dados | null>(null);
-  const [erro, setErro] = useState("");
+  const [erro, setErro] = useState(""); // da lista
+  const [falha, setFalha] = useState<{ id: number; texto: string } | null>(null); // do restaurar: no cartão do item
   const [aviso, setAviso] = useState("");
 
   const carregar = useCallback(async () => {
@@ -42,15 +43,16 @@ export default function Lixeira() {
   async function restaurar(item: Item) {
     setErro("");
     setAviso("");
-    let falha = "";
+    setFalha(null);
+    let motivo = "";
     try {
       await enviarJson(`/lixeira/${item.id}/restaurar`);
       setAviso(`${item.rotulo} voltou para ${item.tela}.`);
     } catch (e) {
-      falha = e instanceof Error ? e.message : "Não foi possível restaurar.";
+      motivo = e instanceof Error ? e.message : "Não foi possível restaurar.";
     }
     await carregar();
-    if (falha) setErro(falha); // depois de recarregar, que limpa o erro da lista
+    if (motivo) setFalha({ id: item.id, texto: motivo });
   }
 
   return (
@@ -65,7 +67,11 @@ export default function Lixeira() {
           {erro}
         </p>
       )}
-      {aviso && <p role="status">{aviso}</p>}
+      {aviso && (
+        <p role="status" className="mensagem-ok aviso-restaurado" ref={(e) => e?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })}>
+          {aviso}
+        </p>
+      )}
       {dados && dados.itens.length === 0 && (
         <div className="cartao">
           <p>A Lixeira está vazia.</p>
@@ -90,6 +96,11 @@ export default function Lixeira() {
               Restaurar
             </button>
           </div>
+          {falha?.id === i.id && (
+            <p className="mensagem-erro" role="alert" ref={(e) => e?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })}>
+              {falha.texto}
+            </p>
+          )}
         </section>
       ))}
     </section>

@@ -89,7 +89,7 @@ interface Props extends Confirmacao {
   className?: string;
 }
 
-export default function BotaoExcluir({ texto = "Excluir", className = "link-botao", ...registro }: Props) {
+export default function BotaoExcluir({ texto = "Excluir", className = "link-botao link-excluir", ...registro }: Props) {
   const [confirmando, setConfirmando] = useState(false);
   if (!confirmando) {
     return (
@@ -113,7 +113,7 @@ export function useExclusaoEmLinha() {
 
 export function BotaoDaLinha({ oQue, aoClicar }: { oQue: string; aoClicar: () => void }) {
   return (
-    <button type="button" className="link-botao" aria-label={`Excluir ${oQue}`} onClick={aoClicar}>
+    <button type="button" className="link-botao link-excluir" aria-label={`Excluir ${oQue}`} onClick={aoClicar}>
       Excluir
     </button>
   );
@@ -123,7 +123,9 @@ export function LinhaDeConfirmacao({ colunas, ...resto }: Confirmacao & { coluna
   return (
     <tr>
       <td colSpan={colunas}>
-        <ConfirmarExclusao {...resto} />
+        <div className="confirmar-na-tabela">
+          <ConfirmarExclusao {...resto} />
+        </div>
       </td>
     </tr>
   );
