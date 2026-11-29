@@ -41,7 +41,7 @@ roteador = APIRouter(prefix="/aguas/consumo", tags=["água de consumo"])
 
 Unidade = Literal["Santos", "TMG"]
 Tipo = Literal["mensal", "semanal"]
-MAX_PONTOS = {("TMG", "mensal"): 30, ("Santos", "mensal"): 8, ("TMG", "semanal"): 10, ("Santos", "semanal"): 10}
+MAX_PONTOS = {("TMG", "mensal"): 30, ("Santos", "mensal"): 8, ("TMG", "semanal"): 8, ("Santos", "semanal"): 10}
 PONTOS_DO_NAVIO = {"TEC": "Água técnica", "COZ": "Água da cozinha"}
 DIAS_NA_TELA = 60
 PARAMETROS = ("ct", "bl", "ph_min", "ph_max", "cloro_min", "cloro_max")
@@ -661,7 +661,7 @@ SEMANAL = {
     ("fq", "Santos"): {"colunas": (37.2, 203.1, 328.5, 454.3, 579.5), "blocos": ((165.7, 248.1, 388.8, 10), (432.2, 514.5, 655.3, 10))},
     ("fq", "TMG"): {"colunas": (37.6, 203.5, 329.0, 454.7, 580.0), "blocos": ((151.0, 246.0, 385.1, 10), (415.3, 510.3, 647.8, 10))},
     ("micro", "Santos"): {"colunas": (37.6, 214.8, 383.2, 569.1), "blocos": ((137.5, 232.6, 679.6, 30),)},
-    ("micro", "TMG"): {"colunas": (30.6, 213.2, 376.2, 562.1), "blocos": ((165.7, 248.1, 677.1, 30),)},
+    ("micro", "TMG"): {"colunas": (37.4, 215.0, 378.0, 562.1), "blocos": ((165.7, 248.1, 677.1, 30),)},
 }
 TITULOS_SEMANAL = {"fq": "Físico-química da água de consumo", "micro": "Microbiológica da água de consumo"}
 CABECALHOS_SEMANAL = {"fq": ("Ponto de coleta", "pH", "Cloro livre", "Observações"), "micro": ("Ponto de coleta", "Coliformes totais", "E.coli")}

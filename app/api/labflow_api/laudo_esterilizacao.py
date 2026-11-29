@@ -117,16 +117,30 @@ def _modelo_de_demonstracao() -> bytes:
     return saida.getvalue()
 
 
-def _caber(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, minimo: float = 5.0, fonte: str = "Helvetica") -> float:
+MINIMO_DA_LETRA = 6.5  # abaixo disso o texto não encolhe mais: é cortado com "…" dentro da célula (nunca vaza para a vizinha)
+
+
+def _caber(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, minimo: float = MINIMO_DA_LETRA, fonte: str = "Helvetica") -> float:
     while tamanho > minimo and c.stringWidth(texto, fonte, tamanho) > largura:
         tamanho -= 0.5
     return tamanho
 
 
+def caber_ou_cortar(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, fonte: str = "Helvetica") -> tuple[str, float]:
+    """O texto e a letra que cabem na largura: encolhe até MINIMO_DA_LETRA e, se ainda passar (ou for uma palavra só enorme),
+    corta com "…". Nunca devolve texto mais largo que a célula."""
+    tamanho = _caber(c, texto, largura, tamanho, fonte=fonte)
+    if c.stringWidth(texto, fonte, tamanho) <= largura:
+        return texto, tamanho
+    while len(texto) > 1 and c.stringWidth(texto + "…", fonte, tamanho) > largura:
+        texto = texto[:-1]
+    return texto.rstrip() + "…", tamanho
+
+
 def _escrever(c: canvas.Canvas, texto: str, coluna: int, linha: int, centro: bool = True) -> None:
     esquerda, direita = COLUNAS_X[coluna], COLUNAS_X[coluna + 1]
     largura = direita - esquerda - 4
-    tamanho = _caber(c, texto, largura, min(11.0, ALTURA_DA_LINHA * 0.85), fonte="Times-Roman")  # a letra do papel (25/10)
+    texto, tamanho = caber_ou_cortar(c, texto, largura, min(11.0, ALTURA_DA_LINHA * 0.85), fonte="Times-Roman")  # a letra do papel (25/10)
     c.setFont("Times-Roman", tamanho)
     base = ALTURA - (TOPO_DAS_LINHAS + (linha + 1) * ALTURA_DA_LINHA) + (ALTURA_DA_LINHA - tamanho) / 2 + 0.8
     if centro:

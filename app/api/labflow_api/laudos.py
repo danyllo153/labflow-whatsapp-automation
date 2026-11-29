@@ -72,31 +72,36 @@ class Tabela:
     topo: float
     base: float
     linhas: int
+    # as divisas (y) de cada linha, de cima para baixo (linhas + 1 valores), quando o modelo tem passos diferentes no meio da folha
+    divisas: tuple[float, ...] | None = None
 
     @property
     def altura(self) -> float:
         return (self.base - self.topo) / self.linhas
 
+    def y(self, linha: int) -> float:
+        """O y da divisa que abre a linha (a linha `linhas` é a base)."""
+        return self.divisas[linha] if self.divisas else self.topo + linha * self.altura
+
     def celula(self, texto: str, linha: int, coluna: int, centro: bool = True, tamanho: float = 8.5, fonte: str = FONTE) -> Celula:
-        topo = self.topo + linha * self.altura
-        return Celula(texto, self.colunas[coluna], self.colunas[coluna + 1], topo, topo + self.altura, centro, tamanho, fonte)
+        return Celula(texto, self.colunas[coluna], self.colunas[coluna + 1], self.y(linha), self.y(linha + 1), centro, tamanho, fonte)
 
     def traco_das_vazias(self, usadas: int) -> tuple[float, float, float, float] | None:
         """O traço que fecha a folha (como no papel): do canto de baixo à esquerda até o de cima à direita das linhas vazias."""
         if usadas >= self.linhas:
             return None
-        return (self.colunas[0], self.base, self.colunas[-1], self.topo + usadas * self.altura)
+        return (self.colunas[0], self.base, self.colunas[-1], self.y(usadas))
 
 
 def _desenhar(c: canvas.Canvas, cel: Celula, altura: float = ALTURA) -> None:
     inicio = cel.tamanho if cel.fixo else tamanho_inicial(cel.tamanho, cel.base - cel.topo)
-    tamanho = laudo_esterilizacao._caber(c, cel.texto, cel.x1 - cel.x0 - 4, inicio, fonte=cel.fonte)
+    texto, tamanho = laudo_esterilizacao.caber_ou_cortar(c, cel.texto, cel.x1 - cel.x0 - 4, inicio, fonte=cel.fonte)
     c.setFont(cel.fonte, tamanho)
     base = altura - (cel.topo + cel.base) / 2 - tamanho / 3  # altura da folha: A4 em pé ou deitado
     if cel.centro:
-        c.drawCentredString((cel.x0 + cel.x1) / 2, base, cel.texto)
+        c.drawCentredString((cel.x0 + cel.x1) / 2, base, texto)
     else:
-        c.drawString(cel.x0 + 3, base, cel.texto)
+        c.drawString(cel.x0 + 3, base, texto)
 
 
 def _desenhar_deitada(c: canvas.Canvas, cel: Celula, escala: float, altura_da_folha: float) -> None:
@@ -261,8 +266,19 @@ def _encaixar(tabela: Tabela, modelo: bytes) -> Tabela:
             continue
         passos = [b - a for a, b in zip(seq, seq[1:])]
         mediana = statistics.median(passos)
-        if mediana > 4 and all(abs(p - mediana) <= 0.2 * mediana for p in passos):
+        n = tabela.linhas
+        desvio = max(abs(y - (seq[0] + k * (seq[-1] - seq[0]) / n)) for k, y in enumerate(seq))  # quanto o modelo foge da grade igual
+        if mediana > 4 and all(abs(p - mediana) <= 0.2 * mediana for p in passos) and desvio <= 0.8:  # senão, divisas reais (abaixo)
             melhor, erro = Tabela(tabela.colunas, seq[0], seq[-1], tabela.linhas), abs(topo - tabela.topo)
+    if melhor is not tabela:
+        return melhor
+    # o modelo tem passos diferentes no meio da folha (ex.: 14,2 nas 19 primeiras linhas e 13,4 nas outras): usa as divisas reais
+    for i, topo in enumerate(ys):
+        seq = ys[i : i + tabela.linhas + 1]
+        if len(seq) < tabela.linhas + 1 or abs(topo - tabela.topo) >= erro:
+            continue
+        if all(0.6 * tabela.altura <= b - a <= 1.4 * tabela.altura for a, b in zip(seq, seq[1:])):
+            melhor, erro = Tabela(tabela.colunas, seq[0], seq[-1], tabela.linhas, tuple(seq)), abs(topo - tabela.topo)
     return melhor
 
 
@@ -310,7 +326,7 @@ def encaixar_colunas(tabela: Tabela, modelo: bytes | None) -> Tabela:
     for c in tabela.colunas:
         perto = min(candidatas, key=lambda x: abs(x - c), default=None)
         colunas.append(perto if perto is not None and abs(perto - c) <= 12 else c)
-    return Tabela(tuple(colunas), tabela.topo, tabela.base, tabela.linhas)
+    return Tabela(tuple(colunas), tabela.topo, tabela.base, tabela.linhas, tabela.divisas)
 
 
 # --- textos do modelo (27/10) --------------------------------------------------------------------------------------------

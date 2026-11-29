@@ -235,7 +235,7 @@ def test_laudo_do_recebimento_nfc_no_modelo_do_fcoj(cliente, logado, hoje):
     import io
 
     texto = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
-    assert "98723" in texto and "129" in texto and "fresh 10³" in texto and "past 10¹" in texto
+    assert "98723" in texto and "129" in texto and "fresh 10^3" in texto and "past 10^1" in texto
     assert "2000" not in texto  # o C.T sai como lido na placa (2), não multiplicado
     fcoj = cliente.get("/laudos/recebimento-fcoj").json()["paginas"]
     assert all(p["id"] != laudo["paginas"][0]["id"] for p in fcoj)  # folhas separadas do FCOJ

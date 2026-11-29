@@ -663,11 +663,10 @@ laudos.registrar(
 # a diluição ("past 10¹", "fresh 10³").
 
 NOME_DO_LAUDO_NFC = "recebimento-nfc"
-SOBRESCRITO = {1: "¹", 2: "²", 3: "³"}  # os que a fonte do PDF tem; os outros saem como 10^n
 
 
 def _diluicao(n: int) -> str:
-    return f"10{SOBRESCRITO[n]}" if n in SOBRESCRITO else f"10^{n}"
+    return f"10^{n}"  # sempre o mesmo estilo (antes 10^0 misturava com 10¹, 10², 10³)
 
 
 def distribuir_lotes_nfc(con: psycopg.Connection) -> None:

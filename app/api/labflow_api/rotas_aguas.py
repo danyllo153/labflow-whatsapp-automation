@@ -552,7 +552,7 @@ COLUNAS_AGUA = (41, 233, 453, 676, 906, 1131, 1355, 1578, 1802, 2025, 2248, 2556
 LINHAS_AGUA = (1536, 1480, 1424, 1368, 1311, 1255, 1198, 1142, 1086, 1029, 973, 916, 860, 804, 747, 691, 634, 578, 521, 465, 408, 352, 304, 248)
 ESCALA_AGUA = 595.2 / 2480
 ALTURA_AGUA = 841.68
-CAPACIDADE_AGUA = len(LINHAS_AGUA) - 1
+CAPACIDADE_AGUA = 21  # o modelo real tem 21 linhas de dados; as duas de baixo da medida antiga caíam sobre a "Nota" (29/11)
 
 
 def _demo_agua() -> bytes:

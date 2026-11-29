@@ -337,6 +337,7 @@ async def importar(
 
 def _gerar(meio: str):
     def gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
+        tabela = laudos.encaixar(TABELA, modelo)  # as divisas reais do modelo (o passo muda no meio da folha)
         celulas = []
         for n, (recebido, lote, conservacao, ph, obs) in enumerate(
             con.execute(
@@ -348,7 +349,7 @@ def _gerar(meio: str):
             )
         ):
             for coluna, texto in enumerate((recebido.strftime("%d.%m.%Y"), meio.upper() if meio == "Wort" else meio, lote, conservacao, ph, obs or "-")):
-                celulas.append(TABELA.celula(texto, n, coluna, tamanho=9))
+                celulas.append(tabela.celula(texto, n, coluna, tamanho=9))
         # Responsável / Analista: quem foi escolhido; sem escolha, quem cadastrou os lotes da folha (o primeiro). Sem Visto aqui.
         quem = [
             laudo_esterilizacao.primeiro_nome(n)

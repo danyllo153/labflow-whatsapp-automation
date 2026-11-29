@@ -14,16 +14,16 @@ from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from labflow_api.laudo_esterilizacao import _caber
+from labflow_api.laudo_esterilizacao import caber_ou_cortar
 
 DIAS_POR_PAGINA = 9
 NOME_DO_MODELO = "material-asseptico"
 MATERIAIS = ("ponteira / pipeta", "água de diluição", "placa de Petri", "meio de cultura")
 
 LARGURA, ALTURA = A4
-COLUNAS_X = (35.52, 84.5, 217.2, 273.4, 327.9, 384.6, 441.2, 560.26)  # Data, Material, C.T., B.L., Nome, Visto, Ciclo
-TOPO_DOS_DIAS = 161.18
-BASE_DOS_DIAS = 685.06
+COLUNAS_X = (32.7, 82.0, 214.6, 270.3, 325.0, 381.9, 438.4, 557.6)  # medidas no PDF real (29/11): antes 3 pt à direita  # Data, Material, C.T., B.L., Nome, Visto, Ciclo
+TOPO_DOS_DIAS = 152.1  # as linhas do modelo real vão de 152,1 a 675,9 (passo 14,55); antes 9 pt abaixo
+BASE_DOS_DIAS = 675.9
 ALTURA_DA_LINHA = (BASE_DOS_DIAS - TOPO_DOS_DIAS) / (DIAS_POR_PAGINA * 4)  # 4 linhas por dia
 
 
@@ -54,7 +54,7 @@ def modelo_de_demonstracao() -> bytes:
 
 def _escrever(c: canvas.Canvas, texto: str, coluna: int, topo: float, altura: float, centro: bool = True) -> None:
     esquerda, direita = COLUNAS_X[coluna], COLUNAS_X[coluna + 1]
-    tamanho = _caber(c, texto, direita - esquerda - 4, max(8.5, min(11.0, altura * 0.85)), fonte="Times-Roman")  # a letra do papel (25/10)
+    texto, tamanho = caber_ou_cortar(c, texto, direita - esquerda - 4, max(8.5, min(11.0, altura * 0.85)), fonte="Times-Roman")  # a letra do papel (25/10)
     c.setFont("Times-Roman", tamanho)
     base = topo - altura / 2 - tamanho / 3
     if centro:
