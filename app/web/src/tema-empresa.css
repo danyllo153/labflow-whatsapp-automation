@@ -98,22 +98,22 @@
 
 /* ============================= ESCURO ============================= */
 :root[data-tema="escuro"] {
-  --fundo: #070c30;
-  --cartao: #0f1747;
-  --texto: #e8eaf3;
+  --fundo: #161a21;
+  --cartao: #1e232c;
+  --texto: #e6e9ee;
   --texto-titulo: #ffffff;
-  --texto-secundario: #a9b1cf; /* 8,2:1 no cartão */
-  --borda: #252f6e;
-  --linha-suave: #1b2459;
-  --cabecalho-tabela: #131c52;
-  --zebra: #121b50;
+  --texto-secundario: #a9b1bf; /* 8,2:1 no cartão */
+  --borda: #313946;
+  --linha-suave: #272e39;
+  --cabecalho-tabela: #252b36;
+  --zebra: #212630;
   --laranja: #ff7701;
   --laranja-suave: #3a2410;
   --acao: #5865e0; /* fundo de chips e ícones com texto branco (4,8:1); o texto azul claro usa --link */
   --acao-botao: #3a47b0;
   --acao-escura: #2f3b9c;
-  --acao-fundo: #1a2563;
-  --acao-marinho: #1a2563;
+  --acao-fundo: #2a3243;
+  --acao-marinho: #2a3243;
   --acao-texto: #ffffff;
   --link: #b4bdff;
   --ok: #3fbf72;
@@ -125,27 +125,27 @@
   --pendente-texto: #f7cd68;
   --pendente-fundo: #3d3411;
   --no-prazo-texto: #93c7ff;
-  --no-prazo-fundo: #14295a;
-  --campo-fundo: #0a1038;
-  --campo-borda: #2f3a7e;
+  --no-prazo-fundo: #212e44;
+  --campo-fundo: #14181f;
+  --campo-borda: #3d4655;
   --sombra-cartao: none;
   --anel: 0 0 0 3px rgba(255, 119, 1, 0.45);
-  --cartao-borda: 1px solid #252f6e;
-  --grupo-borda: #5a67c9;
-  --menu-fundo: #050924;
+  --cartao-borda: 1px solid #313946;
+  --grupo-borda: #7787a6;
+  --menu-fundo: #10141a;
   --menu-texto: #d5daee;
   --menu-texto-ativo: #ffffff;
   --menu-ativo-fundo: rgba(255, 255, 255, 0.1);
   --menu-marca: #ff7701;
   --menu-secao-texto: rgba(255, 255, 255, 0.6);
-  --menu-borda: #1a2260;
-  --tema-topo-fundo: #0a1038;
-  --tema-topo-borda: #252f6e;
-  --topo-fundo: #0a1038;
-  --topo-campo: #131b52;
-  --topo-texto: #e8eaf3;
-  --topo-texto-suave: #a9b1cf;
-  --topo-linha: #252f6e;
+  --menu-borda: #242b36;
+  --tema-topo-fundo: #181d25;
+  --tema-topo-borda: #313946;
+  --topo-fundo: #181d25;
+  --topo-campo: #252b36;
+  --topo-texto: #e6e9ee;
+  --topo-texto-suave: #a9b1bf;
+  --topo-linha: #313946;
   --topo-icone-tema: #ffb066;
 }
 
