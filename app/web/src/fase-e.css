@@ -808,9 +808,7 @@ button.numero-app {
 .material-cor-3 { --cor-material: var(--g4-3); }
 .material-cor-4 { --cor-material: var(--g4-4); }
 .material-cor-5 { --cor-material: var(--g4-5); }
-.icone-material { color: var(--cor-material); flex: none; vertical-align: -4px; }
-.icone-material .icone-liquido { fill: currentColor; stroke: none; opacity: 0.55; }
-.icone-material circle { fill: currentColor; }
+.icone-material { color: var(--texto); flex: none; vertical-align: -4px; }
 .botao-material { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 96px; min-height: 72px; padding: 8px 10px; border-left: 4px solid var(--cor-material); }
 .botao-material[aria-pressed="true"] { background: color-mix(in srgb, var(--cor-material) 16%, var(--cartao, #fff)); border-color: var(--cor-material); color: var(--texto); }
 .botao-material[aria-pressed="true"] .icone-material { color: var(--cor-material); }

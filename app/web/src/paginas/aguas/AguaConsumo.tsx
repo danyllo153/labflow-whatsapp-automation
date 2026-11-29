@@ -239,7 +239,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
         {escolha === "Navio" && (
           <label className="campo">
             Navio e viagem
-            <input required maxLength={40} placeholder="ex.: O.BLOSSOM II - 123" value={navio} onChange={(e) => setNavio(e.target.value)} />
+            <input required maxLength={40} placeholder="ex.: NAVIO TESTE 1" value={navio} onChange={(e) => setNavio(e.target.value)} />
           </label>
         )}
         <label className="campo campo-hora">

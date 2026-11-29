@@ -277,7 +277,7 @@ function CamposDeTanque({
         {campos.origem === "navio" && (
           <label className="campo">
             Navio e viagem
-            <input required maxLength={40} value={campos.navio} placeholder="ex.: O.SKY 189" onChange={(e) => mudar({ navio: e.target.value })} />
+            <input required maxLength={40} value={campos.navio} placeholder="ex.: NAVIO TESTE 1" onChange={(e) => mudar({ navio: e.target.value })} />
           </label>
         )}
         {extra}

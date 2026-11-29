@@ -58,7 +58,7 @@ def _br_ano(d: date | None) -> str:
 
 
 def _amostra(linha: tuple) -> str:
-    """A amostra como no papel (pedido de 27/10): "43333 (1-5)" (sem "#" nem "lotes"), "D.SKY 123 L2 F3 43413 (A1-A5)" no
+    """A amostra como no papel (pedido de 27/10): "43333 (1-5)" (sem "#" nem "lotes"), "NAVIO TESTE 1 L2 F3 90001 (A1-A5)" no
     embarque e o tanque com a data da coleta: "Tanque 47, 26/10/2026" ou "O.SKY 189 · 2P, 26/10/2026" (navio e viagem)."""
     composta, load, origem, rotulo, lotes, tanque, navio, coleta = (
         linha[7], linha[8], linha[11], linha[12], linha[13], linha[14], linha[15], linha[16]

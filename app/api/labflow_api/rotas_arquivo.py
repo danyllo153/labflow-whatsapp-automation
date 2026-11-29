@@ -146,7 +146,7 @@ class Achado(BaseModel):
     tipo: str
     caixa: int
     load: str
-    navio: str | None = None  # na busca por navio (01/11): "O.WAVE 223"
+    navio: str | None = None  # na busca por navio (01/11): "NAVIO TESTE 1"
     lotes: str | None
     data_ref: date | None
     data_descarte: date | None
@@ -160,7 +160,7 @@ def buscar_load(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> list[Achado]:
     """Em qual caixa está um load (o que ainda não foi descartado; recebimento e embarque) ou, com letras, um navio
-    ("O.WAVE 223", "owave 223" ou só "O.WAVE"): a caixa de cada viagem (01/11)."""
+    ("NAVIO TESTE 1", "navio teste 1" ou só "NAVIO TESTE"): a caixa de cada viagem (01/11)."""
     if any(ch.isalpha() for ch in load):
         termo = "".join(ch for ch in load.upper() if ch.isalnum())
         return [

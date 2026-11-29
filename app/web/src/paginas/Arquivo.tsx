@@ -501,7 +501,7 @@ interface Achado {
   situacao: string;
 }
 
-/** Em qual caixa está um load (26/10) ou um navio (01/11, "O.WAVE 223"): a caixa, os lotes e quando vence; tocar abre a caixa. */
+/** Em qual caixa está um load (26/10) ou um navio (01/11, "NAVIO TESTE 1"): a caixa, os lotes e quando vence; tocar abre a caixa. */
 function BuscaDeLoad({ aoAbrir }: { aoAbrir: (tipo: Tipo, numero: number) => void }) {
   const [load, setLoad] = useState("");
   const [achados, setAchados] = useState<Achado[] | null>(null);
@@ -523,7 +523,7 @@ function BuscaDeLoad({ aoAbrir }: { aoAbrir: (tipo: Tipo, numero: number) => voi
       <div className="campos-linha">
         <label className="campo">
           Localizar caixa
-          <input maxLength={40} placeholder="Load ou navio (ex.: 43413 ou O.WAVE 223)" value={load} onChange={(e) => setLoad(e.target.value)} />
+          <input maxLength={40} placeholder="Load ou navio (ex.: 90001 ou NAVIO TESTE 1)" value={load} onChange={(e) => setLoad(e.target.value)} />
         </label>
         <button type="submit" className="botao botao-principal">
           Buscar

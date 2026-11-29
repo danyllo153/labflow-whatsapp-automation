@@ -456,7 +456,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
       <div className="linha-formulario">
         <label className="campo">
           Load
-          <input required maxLength={10} inputMode="numeric" value={campos.load} onChange={mudar("load")} placeholder="ex.: 43670" />
+          <input required maxLength={10} inputMode="numeric" value={campos.load} onChange={mudar("load")} placeholder="ex.: 90001" />
         </label>
         <label className="campo">
           Item

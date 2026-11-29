@@ -94,6 +94,10 @@
   --topo-texto-suave: #566277;
   --topo-linha: #dcdfe6;
   --topo-icone-tema: #d96300;
+  /* medidores da Média por turno (azul = análises, verde-azulado = esterilizações; trilho discreto) */
+  --medidor-analises: #2438a8;
+  --medidor-esterilizacoes: #1a9a92;
+  --medidor-trilho: #d5dae6;
 }
 
 /* ============================= ESCURO ============================= */
@@ -147,6 +151,9 @@
   --topo-texto-suave: #a9b1bf;
   --topo-linha: #313946;
   --topo-icone-tema: #ffb066;
+  --medidor-analises: #6e86ff;
+  --medidor-esterilizacoes: #38d0c5;
+  --medidor-trilho: #3b4556;
 }
 
 @media (min-width: 900px) {
@@ -1044,4 +1051,74 @@ textarea:focus {
   flex-direction: column;
   width: 100%;
   max-width: none;
+}
+
+/* ---- Rótulo + campo + botão na mesma linha (29/11) ------------------------------------------------------------------
+   Vale para toda linha em que um botão fica ao lado de um campo (Salvar o dia, Itens do ciclo, Localizar caixa/Buscar,
+   Filtrar, Gerar...): o botão desce até a base dos campos e tem a mesma altura do campo e do select. Uma regra só, pela
+   estrutura (pai que tem .campo e botão como filhos diretos), em vez de ajuste tela por tela. */
+:root {
+  --h-linha: 44px; /* celular: dedo */
+}
+
+@media (min-width: 900px) {
+  :root {
+    --h-linha: var(--h-campo);
+  }
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) {
+  align-items: flex-end;
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > .campo {
+  margin-bottom: 0;
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > :is(.botao, .botao-secundario, .botao-link),
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > .campo :is(input:not([type="checkbox"], [type="radio"]), select) {
+  box-sizing: border-box;
+  height: var(--h-linha);
+  min-height: var(--h-linha);
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > :is(.botao, .botao-secundario, .botao-link) {
+  margin-bottom: 0;
+  margin-top: 0;
+  padding-block: 0;
+  align-self: flex-end;
+}
+
+/* ---- Ícones dos materiais da esterilização (29/11): mesmo traço, mesma cor do tema, parte "duo" em laranja suave ----- */
+:root .icone-material {
+  color: var(--texto);
+}
+
+:root .icone-material .duo {
+  fill: var(--tema-laranja);
+  fill-opacity: 0.3;
+  stroke: none;
+}
+
+:root .icone-material .ponto {
+  fill: currentColor;
+  stroke: none;
+}
+
+:root .botao-material[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tema-laranja) 14%, var(--cartao));
+  border-color: var(--tema-laranja);
+  box-shadow: inset 0 0 0 1px var(--tema-laranja);
+}
+
+:root .botao-material[aria-pressed="true"] .icone-material {
+  color: var(--tema-laranja-escuro);
+}
+
+:root .botao-material[aria-pressed="true"] .icone-material .duo {
+  fill-opacity: 0.38;
+}
+
+:root[data-tema="escuro"] .botao-material[aria-pressed="true"] .icone-material {
+  color: var(--tema-laranja);
 }
