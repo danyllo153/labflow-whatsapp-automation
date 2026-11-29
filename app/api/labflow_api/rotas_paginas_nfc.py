@@ -57,7 +57,7 @@ class FiltrosTanques:
         data_ate: date | None = None,
         origem: Origem | None = None,
         tanque: str | None = None,
-        navio: str | None = Query(default=None, description="Parte do nome, ex.: O.SKY 189"),
+        navio: str | None = Query(default=None, description="Parte do nome, ex.: NAVIO TESTE 1"),
         analise: Literal["C.T", "B.L", "Psicrotróficos"] | None = None,
         frasco: Literal["Normal", "Stress"] | None = None,
         etapa: Literal["Pré-leitura", "Leitura final"] | None = None,

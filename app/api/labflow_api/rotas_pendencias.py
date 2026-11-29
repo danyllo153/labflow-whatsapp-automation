@@ -103,7 +103,7 @@ class Pendencia(BaseModel):
     analise: str
     prevista: date | None
     situacao: str  # "Vence hoje" ou "Atrasado"
-    grupo: str  # o que se faz junto (24/10): "TAB · para espalhar", "O.SKY 189 · Psicrotróficos Normal · Leitura final"
+    grupo: str  # o que se faz junto (24/10): "TAB · para espalhar", "NAVIO TESTE 1 · Psicrotróficos Normal · Leitura final"
     item: str  # o que aparece ao abrir o grupo: a composta, o lote, o tanque
 
 

@@ -9,11 +9,11 @@ Regras (PB10 e o padrão de escrita do Danyllo, 24/10):
   processo = o dia da coleta; baias e linhas = o dia da análise. TAB e Coliformes não entram;
 - a descrição é UM texto por dia, nesta ordem, grupos separados por "; " e ponto no fim:
   REC (recebimento de FCOJ) → embarque de FCOJ → tanques de navio → tanques terra (TQ) → água do processo → baias →
-  linhas → NFC (recebimento NFC). Ex.: "REC: 44444 (1-10, 12), 44445 (39-42); O.SKY-123: 43222 (A1-A5);
-  O.SKY-123: 1C, 2P, 2S (N); TQ: 44, 45 (N), 46 (ST); Água do processo: MN, C5, C6; Baias: 2,3,4,4,5; Linhas: 1,2,4;
+  linhas → NFC (recebimento NFC). Ex.: "REC: 44444 (1-10, 12), 44445 (39-42); NAVIO TESTE 1-123: 43222 (A1-A5);
+  NAVIO TESTE 1-123: 1C, 2P, 2S (N); TQ: 44, 45 (N), 46 (ST); Água do processo: MN, C5, C6; Baias: 2,3,4,4,5; Linhas: 1,2,4;
   NFC: 43777 (123).";
   · lotes entre parênteses, números seguidos em faixa; no embarque, depois do ":" vêm os loads com as amostras (A1-A5);
-  · tanques: o navio pelo nome e viagem ("O.SKY-123:"), os de terra com "TQ:"; o frasco vai no fim de cada sequência de
+  · tanques: o navio pelo nome e viagem ("NAVIO TESTE 1-123:"), os de terra com "TQ:"; o frasco vai no fim de cada sequência de
     tanques com o mesmo frasco: (N), (ST) ou (N,ST) quando os dois foram feitos no dia;
   · NFC: o load e os lotes, sem fresh/past nem diluição;
   · água do processo por extenso, só os pontos coletados: MN (Manifold), C4, C5, C6 (Câmaras);
@@ -95,7 +95,7 @@ def _faixas(itens: set[str]) -> str:
 
 
 def _navio(nome_e_viagem: str) -> str:
-    """"O.SKY 123" -> "O.SKY-123" (a viagem é a última palavra; o nome pode ter espaço)."""
+    """"NAVIO TESTE 1" -> "NAVIO TESTE 1-123" (a viagem é a última palavra; o nome pode ter espaço)."""
     nome, _, viagem = nome_e_viagem.strip().rpartition(" ")
     return f"{nome}-{viagem}" if nome else viagem
 

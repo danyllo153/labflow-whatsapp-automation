@@ -60,7 +60,7 @@ class FiltrosEmbarque:
         self,
         data_de: date | None = Query(default=None, description="Data prevista da leitura, a partir de"),
         data_ate: date | None = None,
-        navio: str | None = Query(default=None, description="Parte do nome, ex.: D.SKY 123"),
+        navio: str | None = Query(default=None, description="Parte do nome, ex.: NAVIO TESTE 1"),
         linha: int | None = None,
         fase: int | None = None,
         load: str | None = None,

@@ -94,11 +94,11 @@ def test_semanal_ph_e_cloro_na_hora_e_a_primeira_analise_vai_para_o_cabecalho(cl
 
 def test_agua_do_navio_tec_e_coz_e_o_coletor_coleta_mas_nao_lanca(cliente, logado, agora):
     logado("Coletor")
-    c = _coleta(cliente, unidade="Navio", navio=" o.blossom ii  - 123 ")
-    assert c["navio"] == "O.BLOSSOM II - 123" and [r["ponto"] for r in c["resultados"]] == ["TEC", "COZ"]
+    c = _coleta(cliente, unidade="Navio", navio="  navio teste 3 ii  - 123 ")
+    assert c["navio"] == "NAVIO TESTE 3 II - 123" and [r["ponto"] for r in c["resultados"]] == ["TEC", "COZ"]
     assert cliente.post("/aguas/consumo/coletas", json={"unidade": "Navio", "dia": "2026-10-22", "hora": "08:30"}).status_code == 422
     assert cliente.put(f"/aguas/consumo/coletas/{c['id']}/resultados", json={"itens": [{"ordem": 1, "ct": "1"}]}).status_code == 403
-    assert cliente.get("/aguas/consumo").json()["navios"] == ["O.BLOSSOM II - 123"]
+    assert cliente.get("/aguas/consumo").json()["navios"] == ["NAVIO TESTE 3 II - 123"]
 
 
 def test_admin_edita_pontos_e_limites(cliente, logado, agora):
@@ -156,8 +156,8 @@ def test_laudos_mensal_por_unidade_navio_por_navio_e_semanal_em_blocos(cliente, 
     folhas = cliente.get("/laudos/agua-consumo-mensal-TMG").json()["paginas"]
     assert [p["linhas"] for p in folhas] == [16]
     assert cliente.get("/laudos/agua-consumo-mensal-Santos").json()["paginas"] == []
-    _coleta(cliente, unidade="Navio", navio="O.BLOSSOM II - 123")
-    _coleta(cliente, unidade="Navio", navio="O.SKY 189")
+    _coleta(cliente, unidade="Navio", navio="NAVIO TESTE 3 II - 123")
+    _coleta(cliente, unidade="Navio", navio="NAVIO TESTE 1")
     navio = cliente.get("/laudos/agua-consumo-navio").json()["paginas"]
     assert sorted(p["linhas"] for p in navio) == [2, 2]  # uma folha por navio
     for _ in range(3):

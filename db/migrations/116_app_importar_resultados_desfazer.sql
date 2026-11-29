@@ -62,7 +62,7 @@ SELECT t.id AS teste_id,
             WHEN t.recebimento_lote_id IS NOT NULL THEN '#' || v.id || '.' || rl.lote
             WHEN t.embarque_amostra_id IS NOT NULL THEN '#' || v.id || '.' || ea.numero
             ELSE '#' || v.id END AS codigo,
-       -- novas (015): navio abreviado só no embarque ("D.SKY 123 L2 F3"; vazio fora dele) e o load
+       -- novas (015): navio abreviado só no embarque ("NAVIO TESTE 1 L2 F3"; vazio fora dele) e o load
        -- (no TAB do tank farm, o tanque), para as tabelas de TAB e Coliformes
        CASE WHEN v.origem = 'embarque'
             THEN regexp_replace(v.rotulo, ' linha (\d+) fase (\d+)$', ' L\1 F\2') END AS navio_fase,

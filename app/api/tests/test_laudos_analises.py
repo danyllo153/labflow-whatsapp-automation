@@ -94,9 +94,9 @@ def test_amostra_sem_numero_da_composta_e_tanque_com_a_data_da_coleta():
     receb = (1, None, "", None, None, None, None, 18, "90009", "9100", "AQA", "recebimento", "load 90009", "1-5", None, None, None)
     emb = (2, None, "", None, None, None, None, 20, "90012", "9200", None, "embarque", "D.SUN 142 linha 5 fase 1", "1-5", None, None, None)
     terra = (3, None, "", None, None, None, None, None, None, None, None, None, None, None, "47", None, date(2026, 10, 26))
-    navio = (4, None, "", None, None, None, None, None, None, None, None, None, None, None, "2P", "O.SKY 189", date(2026, 10, 26))
+    navio = (4, None, "", None, None, None, None, None, None, None, None, None, None, None, "2P", "NAVIO TESTE 1", date(2026, 10, 26))
     assert [laudos_analises._amostra(x) for x in (receb, emb, terra, navio)] == [
-        "90009 (1-5)", "D.SUN 142 L5 F1 90012 (A1-A5)", "Tanque 47, 26/10/2026", "O.SKY 189 · 2P, 26/10/2026",
+        "90009 (1-5)", "D.SUN 142 L5 F1 90012 (A1-A5)", "Tanque 47, 26/10/2026", "NAVIO TESTE 1 · 2P, 26/10/2026",
     ]
 
 

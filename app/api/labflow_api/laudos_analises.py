@@ -58,8 +58,8 @@ def _br_ano(d: date | None) -> str:
 
 
 def _amostra(linha: tuple) -> str:
-    """A amostra como no papel (pedido de 27/10): "43333 (1-5)" (sem "#" nem "lotes"), "NAVIO TESTE 1 L2 F3 90001 (A1-A5)" no
-    embarque e o tanque com a data da coleta: "Tanque 47, 26/10/2026" ou "O.SKY 189 · 2P, 26/10/2026" (navio e viagem)."""
+    """A amostra como no papel (pedido de 27/10): "90001 (1-5)" (sem "#" nem "lotes"), "NAVIO TESTE 1 L2 F3 90001 (A1-A5)" no
+    embarque e o tanque com a data da coleta: "Tanque 47, 26/10/2026" ou "NAVIO TESTE 1 · 2P, 26/10/2026" (navio e viagem)."""
     composta, load, origem, rotulo, lotes, tanque, navio, coleta = (
         linha[7], linha[8], linha[11], linha[12], linha[13], linha[14], linha[15], linha[16]
     )
@@ -156,7 +156,7 @@ def _gerar_coli(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -
         if not t:
             continue
         total = {"Positivo": "Presença", "Negativo": "Ausência"}.get(t[3] or "", "em confirmação" if t[2] == "Em confirmação" else "")
-        # 27/10: a data sem a hora, a amostra "43333 (1-5)" e, na Observação, a fábrica e o item ("AQA, 2323")
+        # 27/10: a data sem a hora, a amostra "90001 (1-5)" e, na Observação, a fábrica e o item ("AQA, 2323")
         observacao = ", ".join(v for v in (t[10], t[9]) if v)
         textos = [_br(t[1]), _amostra(t), total, "-", observacao]  # E. coli "-": o bot não registra (25/10)
         celulas += [laudos.TABELA_CELULA(tabela, texto, n, i, centro=i not in (1, 4)) for i, texto in enumerate(textos)]

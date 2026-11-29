@@ -7,7 +7,7 @@ Regras:
   dá o resultado em 24 h); uma linha por ponto, com a data só na primeira linha da coleta;
 - semanal: físico-química (pH, cloro livre e observação, medidos na hora) e microbiológica (Coliformes e E.coli, 24 h),
   dos mesmos pontos; uma coleta é um bloco do laudo (2 por folha na físico-química, 1 na microbiológica);
-- navio: a mesma tabela do mensal, com o navio e a viagem na amostra ("O.BLOSSOM II - 123 TEC"), uma folha por navio
+- navio: a mesma tabela do mensal, com o navio e a viagem na amostra ("NAVIO TESTE 3 II - 123 TEC"), uma folha por navio
   (cheia, abre outra); TEC = água técnica, COZ = água da cozinha;
 - mensal com os pontos fixos do semanal (080): no ponto do mensal marcado "semanal", mede-se também pH e cloro (na
   hora), e a coleta mensal vale como a semanal daquela semana: essas linhas entram nos laudos físico-químico e
@@ -278,7 +278,7 @@ def pendencias(con: psycopg.Connection) -> list[tuple[str, str, int, int]]:
 class NovaColeta(BaseModel):
     unidade: Literal["Santos", "TMG", "Navio"]
     tipo: Tipo = "mensal"
-    navio: str = Field(default="", max_length=40)  # "O.BLOSSOM II - 123"
+    navio: str = Field(default="", max_length=40)  # "NAVIO TESTE 3 II - 123"
     dia: date
     hora: str
     pontos: list[int] = []  # ids dos pontos (vazio: todos os ativos); no navio, a ordem de TEC (1) e COZ (2)
@@ -293,7 +293,7 @@ def coletar(
     if pedido.unidade == "Navio":
         navio = " ".join(pedido.navio.split()).upper()
         if not navio:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Diga o navio e a viagem (ex.: O.BLOSSOM II - 123).")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Diga o navio e a viagem (ex.: NAVIO TESTE 3 II - 123).")
         codigos = list(PONTOS_DO_NAVIO)
         escolhidos = [(i + 1, c, False) for i, c in enumerate(codigos) if not pedido.pontos or (i + 1) in pedido.pontos]
         tipo = "mensal"

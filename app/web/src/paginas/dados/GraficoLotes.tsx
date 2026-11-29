@@ -44,7 +44,7 @@ type Grupo = "situacao" | "fabrica";
 
 interface LoteDoDia {
   chave: string;
-  rotulo: string; // "43783 · lote 4" ou "O.SKY 189 · 43783 · A3"
+  rotulo: string; // "43783 · lote 4" ou "NAVIO TESTE 1 · 43783 · A3"
   fabrica: string;
   naoOk: boolean;
   leituras: PontoResultado[];

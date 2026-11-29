@@ -64,7 +64,7 @@ export function LeituraDoEmbarque() {
   const lista = useLista<Amostra[]>(`/analises/embarque/amostras${soPendentes ? "?so_pendentes=true" : ""}`, busca);
   return (
     <>
-      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar navio ou load" dica="Navio ou load (ex.: O.SKY 189)" />
+      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar navio ou load" dica="Navio ou load (ex.: NAVIO TESTE 1)" />
       <label className="campo-marcar">
         <input type="checkbox" checked={soPendentes} onChange={(e) => setSoPendentes(e.target.checked)} />
         Só atrasados, para hoje e não ok
@@ -247,7 +247,7 @@ function CamposDoEmbarque({
     <div className="linha-formulario">
       <label className="campo">
         Navio e viagem
-        <input required maxLength={40} value={campos.navio} placeholder="O.SKY 189" onChange={(e) => mudar({ navio: e.target.value })} />
+        <input required maxLength={40} value={campos.navio} placeholder="NAVIO TESTE 1" onChange={(e) => mudar({ navio: e.target.value })} />
       </label>
       <label className="campo campo-hora">
         Linha
@@ -357,7 +357,7 @@ function faixas(numeros: number[]): string {
 }
 
 interface SemComposta {
-  embarque: string; // "O.SKY 189 L1 F2"
+  embarque: string; // "NAVIO TESTE 1 L1 F2"
   navio: string;
   linha: string;
   fase: string;

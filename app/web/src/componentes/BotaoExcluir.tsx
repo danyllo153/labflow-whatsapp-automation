@@ -16,7 +16,7 @@ export interface Excluido {
 interface Confirmacao {
   tipo: string;
   id: number;
-  /** o que está sendo excluído, em poucas palavras ("o lote 3 do load 43333"): vai no aviso e no nome do botão */
+  /** o que está sendo excluído, em poucas palavras ("o lote 3 do load 90001"): vai no aviso e no nome do botão */
   oQue: string;
   /** chamado depois de excluir (recarregar a lista) */
   aoExcluir: (excluido: Excluido) => void;

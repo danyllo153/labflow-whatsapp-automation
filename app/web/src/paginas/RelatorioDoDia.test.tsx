@@ -122,7 +122,7 @@ describe("Leituras com uma aba por análise (27/10)", () => {
   });
 
   it("toda aba de leitura mostra o número quando chega o dia de ler, não só os atrasados (01/11)", async () => {
-    const grupos = ["Recebimento concentrado", "Embarque FCOJ", "Recebimento NFC", "Tanques terra", "O.SKY 189", "Drops", "Água do processo",
+    const grupos = ["Recebimento concentrado", "Embarque FCOJ", "Recebimento NFC", "Tanques terra", "NAVIO TESTE 1", "Drops", "Água do processo",
       "CIP linha de embarque", "CIP baia", "TAB", "Coliformes", "Água de consumo"];
     const abas = ["Recebimento concentrado", "Embarque FCOJ", "Recebimento NFC", "Tanques terra", "Tanques navio", "Drops", "Água do processo",
       "CIP linha de embarque", "CIP baia", "TAB", "Coliformes", "Água de consumo"];

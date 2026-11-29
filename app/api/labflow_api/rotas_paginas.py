@@ -144,7 +144,7 @@ class FiltrosColetas:
         data_ate: date | None = None,
         origem: Literal["Terra", "Navio"] | None = None,
         tanque: str | None = None,
-        navio: str | None = Query(default=None, description="Parte do nome, ex.: O.SKY 189"),
+        navio: str | None = Query(default=None, description="Parte do nome, ex.: NAVIO TESTE 1"),
         quem: str | None = Query(default=None, description="Parte do nome de quem coletou ou digitou"),
     ) -> None:
         self.data_de, self.data_ate, self.origem = data_de, data_ate, origem

@@ -64,7 +64,7 @@ def _ids(ids: list[int]) -> list[int]:
 
 class Coleta(BaseModel):
     origem: Literal["terra", "navio"]
-    navio: str = Field(default="", max_length=40)  # "O.SKY 189"
+    navio: str = Field(default="", max_length=40)  # "NAVIO TESTE 1"
     tanques: str = Field(max_length=200)
     data: date
     coletado_por: str = Field(default="", max_length=60)
@@ -222,7 +222,7 @@ def lancar_placas(
 class TestePendente(BaseModel):
     teste_id: int
     teste: str  # TAB | Coliformes
-    alvo: str  # "Load 43669 · #87 (1-5)" ou "O.SKY 189 L1 F2 · #12"
+    alvo: str  # "Load 43669 · #87 (1-5)" ou "NAVIO TESTE 1 L1 F2 · #12"
     status: str
     proxima: str  # "espalhar" | "ler" | "confirmar" | "resultado do lote"
     prevista: date | None
@@ -550,7 +550,7 @@ def _marcar_testes(con: psycopg.Connection, composta_id: int, tab: bool, colifor
 
 class TestesDaComposta(BaseModel):
     composta_id: int
-    alvo: str  # "O.SKY 189 L1 F2 · #12 (1-3)"
+    alvo: str  # "NAVIO TESTE 1 L1 F2 · #12 (1-3)"
     criada_em: date
     tab: bool
     coliformes: bool
@@ -603,7 +603,7 @@ def marcar_testes_da_composta(
 
 class AmostraDoEmbarque(BaseModel):
     id: int  # embarque_amostra_id
-    embarque: str  # "O.SKY 189 L1 F2"
+    embarque: str  # "NAVIO TESTE 1 L1 F2"
     amostra: str  # "A3"
     load: str | None
     data: date
