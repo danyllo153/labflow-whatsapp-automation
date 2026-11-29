@@ -273,6 +273,7 @@ def _vencidas(con: psycopg.Connection, folhas) -> tuple[laudos.Guarda | None, se
 def _laudos(con: psycopg.Connection, pessoa: PessoaLogada) -> Laudos:
     folhas = con.execute(PAGINAS_SQL, (laudo.NOME_DO_MODELO,)).fetchall()
     guarda, fora = _vencidas(con, folhas)
+    agora = con.execute("SELECT clock_timestamp()").fetchone()[0]
     paginas = [
         Pagina(
             id=i, numero=n, linhas=q, capacidade=laudo.DIAS_POR_PAGINA, cheia=q >= laudo.DIAS_POR_PAGINA,
@@ -280,7 +281,7 @@ def _laudos(con: psycopg.Connection, pessoa: PessoaLogada) -> Laudos:
             de=de, ate=ate,
         )
         for i, n, em, por, q, de, ate in folhas
-        if (q > 0 or em is not None) and i not in fora  # vencida (prazo de guarda do modelo, 01/11): sai da lista
+        if (q > 0 or em is not None) and i not in fora and not laudos.fora_da_janela(agora, em)  # vencida (01/11) ou finalizada há mais de 30 dias (29/11): sai da lista
     ]
     paginas.sort(key=lambda p: (p.impresso, -p.id))
     modelo = con.execute("SELECT enviado_em FROM app.modelos_documento WHERE nome = %s", (laudo.NOME_DO_MODELO,)).fetchone()
@@ -394,13 +395,24 @@ def apagar_vencidas(
 @roteador.post("/laudos/{pagina_id}/apagar", response_model=Laudos)
 def apagar(
     pagina_id: int,
+    com_analises: bool = False,
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
     """Só o Admin (01/11, 082): a folha sai de vez; os dias dela ficam fora do laudo (continuam na tela)."""
     _da_pagina(con, pagina_id)
-    laudos.apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, "Material asséptico", laudo.NOME_DO_MODELO)
+    laudos.apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, "Material asséptico", laudo.NOME_DO_MODELO, com_analises=com_analises)
     return _laudos(con, pessoa)
+
+
+@roteador.get("/laudos/{pagina_id}/apagar-previa", response_model=laudos.PreviaDaFolha)
+def apagar_previa(
+    pagina_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> laudos.PreviaDaFolha:
+    _da_pagina(con, pagina_id)
+    return laudos.previa_apagar_folha(con, pessoa.usuario_id, pagina_id)
 
 
 @roteador.delete("/laudos/{pagina_id}", response_model=Laudos)

@@ -610,6 +610,14 @@ def vencidas(con: psycopg.Connection, folhas: list[tuple[int, datetime | None]],
     return {i for i, finalizada in folhas if finalizada is not None and guarda.vence(finalizada) <= agora}
 
 
+JANELA_DO_ARQUIVO_DIAS = 30  # o Arquivo (folhas finalizadas) mostra só as dos últimos 30 dias; as mais antigas ficam no banco
+
+
+def fora_da_janela(agora: datetime, impresso_em: datetime | None) -> bool:
+    """Folha finalizada há mais de 30 dias: sai da lista do Arquivo (continua no banco, e o apagar-vencidas olha todas)."""
+    return impresso_em is not None and agora - impresso_em > timedelta(days=JANELA_DO_ARQUIVO_DIAS)
+
+
 class Laudos(BaseModel):
     titulo: str
     guarda: str | None = None  # o prazo de guarda do rodapé do modelo ("1 mês"); None se o modelo não diz
@@ -636,9 +644,10 @@ def _listar(con: psycopg.Connection, pessoa: PessoaLogada, laudo: Laudo) -> Laud
     ).fetchall()
     guarda = guarda_do_modelo(modelo_do_banco(con, laudo.modelo))
     fora = vencidas(con, [(i, em) for i, em, _ in folhas], guarda)
+    agora = con.execute("SELECT clock_timestamp()").fetchone()[0]
     for n, (pagina_id, impresso_em, por) in enumerate(folhas, start=1):
-        if pagina_id in fora:
-            continue  # passou do prazo de guarda do modelo (01/11): sai da lista
+        if pagina_id in fora or fora_da_janela(agora, impresso_em):
+            continue  # passou do prazo de guarda do modelo (01/11) ou do Arquivo de 30 dias (29/11): sai da lista
         linhas, de, ate = con.execute(laudo.contar_sql, (pagina_id,)).fetchone()
         if linhas == 0 and impresso_em is None:
             continue  # página que ficou vazia (linhas excluídas): não aparece
@@ -804,7 +813,10 @@ def apagar(con: psycopg.Connection, nome: str, pagina_id: int) -> int:
     return linhas
 
 
-def apagar_para_lixeira(con: psycopg.Connection, quem: int, pagina_id: int, titulo: str, nome: str | None = None, tabela: str = "app.paginas_laudo") -> None:
+def apagar_para_lixeira(
+    con: psycopg.Connection, quem: int, pagina_id: int, titulo: str, nome: str | None = None, tabela: str = "app.paginas_laudo",
+    com_analises: bool = False,
+) -> None:
     """Apagar a folha pelo botão "Apagar" (29/11): vai para a Lixeira com as linhas que estavam nela (volta com o mesmo id, se as
     linhas ainda estiverem sem folha). As linhas ficam "fora do laudo" e os registros das análises não mudam. O apagar das
     vencidas (limpeza do prazo de guarda) continua apagando de vez."""
@@ -822,9 +834,35 @@ def apagar_para_lixeira(con: psycopg.Connection, quem: int, pagina_id: int, titu
     rotulo = f"Folha {achada[0]} do laudo {titulo} ({achada[1].astimezone(FUSO).strftime('%d/%m/%Y')})"
     try:
         with con.transaction():
-            con.execute("SELECT app.lixeira_apagar_folha(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+            if com_analises:  # a folha e os registros dela, como o Excluir de cada tela (migration 114)
+                con.execute("SELECT app.lixeira_apagar_folha_com_registros(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+            else:
+                con.execute("SELECT app.lixeira_apagar_folha(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
     except psycopg.errors.RaiseException as erro:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+
+
+class JuntoDaFolha(BaseModel):
+    o_que: str
+    quantidade: int
+
+
+class PreviaDaFolha(BaseModel):
+    junto: list[JuntoDaFolha]  # o que sai junto no "Apagar a folha e as análises dela"
+
+
+def previa_apagar_folha(con: psycopg.Connection, quem: int, pagina_id: int, tabela: str = "app.paginas_laudo") -> PreviaDaFolha:
+    """A contagem por tipo do "folha e análises", sem apagar nada (o banco roda e desfaz). Recusa igual à do apagar."""
+    from labflow_api import rotas_lixeira  # (import tardio: a Lixeira também importa este módulo)
+
+    if tabela not in ("app.paginas_laudo", "app.laudos_esterilizacao"):
+        raise ValueError("tabela de folha desconhecida")
+    try:
+        with con.transaction():
+            dados = con.execute("SELECT app.lixeira_previa_folha(%s, %s, %s)", (tabela, pagina_id, quem)).fetchone()[0]
+    except psycopg.errors.RaiseException as erro:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+    return PreviaDaFolha(junto=[JuntoDaFolha(**j.model_dump()) for j in rotas_lixeira.juntos(dados["tabelas"])])
 
 
 @roteador.post("/{nome}/apagar-vencidas", response_model=Laudos)
@@ -845,14 +883,27 @@ def apagar_vencidas(
 def apagar_pagina(
     nome: str,
     pagina_id: int,
+    com_analises: bool = False,
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
     """Só o Admin (01/11): a folha vai para a Lixeira (29/11); o que estava nela fica fora do laudo, sem nenhuma folha."""
     laudo = _laudo(nome)
     _da_pagina(con, laudo, pagina_id)
-    apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, laudo.titulo, laudo.nome)
+    apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, laudo.titulo, laudo.nome, com_analises=com_analises)
     return _listar(con, pessoa, laudo)
+
+
+@roteador.get("/{nome}/{pagina_id}/apagar-previa", response_model=PreviaDaFolha)
+def apagar_previa(
+    nome: str,
+    pagina_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> PreviaDaFolha:
+    laudo = _laudo(nome)
+    _da_pagina(con, laudo, pagina_id)
+    return previa_apagar_folha(con, pessoa.usuario_id, pagina_id)
 
 
 @roteador.post("/{nome}/{pagina_id}/reabrir", response_model=Laudos)

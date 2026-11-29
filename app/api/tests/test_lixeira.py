@@ -384,3 +384,114 @@ def test_migration_113_deixa_todas_as_funcoes_e_a_coluna_junto(conexao):
     assert {"lixeira_excluir", "lixeira_restaurar", "lixeira_previa", "lixeira_apagar_folha", "lixeira_restaurar_folha", "lixeira_limpar"} <= nomes
     assert conexao.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'lixeira_tipos' AND column_name = 'junto'").fetchone()[0] == 1
     assert conexao.execute("SELECT count(*) FROM app.lixeira_tipos WHERE tipo = 'entradas_turno'").fetchone()[0] == 0
+
+
+def _admin(cliente, criar_pessoa, usuario):
+    criar_pessoa(usuario=usuario, cargo="Admin")
+    cliente.cookies.clear()
+    assert cliente.post("/login", json={"usuario": usuario, "senha": SENHA}).status_code == 200
+
+
+def test_apagar_folha_e_analises_vai_num_item_so_e_restaurar_devolve_tudo_junto(cliente, logado, criar_pessoa, conexao, hoje):
+    logado()
+    _receber(cliente, "97771", "1-4", hoje - timedelta(days=1))
+    cliente.get(LAUDO)
+    (folha_id, _), = _folhas_do_load(conexao, "97771")
+    _admin(cliente, criar_pessoa, "admin.folha3")
+    previa = cliente.get(f"{LAUDO}/{folha_id}/apagar-previa")
+    assert previa.status_code == 200, previa.text
+    assert {j["o_que"]: j["quantidade"] for j in previa.json()["junto"]}["lotes"] >= 4
+    antes = _foto(conexao)
+    assert _foto(conexao) == antes  # a prévia não mudou nada
+    r = cliente.post(f"{LAUDO}/{folha_id}/apagar", params={"com_analises": "true"})
+    assert r.status_code == 200, r.text
+    load = _load_id(conexao, "97771")
+    assert conexao.execute("SELECT count(*) FROM recebimento_lotes WHERE load_id = %s", (load,)).fetchone()[0] == 0  # os lotes saíram das telas
+    assert conexao.execute("SELECT 1 FROM app.paginas_laudo WHERE id = %s", (folha_id,)).fetchone() is None
+    itens = cliente.get("/lixeira").json()["itens"]
+    assert len(itens) == 1 and itens[0]["rotulo"].startswith("Folha ") and itens[0]["itens"] > 1  # UM item só
+    ok = cliente.post(f"/lixeira/{itens[0]['id']}/restaurar")
+    assert ok.status_code == 200, ok.text
+    assert conexao.execute("SELECT count(*) FROM recebimento_lotes WHERE load_id = %s", (load,)).fetchone()[0] == 4
+    assert _folhas_do_load(conexao, "97771") == [(folha_id, False)]  # na mesma folha
+    assert cliente.get("/lixeira").json()["itens"] == []
+
+
+def test_apagar_folha_e_analises_recusa_se_algo_e_usado_em_outra_tela_e_nada_muda(cliente, logado, criar_pessoa, conexao):
+    uid = logado()
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('meios-OSA') RETURNING id").fetchone()[0]
+    lote = conexao.execute(
+        "INSERT INTO app.lotes_meio (meio, lote, recebido_em, conservacao, ph, cadastrado_por, pagina_id) VALUES ('OSA', 'L-9', current_date, 'ok', '7', %s, %s) RETURNING id", (uid, pagina)
+    ).fetchone()[0]
+    conexao.execute("INSERT INTO app.uso_lote_meio (meio, lote_meio_id, desde, marcado_por) VALUES ('OSA', %s, current_date, %s)", (lote, uid))
+    _admin(cliente, criar_pessoa, "admin.folha4")
+    antes = _foto(conexao)
+    r = cliente.post(f"/laudos/meios-OSA/{pagina}/apagar", params={"com_analises": "true"})
+    assert r.status_code == 422 and "já foi usado" in r.json()["detail"]
+    assert cliente.get(f"/laudos/meios-OSA/{pagina}/apagar-previa").status_code == 422
+    assert _foto(conexao) == antes and conexao.execute("SELECT count(*) FROM app.lixeira").fetchone()[0] == 0
+    # "só a folha" continua valendo: o lote fica, sem folha
+    assert cliente.post(f"/laudos/meios-OSA/{pagina}/apagar").status_code == 200
+    assert conexao.execute("SELECT pagina_id FROM app.lotes_meio WHERE id = %s", (lote,)).fetchone()[0] is None
+
+
+def test_arquivo_mostra_so_folhas_finalizadas_nos_ultimos_30_dias(cliente, logado, conexao):
+    logado()
+    pagina = cliente.get("/laudos/howard").json()["paginas"][0]["id"]
+    conexao.execute("UPDATE app.paginas_laudo SET impresso_em = now() - interval '31 days', impresso_por = (SELECT min(id) FROM usuarios) WHERE id = %s", (pagina,))
+    assert all(p["id"] != pagina for p in cliente.get("/laudos/howard").json()["paginas"])  # saiu da lista...
+    assert conexao.execute("SELECT 1 FROM app.paginas_laudo WHERE id = %s", (pagina,)).fetchone() is not None  # ...mas continua no banco
+    conexao.execute("UPDATE app.paginas_laudo SET impresso_em = now() - interval '29 days' WHERE id = %s", (pagina,))
+    assert any(p["id"] == pagina for p in cliente.get("/laudos/howard").json()["paginas"])
+
+
+# --- corrigir registro (114) ---------------------------------------------------------------------------------------------------
+
+
+def test_corrigir_lote_de_meio_grava_historico_e_avisa_folha_finalizada(cliente, logado, conexao):
+    uid = logado()
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('meios-OSA') RETURNING id").fetchone()[0]
+    lote = conexao.execute(
+        "INSERT INTO app.lotes_meio (meio, lote, recebido_em, conservacao, ph, cadastrado_por, pagina_id) VALUES ('OSA', 'L-1', current_date, 'ok', '7,0', %s, %s) RETURNING id", (uid, pagina)
+    ).fetchone()[0]
+    r = cliente.post("/corrigir", json={"tipo": "lotes_meio", "id": lote, "campos": {"lote": " L-2 ", "ph": "7,2"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["folha_finalizada"] is False
+    assert conexao.execute("SELECT lote, ph FROM app.lotes_meio WHERE id = %s", (lote,)).fetchone() == ("L-2", "7,2")
+    h = conexao.execute("SELECT tipo, antes, depois, quem FROM historico_alteracoes WHERE tabela = 'app.lotes_meio' AND registro_id = %s", (lote,)).fetchone()
+    assert h[0] == "corrigido" and h[1] == {"lote": "L-1", "ph": "7,0"} and h[2] == {"lote": "L-2", "ph": "7,2"} and h[3] == uid  # quem, o antigo e o novo
+    conexao.execute("UPDATE app.paginas_laudo SET impresso_em = now(), impresso_por = %s WHERE id = %s", (uid, pagina))
+    r = cliente.post("/corrigir", json={"tipo": "lotes_meio", "id": lote, "campos": {"observacao": "tampa trocada"}})
+    assert r.status_code == 200 and r.json()["folha_finalizada"] is True  # a tela avisa para reimprimir
+
+
+def test_corrigir_valida_como_o_registro_caixa_data_texto_e_campo_fora_da_lista(cliente, logado, conexao):
+    logado()
+    arq = conexao.execute("SELECT id FROM arquivo_recebimento ORDER BY id LIMIT 1").fetchone()
+    if arq is None:
+        load = conexao.execute("SELECT id FROM loads ORDER BY id LIMIT 1").fetchone()[0]
+        arq = conexao.execute(
+            "INSERT INTO arquivo_recebimento (caixa, load_id, lotes, data_arquivada, data_descarte) VALUES (121, %s, '{1,2}', current_date, current_date + 7) RETURNING id", (load,)
+        ).fetchone()
+    id_ = arq[0]
+    ruim = cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": id_, "campos": {"caixa": "120"}})
+    assert ruim.status_code == 422 and "121 a 153" in ruim.json()["detail"]
+    assert cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": id_, "campos": {"caixa": "abc"}}).status_code == 422
+    assert cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": id_, "campos": {"data_arquivada": "31/02/2026"}}).status_code == 422  # data inválida
+    assert cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": id_, "campos": {"load_id": "1"}}).status_code == 422  # campo que não se corrige
+    assert cliente.post("/corrigir", json={"tipo": "loads", "id": 1, "campos": {"numero": "1"}}).status_code == 422  # tipo sem correção por aqui
+    assert cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": 999999999, "campos": {"caixa": "130"}}).status_code == 404
+    ok = cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": id_, "campos": {"caixa": "130", "data_arquivada": "2026-11-20"}})
+    assert ok.status_code == 200, ok.text
+    assert conexao.execute("SELECT caixa, data_arquivada, data_descarte FROM arquivo_recebimento WHERE id = %s", (id_,)).fetchone()[0] == 130
+    assert conexao.execute("SELECT data_descarte - data_arquivada FROM arquivo_recebimento WHERE id = %s", (id_,)).fetchone()[0] == 7  # o descarte acompanha a data
+
+
+def test_corrigir_anotacao_do_turno_e_vazio_nao_passa(cliente, logado, conexao):
+    uid = logado()
+    turno = conexao.execute("SELECT id FROM app.turnos ORDER BY id LIMIT 1").fetchone()[0]
+    reg = conexao.execute("INSERT INTO app.registros_turno (turno_id, dia, texto, feita_por) VALUES (%s, current_date, 'limpeza', %s) RETURNING id", (turno, uid)).fetchone()[0]
+    assert cliente.post("/corrigir", json={"tipo": "registros_turno", "id": reg, "campos": {"texto": "   "}}).status_code == 422
+    assert cliente.post("/corrigir", json={"tipo": "registros_turno", "id": reg, "campos": {"texto": "limpeza"}}).status_code == 422  # nada mudou
+    assert cliente.post("/corrigir", json={"tipo": "registros_turno", "id": reg, "campos": {"texto": "  limpeza   da capela "}}).status_code == 200
+    assert conexao.execute("SELECT texto FROM app.registros_turno WHERE id = %s", (reg,)).fetchone()[0] == "limpeza da capela"

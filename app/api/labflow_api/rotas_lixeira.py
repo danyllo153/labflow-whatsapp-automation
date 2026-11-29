@@ -127,6 +127,15 @@ NOMES = {
 }
 
 
+NOMES.update({
+    "app.lotes_meio": ("lote de meio", "lotes de meio"), "app.coletas_agua_processo": ("coleta de água", "coletas de água"),
+    "app.coletas_superficie": ("coleta de superfície", "coletas de superfície"), "app.material_asseptico": ("dia de material", "dias de material"),
+    "app.fluxo_laminar": ("dia de branco", "dias de branco"), "app.esterilizacoes": ("esterilização", "esterilizações"),
+    "app.coletas_agua_consumo": ("coleta de água", "coletas de água"), "public.coletas": ("coleta", "coletas"),
+    "public.loads": ("load", "loads"), "public.embarques": ("embarque", "embarques"),
+})
+
+
 class JuntoNaExclusao(BaseModel):
     o_que: str
     quantidade: int
@@ -135,6 +144,17 @@ class JuntoNaExclusao(BaseModel):
 class PreviaDaExclusao(BaseModel):
     rotulo: str
     junto: list[JuntoNaExclusao]  # o que vai junto com o registro (vazio = só ele)
+
+
+def juntos(tabelas: list[dict] | None) -> list[JuntoNaExclusao]:
+    """[{tabela, n}] do banco -> "10 lotes", "2 compostas"..."""
+    junto = []
+    for t in tabelas or []:
+        if t["n"] > 0:
+            nome = t["tabela"].replace('"', "")
+            um, varios = NOMES.get(nome, (nome.split(".")[-1].replace("_", " "),) * 2)
+            junto.append(JuntoNaExclusao(o_que=um if t["n"] == 1 else varios, quantidade=t["n"]))
+    return junto
 
 
 @roteador.get("/previa", response_model=PreviaDaExclusao)
@@ -151,13 +171,7 @@ def previa(
             dados = con.execute("SELECT app.lixeira_previa(%s, %s, %s)", (tipo, id, pessoa.usuario_id)).fetchone()[0]
     except psycopg.errors.RaiseException as erro:
         raise _recusa(erro) from None
-    junto = []
-    for t in dados["tabelas"] or []:
-        if t["n"] > 0:
-            nome = t["tabela"].replace('"', "")
-            um, varios = NOMES.get(nome, (nome.split(".")[-1].replace("_", " "),) * 2)
-            junto.append(JuntoNaExclusao(o_que=um if t["n"] == 1 else varios, quantidade=t["n"]))
-    return PreviaDaExclusao(rotulo=dados["rotulo"], junto=junto)
+    return PreviaDaExclusao(rotulo=dados["rotulo"], junto=juntos(dados["tabelas"]))
 
 
 @roteador.post("/excluir", response_model=Excluido, status_code=status.HTTP_201_CREATED)
