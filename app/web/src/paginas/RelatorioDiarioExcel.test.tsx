@@ -24,5 +24,7 @@ describe("Relatório diário em Excel", () => {
     await userEvent.clear(screen.getByLabelText("Até"));
     await userEvent.type(screen.getByLabelText("Até"), "2026-10-03");
     expect(screen.queryByRole("link", { name: "Relatório de período (Excel)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("A data inicial é depois da final");
+    expect(screen.getByRole("button", { name: "Relatório de período (Excel)" })).toBeDisabled();
   });
 });

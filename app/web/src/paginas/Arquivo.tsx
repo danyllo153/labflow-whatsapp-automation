@@ -325,7 +325,12 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
                       { chave: "caixa", rotulo: "Caixa (121 a 153)", valor: String(caixa.numero), tipo: "number" },
                       { chave: "data_arquivada", rotulo: "Arquivado em", valor: i.data_ref ?? "", tipo: "date" },
                     ]}
-                    aoCorrigir={(r) => (setCorrigindo(null), setAvisoDaFolha(r.folha_finalizada ? AVISO_FOLHA_FINALIZADA : ""), void recarregarCaixa())}
+                    aoCorrigir={(r, enviados) => {
+                      setCorrigindo(null);
+                      const movido = enviados.caixa && Number(enviados.caixa) !== caixa.numero ? `Movido para a caixa ${enviados.caixa}.` : "";
+                      setAvisoDaFolha([movido, r.folha_finalizada ? AVISO_FOLHA_FINALIZADA : ""].filter(Boolean).join(" "));
+                      void recarregarCaixa();
+                    }}
                     aoCancelar={() => setCorrigindo(null)}
                   />
                 )}

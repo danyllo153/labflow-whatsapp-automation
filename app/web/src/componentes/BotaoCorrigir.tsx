@@ -11,7 +11,7 @@ export interface CampoCorrigivel {
   chave: string;
   rotulo: string;
   valor: string;
-  tipo?: "text" | "date" | "number";
+  tipo?: "text" | "date" | "number" | "textarea";
   maxLength?: number;
 }
 
@@ -28,7 +28,7 @@ interface Base {
   /** o que está sendo corrigido, em poucas palavras ("o lote L-1"): vai no nome do botão e do formulário */
   oQue: string;
   campos: CampoCorrigivel[];
-  aoCorrigir: (resposta: Corrigido) => void;
+  aoCorrigir: (resposta: Corrigido, enviados: Record<string, string>) => void;
 }
 
 /** O formulário com os campos, Salvar e Cancelar. Telas com tabela o põem numa linha inteira embaixo do registro. */
@@ -47,7 +47,7 @@ export function FormularioDeCorrecao({ tipo, id, oQue, campos, aoCorrigir, aoCan
     setOcupado(true);
     setErro("");
     try {
-      aoCorrigir(await enviarJson<Corrigido>("/corrigir", { tipo, id, campos: mudados }));
+      aoCorrigir(await enviarJson<Corrigido>("/corrigir", { tipo, id, campos: mudados }), mudados as Record<string, string>);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível corrigir.");
       setOcupado(false);
@@ -58,14 +58,18 @@ export function FormularioDeCorrecao({ tipo, id, oQue, campos, aoCorrigir, aoCan
     <form className="corrigir-registro" onSubmit={salvar} aria-label={`Corrigir ${oQue}`}>
       <div className="linha-formulario">
         {campos.map((c) => (
-          <label key={c.chave} className="campo">
+          <label key={c.chave} className={c.tipo === "textarea" ? "campo campo-largo" : "campo"}>
             {c.rotulo}
-            <input
-              type={c.tipo ?? "text"}
-              maxLength={c.maxLength}
-              value={valores[c.chave]}
-              onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })}
-            />
+            {c.tipo === "textarea" ? (
+              <textarea rows={2} maxLength={c.maxLength} value={valores[c.chave]} onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })} />
+            ) : (
+              <input
+                type={c.tipo ?? "text"}
+                maxLength={c.maxLength}
+                value={valores[c.chave]}
+                onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })}
+              />
+            )}
           </label>
         ))}
       </div>
@@ -107,10 +111,10 @@ export default function BotaoCorrigir(base: Base) {
   return (
     <FormularioDeCorrecao
       {...base}
-      aoCorrigir={(r) => {
+      aoCorrigir={(r, enviados) => {
         setAberto(false);
         setAviso(r.folha_finalizada ? AVISO_FOLHA_FINALIZADA : "");
-        base.aoCorrigir(r);
+        base.aoCorrigir(r, enviados);
       }}
       aoCancelar={() => setAberto(false)}
     />

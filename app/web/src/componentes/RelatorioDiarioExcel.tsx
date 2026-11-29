@@ -34,11 +34,16 @@ export default function RelatorioDiarioExcel({ dia }: { dia?: string }) {
             Relatório de período (Excel)
           </a>
         ) : (
-          <span className="botao botao-simples" aria-disabled="true">
+          <button type="button" className="botao botao-simples" disabled>
             Relatório de período (Excel)
-          </span>
+          </button>
         )}
       </div>
+      {!periodoValido && de && ate && (
+        <p className="mensagem-erro" role="alert">
+          A data inicial é depois da final.
+        </p>
+      )}
     </section>
   );
 }

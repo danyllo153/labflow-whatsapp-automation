@@ -1,4 +1,4 @@
-import BotaoCorrigir from "../componentes/BotaoCorrigir";
+import { AVISO_FOLHA_FINALIZADA, FormularioDeCorrecao } from "../componentes/BotaoCorrigir";
 import BotaoExcluir from "../componentes/BotaoExcluir";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
@@ -245,6 +245,8 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
 
 function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; pode: boolean; aoMudar: (d: MeiosELotes) => void; aoExcluir: () => void }) {
   const [erro, setErro] = useState("");
+  const [corrigindo, setCorrigindo] = useState<number | null>(null);
+  const [aviso, setAviso] = useState<{ id: number; texto: string } | null>(null);
 
   async function usar(id: number) {
     setErro("");
@@ -289,23 +291,38 @@ function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; po
                         Usar este
                       </button>
                     )}
-                    <BotaoCorrigir
-                      tipo="lotes_meio"
-                      id={l.id}
-                      oQue={`o lote ${l.lote}`}
-                      aoCorrigir={aoExcluir}
-                      campos={[
-                        { chave: "lote", rotulo: "Lote", valor: l.lote, maxLength: 30 },
-                        { chave: "recebido_em", rotulo: "Recebido em", valor: l.recebido_em, tipo: "date" },
-                        { chave: "conservacao", rotulo: "Conservação", valor: l.conservacao, maxLength: 20 },
-                        { chave: "ph", rotulo: "pH", valor: l.ph, maxLength: 20 },
-                        { chave: "observacao", rotulo: "Observação", valor: l.observacao ?? "", maxLength: 200 },
-                      ]}
-                    />
+                    <button type="button" className="link-botao link-excluir" aria-label={`Corrigir o lote ${l.lote}`} onClick={() => (setAviso(null), setCorrigindo(l.id))}>
+                      Corrigir
+                    </button>
                     <BotaoExcluir tipo="lotes_meio" id={l.id} oQue={`o lote ${l.lote}`} aoExcluir={aoExcluir} />
                   </span>
                 )}
               </div>
+              {aviso?.id === l.id && corrigindo !== l.id && (
+                <p className="texto-secundario aviso-folha-finalizada" role="status">
+                  {aviso.texto}
+                </p>
+              )}
+              {corrigindo === l.id && (
+                <FormularioDeCorrecao
+                  tipo="lotes_meio"
+                  id={l.id}
+                  oQue={`o lote ${l.lote}`}
+                  campos={[
+                    { chave: "lote", rotulo: "Lote", valor: l.lote, maxLength: 30 },
+                    { chave: "recebido_em", rotulo: "Recebido em", valor: l.recebido_em, tipo: "date" },
+                    { chave: "conservacao", rotulo: "Conservação", valor: l.conservacao, maxLength: 20 },
+                    { chave: "ph", rotulo: "pH", valor: l.ph, maxLength: 20 },
+                    { chave: "observacao", rotulo: "Observação", valor: l.observacao ?? "", maxLength: 200 },
+                  ]}
+                  aoCorrigir={(r) => {
+                    setCorrigindo(null);
+                    setAviso(r.folha_finalizada ? { id: l.id, texto: AVISO_FOLHA_FINALIZADA } : null);
+                    aoExcluir();
+                  }}
+                  aoCancelar={() => setCorrigindo(null)}
+                />
+              )}
               {l.usos.length > 0 && (
                 <span className="texto-secundario">
                   Usado: {l.usos.map((u) => (u.ate ? `${u.desde} a ${u.ate}` : `desde ${u.desde}`)).join("; ")}

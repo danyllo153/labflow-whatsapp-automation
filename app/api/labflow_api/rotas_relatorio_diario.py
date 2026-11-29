@@ -1,6 +1,6 @@
 """Relatório diário de leituras em Excel (29/11/2026): o do dia e o de um período (uma aba por dia, a mais nova primeiro).
 
-O molde da empresa vem do pacote (dados\modelos\relatorio-diario.xlsx, fora do Git); sem ele o layout é montado por código.
+O molde da empresa vem do pacote (dados/modelos/relatorio-diario.xlsx, fora do Git); sem ele o layout é montado por código.
 Nome do arquivo: "Relatório diário - <marca> <ano>.xlsx" (sem marca: "Relatório diário <ano>.xlsx").
 """
 

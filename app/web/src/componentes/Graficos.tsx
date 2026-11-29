@@ -14,7 +14,7 @@ function corDaSituacao(rotulo: string): string {
   if (SERIE_OK.has(rotulo)) return "var(--ok)";
   if (SERIE_NAO_OK.has(rotulo)) return "var(--nao-ok)";
   if (SERIE_ATENCAO.has(rotulo)) return "var(--atencao)";
-  return "var(--acao)";
+  return "var(--grafico-neutro, var(--acao))";
 }
 
 export interface ItemDeSituacao {

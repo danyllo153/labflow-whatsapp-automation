@@ -127,7 +127,7 @@ export default function RegistrosDoTurnoCartao() {
                     tipo="registros_turno"
                     id={r.id}
                     oQue={`a anotação "${r.texto}"`}
-                    campos={[{ chave: "texto", rotulo: "O que foi feito", valor: r.texto, maxLength: 200 }]}
+                    campos={[{ chave: "texto", rotulo: "O que foi feito", valor: r.texto, maxLength: 200, tipo: "textarea" }]}
                     aoCorrigir={() => void carregar()}
                   />
                   <BotaoExcluir tipo="registros_turno" id={r.id} oQue={`a anotação "${r.texto}"`} aoExcluir={() => void carregar()} />

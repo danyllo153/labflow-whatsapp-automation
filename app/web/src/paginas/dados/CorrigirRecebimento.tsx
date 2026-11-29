@@ -179,6 +179,10 @@ function LinhaDoLote({ lote, aoMudar, aoExcluir }: { lote: LoteRecebido; aoMudar
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setErro("");
+    if (Number(numero) === lote.lote && data === lote.data_recebimento) {
+      setErro("Nada mudou: os valores novos são iguais aos atuais.");
+      return;
+    }
     try {
       const corpo: Record<string, unknown> = { motivo };
       if (Number(numero) !== lote.lote) corpo.lote = Number(numero);

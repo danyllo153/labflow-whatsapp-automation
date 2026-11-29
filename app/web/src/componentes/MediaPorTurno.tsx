@@ -42,7 +42,7 @@ export default function MediaPorTurno() {
           <p className="texto-secundario">Análises e esterilizações por turno, últimos {dados.dias} dias</p>
         </div>
         <ul className="legenda-pontos">
-          <li style={{ ["--cor" as string]: "#1F3BB3" }}>Análises</li>
+          <li style={{ ["--cor" as string]: "var(--cor-analises, #1F3BB3)" }}>Análises</li>
           <li style={{ ["--cor" as string]: "#34B1AA" }}>Esterilizações</li>
         </ul>
       </div>

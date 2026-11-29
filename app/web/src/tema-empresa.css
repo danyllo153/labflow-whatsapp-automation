@@ -940,3 +940,108 @@ textarea:focus {
   justify-content: center;
   margin-top: 8px;
 }
+
+/* ---- Auditoria de cliques (29/11): corrigir, relatório diário e escuro fosco ----------------------------------------------- */
+:root .campo-largo {
+  flex: 1 1 100%;
+}
+:root .conteudo .corrigir-registro textarea {
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--campo-borda, var(--borda));
+  border-radius: 8px;
+  background: var(--campo-fundo, var(--cartao));
+  color: var(--texto);
+}
+:root .relatorio-diario-excel a.botao {
+  text-decoration: none;
+}
+:root .relatorio-diario-excel button.botao:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+/* "Reimprimir" e as outras ações da folha não encostam no limite: a linha quebra em vez de apertar */
+:root .laudo-esterilizacao .linha-turno {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+/* a recusa em vermelho no tema claro com contraste AA */
+:root:not([data-tema="escuro"]) .mensagem-erro {
+  color: #b42318;
+}
+
+:root[data-tema="escuro"] {
+  --selecionado-fundo: #3d4d6b;
+  --selecionado-borda: #7f92b5;
+  --cor-analises: #7f92b5;
+  --grafico-neutro: #7f92b5;
+}
+/* o que está selecionado, no tom ardósia (sem o azul saturado) */
+:root[data-tema="escuro"] .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .botao-secundario[aria-pressed="true"],
+:root[data-tema="escuro"] .pilula[aria-pressed="true"],
+:root[data-tema="escuro"] .seletor-de-tabela button[aria-pressed="true"],
+:root[data-tema="escuro"] .seletor-segmentado button[aria-pressed="true"],
+:root[data-tema="escuro"] .cartao-agua .botao[aria-pressed="true"],
+:root[data-tema="escuro"] .coleta-agua-nova .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .lancar-app .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"],
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"]:hover,
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"]:focus {
+  background: var(--selecionado-fundo) !important;
+  border-color: var(--selecionado-borda) !important;
+  color: #ffffff !important;
+}
+:root[data-tema="escuro"] .caixa-arquivo[aria-pressed="true"] {
+  outline-color: var(--selecionado-borda);
+}
+/* links de ação e botões desabilitados com contraste AA no escuro */
+:root[data-tema="escuro"] .link-botao,
+:root[data-tema="escuro"] .acoes-linha .link-botao,
+:root[data-tema="escuro"] .acoes-celula .link-botao {
+  color: #9ccaf8;
+}
+:root[data-tema="escuro"] .botao:disabled,
+:root[data-tema="escuro"] .botao-perigo:disabled,
+:root[data-tema="escuro"] .botao-principal:disabled,
+:root[data-tema="escuro"] .botao-secundario:disabled,
+:root[data-tema="escuro"] .botao-simples:disabled {
+  background: #272e39;
+  border-color: #3d4655;
+  color: #b5bdca;
+  opacity: 1;
+}
+:root[data-tema="escuro"] .botao[aria-pressed="true"],
+:root[data-tema="escuro"] .botao-simples[aria-pressed="true"],
+:root[data-tema="escuro"] button[aria-pressed="true"].botao-simples {
+  background: var(--selecionado-fundo) !important;
+  border-color: var(--selecionado-borda) !important;
+  color: #ffffff !important;
+}
+:root[data-tema="escuro"] .meio-osa .nome-do-meio {
+  color: #ff8f8f;
+}
+:root[data-tema="escuro"] .meio-pda .nome-do-meio {
+  color: #f0c34d;
+}
+:root[data-tema="escuro"] .meio-wort .nome-do-meio {
+  color: #6fd68a;
+}
+/* títulos dos blocos do relatório do dia: texto legível (a cor da família fica na barra do lado) */
+:root[data-tema="escuro"] .bloco-relatorio > h2,
+:root[data-tema="escuro"] .cartao.bloco-relatorio > h2,
+:root[data-tema="escuro"] .bloco-relatorio .secao-relatorio h3 {
+  color: var(--texto-titulo);
+}
+:root .corrigir-registro .linha-formulario:has(.campo-largo) {
+  display: block;
+}
+:root .corrigir-registro .campo-largo {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+}
