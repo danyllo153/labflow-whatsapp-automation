@@ -830,3 +830,15 @@ textarea:focus {
   color: var(--pendente-texto, #6b4300);
   font-weight: 600;
 }
+
+/* Esterilização > Ciclos: o "Quem fez" ao lado do Salvar, sem atropelar em 1366 nem em 1920 */
+:root .conteudo .linha-ciclo .campo-quem-fez {
+  flex: 0 1 220px;
+  min-width: 160px;
+}
+
+/* "Quem fez" ao lado do Salvar (esterilização, material asséptico, branco do dia): alinhado pela base dos botões */
+:root .conteudo .botoes-lado:has(.campo-quem-fez) {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 
 import { enviarJson, lerJson } from "../api";
+import QuemFez, { usePessoasAtivas } from "../componentes/QuemFez";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
 
@@ -115,13 +116,15 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoFluxo; aoSalvar: (d: DiaD
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [salvo, setSalvo] = useState(false);
+  const { pessoas, eu } = usePessoasAtivas();
+  const [quemFez, setQuemFez] = useState<number | null>(null); // null = quem está logado
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     setEnviando(true);
     setErro("");
     try {
-      aoSalvar(await enviarJson<DiaDoFluxo>(`/fluxo-laminar/${dados.dia}`, valores, "PUT"));
+      aoSalvar(await enviarJson<DiaDoFluxo>(`/fluxo-laminar/${dados.dia}`, { ...valores, responsavel_id: quemFez ?? eu }, "PUT"));
       setSalvo(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
@@ -136,7 +139,7 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoFluxo; aoSalvar: (d: DiaD
       <h2>Branco do dia {dm(dados.dia)}</h2>
       <p className="texto-secundario">
         {dados.registro
-          ? `Preenchido por ${dados.registro.quem} em ${dados.registro.quando}. Salvar de novo deixa no seu nome.`
+          ? `Preenchido por ${dados.registro.quem} em ${dados.registro.quando}. Salvar de novo deixa no nome escolhido em Quem fez.`
           : `Ainda não preenchido (entra sozinho amanhã, se o dia tiver análise). Wort: ${dados.motivo_wort}. PCA: ${dados.motivo_pca}.`}
       </p>
       {grupos.map((g) => (
@@ -168,9 +171,12 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoFluxo; aoSalvar: (d: DiaD
         </p>
       )}
       {dados.pode_preencher ? (
-        <button type="submit" className="botao botao-principal" disabled={enviando}>
-          {dados.registro ? "Salvar correção" : "Salvar o dia"}
-        </button>
+        <div className="botoes-lado">
+          <QuemFez pessoas={pessoas} eu={eu} valor={quemFez} aoMudar={setQuemFez} />
+          <button type="submit" className="botao botao-principal" disabled={enviando}>
+            {dados.registro ? "Salvar correção" : "Salvar o dia"}
+          </button>
+        </div>
       ) : (
         <p className="texto-secundario">O seu cargo vê o branco do dia, mas não preenche.</p>
       )}

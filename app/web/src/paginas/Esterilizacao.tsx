@@ -1,3 +1,4 @@
+import QuemFez from "../componentes/QuemFez";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
@@ -32,6 +33,8 @@ export interface DadosEsterilizacao {
   tipos: string[];
   pode_registrar: boolean;
   itens: ItemEsterilizacao[];
+  pessoas?: { id: number; nome: string }[]; // as pessoas ativas: o "Quem fez" do Salvar
+  eu?: number; // quem está logado (já vem escolhido)
 }
 
 interface Barra {
@@ -106,7 +109,7 @@ export default function Esterilizacao() {
       {dados && aba === "principal" && (
         <>
           {dados.pode_registrar ? (
-            <Registrar tipos={dados.tipos} aoRegistrar={atualizado} />
+            <Registrar tipos={dados.tipos} pessoas={dados.pessoas ?? []} eu={dados.eu} aoRegistrar={atualizado} />
           ) : (
             <div className="cartao">
               <p>O seu cargo vê as esterilizações, mas não registra.</p>
@@ -135,7 +138,8 @@ export default function Esterilizacao() {
   );
 }
 
-function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: DadosEsterilizacao) => void }) {
+function Registrar({ tipos, pessoas, eu, aoRegistrar }: { tipos: string[]; pessoas: { id: number; nome: string }[]; eu?: number; aoRegistrar: (d: DadosEsterilizacao) => void }) {
+  const [quemFez, setQuemFez] = useState<number | null>(null); // null = quem está logado
   const [escolhidos, setEscolhidos] = useState<string[]>([]); // vários materiais no mesmo ciclo viram uma linha do laudo
   const [ciclo, setCiclo] = useState("");
   const [meio, setMeio] = useState("");
@@ -173,7 +177,7 @@ function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: D
       // um registro por material, todos com o mesmo ciclo: no laudo saem numa linha só ("Ponteiras / Meio de cultura")
       let ultimo: DadosEsterilizacao | null = null;
       for (const tipo of tipos.filter((t) => escolhidos.includes(t))) {
-        ultimo = await enviarJson<DadosEsterilizacao>("/esterilizacao", { tipo, ciclo, meio, descricao });
+        ultimo = await enviarJson<DadosEsterilizacao>("/esterilizacao", { tipo, ciclo, meio, descricao, responsavel_id: quemFez ?? eu });
       }
       if (ultimo) aoRegistrar(ultimo);
       setEscolhidos([]);
@@ -223,6 +227,7 @@ function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: D
           <input maxLength={120} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
         </label>
       )}
+      <QuemFez pessoas={pessoas} eu={eu} valor={quemFez} aoMudar={setQuemFez} />
       <button type="submit" className="botao botao-principal" disabled={enviando}>
         {escolhidos.length > 1 ? `Salvar ${escolhidos.length} no mesmo ciclo` : "Salvar"}
       </button>

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from labflow_api import laudo_esterilizacao, rotas_atividades, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api import responsavel as responsavel_mod
 from labflow_api.permissoes import exigir, pode
 
 roteador = APIRouter(prefix="/esterilizacao", tags=["esterilização"])
@@ -37,7 +38,14 @@ class Item(BaseModel):
     antes: str | None
 
 
+class PessoaDaLista(BaseModel):
+    id: int
+    nome: str
+
+
 class EsterilizacoesDoTurno(BaseModel):
+    pessoas: list[PessoaDaLista] = []  # as pessoas ativas do app, para o "Quem fez" do Salvar
+    eu: int = 0  # quem esta logado (ja vem escolhido no "Quem fez")
     turno_id: int
     turno: str
     dia: date
@@ -49,11 +57,17 @@ class EsterilizacoesDoTurno(BaseModel):
 ITENS_SQL = """
 SELECT e.id, e.tipo, e.ciclo, e.meio, e.descricao, e.eficiente, coalesce(l.impresso_em IS NOT NULL, false),
        coalesce(u.nome, c.usuario), e.feita_em, e.corrigida_em IS NOT NULL, e.motivo_correcao, e.antes
-FROM app.esterilizacoes e JOIN usuarios u ON u.id = e.feita_por
+FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
 LEFT JOIN app.laudos_esterilizacao l ON l.id = e.laudo_id
-LEFT JOIN app.credenciais c ON c.usuario_id = e.feita_por
+LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
 WHERE e.turno_id = %s AND e.dia = %s AND e.excluida_em IS NULL
 ORDER BY e.feita_em DESC, e.id DESC
+"""
+
+
+PESSOAS_SQL = """
+SELECT u.id, coalesce(nullif(trim(u.nome), ''), c.usuario)
+FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id WHERE c.acesso_ativo ORDER BY 2
 """
 
 
@@ -72,6 +86,7 @@ def _pagina(con: psycopg.Connection, pessoa: PessoaLogada) -> EsterilizacoesDoTu
     return EsterilizacoesDoTurno(
         turno_id=turno.id, turno=turno.nome, dia=dia, tipos=list(TIPOS),
         pode_registrar=pode(pessoa.cargo, "registrar_analise"), itens=itens_do_turno(con, turno.id, dia),
+        pessoas=[PessoaDaLista(id=i, nome=n) for i, n in con.execute(PESSOAS_SQL)], eu=pessoa.usuario_id,
     )
 
 
@@ -87,6 +102,7 @@ class Registro(BaseModel):
     ciclo: str = Field(max_length=20)
     meio: str | None = Field(default=None, max_length=60)  # só no tipo Meio (ex.: PDA)
     descricao: str | None = Field(default=None, max_length=120)  # obrigatória no tipo Outro
+    responsavel_id: int | None = None  # "Quem fez": uma pessoa ativa; sem isso, quem está logado
 
 
 def _limpar(r: Registro) -> tuple[str, str, str | None, str | None]:
@@ -107,14 +123,15 @@ def registrar(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> EsterilizacoesDoTurno:
     tipo, ciclo, meio, descricao = _limpar(registro)
+    responsavel = responsavel_mod.validar(con, pessoa.usuario_id, registro.responsavel_id)
     turno, dia = rotas_atividades._turno_da_pessoa(con, pessoa)
     pagina = laudo_esterilizacao.atribuir_pagina(con, dia, ciclo)
     con.execute(
         """
-        INSERT INTO app.esterilizacoes (tipo, ciclo, meio, descricao, turno_id, dia, feita_por, feita_em, laudo_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s)
+        INSERT INTO app.esterilizacoes (tipo, ciclo, meio, descricao, turno_id, dia, feita_por, feita_em, laudo_id, responsavel_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, clock_timestamp(), %s, %s)
         """,
-        (tipo, ciclo, meio, descricao, turno.id, dia, pessoa.usuario_id, pagina),
+        (tipo, ciclo, meio, descricao, turno.id, dia, pessoa.usuario_id, pagina, responsavel),
     )
     return _pagina(con, pessoa)
 
@@ -152,8 +169,8 @@ def ciclo_existente(
         CicloExistente(tipo=t, quem=q, quando=rotas_turno._hhmm(em))
         for t, q, em in con.execute(
             """
-            SELECT e.tipo, coalesce(u.nome, c.usuario), e.feita_em FROM app.esterilizacoes e JOIN usuarios u ON u.id = e.feita_por
-            LEFT JOIN app.credenciais c ON c.usuario_id = e.feita_por
+            SELECT e.tipo, coalesce(u.nome, c.usuario), e.feita_em FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
+            LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
             WHERE e.excluida_em IS NULL AND e.dia = %s AND lower(trim(e.ciclo)) = lower(trim(%s)) ORDER BY e.feita_em
             """,
             (dia, ciclo),

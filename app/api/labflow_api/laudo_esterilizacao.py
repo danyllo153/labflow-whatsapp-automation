@@ -45,7 +45,8 @@ SELECT min(e.feita_em), e.dia, (array_agg(trim(e.ciclo) ORDER BY e.feita_em, e.i
        array_agg(e.tipo ORDER BY e.feita_em, e.id), array_agg(e.meio ORDER BY e.feita_em, e.id),
        array_agg(e.descricao ORDER BY e.feita_em, e.id), bool_and(e.eficiente),
        array_agg(coalesce(u.nome, c.usuario) ORDER BY e.feita_em, e.id)
-FROM app.esterilizacoes e JOIN usuarios u ON u.id = e.feita_por LEFT JOIN app.credenciais c ON c.usuario_id = e.feita_por
+FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
+LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
 WHERE e.laudo_id = %s AND e.excluida_em IS NULL
 GROUP BY e.dia, lower(trim(e.ciclo)) ORDER BY min(e.feita_em), e.dia
 """

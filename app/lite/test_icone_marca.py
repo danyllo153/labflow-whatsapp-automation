@@ -129,7 +129,12 @@ def test_indice_da_lite_aponta_o_icone_para_o_png_da_marca_com_versao(tmp_path, 
     (web / "index.html").write_text('<!doctype html><title>LabFlow</title>\n<link rel="icon" href="/app/icone.svg" type="image/svg+xml" />\n', encoding="utf-8")
     monkeypatch.setenv("LABFLOW_WEB_DIR", str(web))
     monkeypatch.setenv("LABFLOW_MARCA_DIR", str(marca))
-    c = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5))
+    async def com_ip(scope, receive, send):  # o IP de quem chama em loopback (starlette 0.41 não tem TestClient(client=...))
+        if scope["type"] in ("http", "websocket"):
+            scope = {**scope, "client": ("127.0.0.1", 5)}
+        await app(scope, receive, send)
+
+    c = TestClient(com_ip, base_url="http://127.0.0.1:8765")
     assert "/app/icone.svg" in c.get("/app/").text  # sem marca: o neutro de sempre
     _ico_da_empresa(marca)
     assert lite.gerar_icone_da_logo(marca)

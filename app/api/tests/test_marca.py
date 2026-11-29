@@ -112,7 +112,9 @@ def test_so_nome_janela_na_lite_vira_o_nome_da_marca(pasta, monkeypatch):
     monkeypatch.setenv("LABFLOW_BIND_HOST", "127.0.0.1")
     monkeypatch.setenv("LABFLOW_MARCA_DIR", str(pasta))
     modulo.marca.cache_clear()
-    c = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5))
+    from tests.clientes import cliente_http
+
+    c = cliente_http("http://127.0.0.1:8765", porta=5)
     assert c.get("/marca").json()["nome"] == "LabFlow"
     (pasta / "nome-janela.txt").write_text("Empresa X Lab", encoding="utf-8")
     corpo = c.get("/marca").json()

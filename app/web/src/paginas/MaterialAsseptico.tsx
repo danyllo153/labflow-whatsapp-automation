@@ -3,6 +3,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/Cabecalh
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../api";
+import QuemFez, { usePessoasAtivas } from "../componentes/QuemFez";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
 
@@ -124,13 +125,15 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [salvo, setSalvo] = useState(false);
+  const { pessoas, eu } = usePessoasAtivas();
+  const [quemFez, setQuemFez] = useState<number | null>(null); // null = quem está logado
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     setEnviando(true);
     setErro("");
     try {
-      aoSalvar(await enviarJson<DiaDoMaterial>(`/material-asseptico/${dados.dia}`, { ...valores, ct, bl }, "PUT"));
+      aoSalvar(await enviarJson<DiaDoMaterial>(`/material-asseptico/${dados.dia}`, { ...valores, ct, bl, responsavel_id: quemFez ?? eu }, "PUT"));
       setSalvo(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
@@ -155,7 +158,7 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
       <h2>Material do dia {dm(dados.dia)}</h2>
       <p className="texto-secundario">
         {dados.registro
-          ? `Preenchido por ${dados.registro.quem} em ${dados.registro.quando}. Salvar de novo deixa no seu nome.`
+          ? `Preenchido por ${dados.registro.quem} em ${dados.registro.quando}. Salvar de novo deixa no nome escolhido em Quem fez.`
           : "Ainda não preenchido: o app sugeriu o que estava em uso. Confira, tire o que acabou e acrescente o que usou."}
       </p>
       {CAMPOS.map((c) => (
@@ -201,6 +204,7 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
       )}
       {dados.pode_preencher ? (
         <div className="botoes-lado">
+          <QuemFez pessoas={pessoas} eu={eu} valor={quemFez} aoMudar={setQuemFez} />
           <button type="submit" className="botao botao-principal" disabled={enviando}>
             {dados.registro ? "Salvar correção" : "Salvar o dia"}
           </button>

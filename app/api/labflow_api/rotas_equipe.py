@@ -120,6 +120,26 @@ def _meu_turno(con: psycopg.Connection, pessoa: PessoaLogada):
     return turnos, agora, aberta
 
 
+class PessoaAtiva(BaseModel):
+    id: int
+    nome: str
+
+
+class PessoasAtivas(BaseModel):
+    eu: int
+    pessoas: list[PessoaAtiva]
+
+
+@roteador.get("/pessoas-ativas", response_model=PessoasAtivas)
+def pessoas_ativas(
+    pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> PessoasAtivas:
+    """As pessoas ativas do app, para o "Quem fez" dos lançamentos (a pessoa logada já vem escolhida na tela)."""
+    from labflow_api.responsavel import PESSOAS_SQL
+
+    return PessoasAtivas(eu=pessoa.usuario_id, pessoas=[PessoaAtiva(id=i, nome=n) for i, n in con.execute(PESSOAS_SQL)])
+
+
 @roteador.get("/equipe", response_model=Equipe)
 def equipe_do_turno(
     pessoa: PessoaLogada = Depends(exigir("ver_turno")), con: psycopg.Connection = Depends(obter_conexao)
@@ -196,7 +216,7 @@ SELECT * FROM (
     FROM bi.drops WHERE concluido_em >= %(de)s AND concluido_em < %(ate)s
   UNION ALL
     SELECT 'esterilizacao', 'Esterilização ' || lower(s.tipo) || ' · ciclo ' || s.ciclo, coalesce(u.nome, c.usuario), s.feita_em, NULL, NULL
-    FROM app.esterilizacoes s JOIN usuarios u ON u.id = s.feita_por LEFT JOIN app.credenciais c ON c.usuario_id = s.feita_por
+    FROM app.esterilizacoes s JOIN usuarios u ON u.id = coalesce(s.responsavel_id, s.feita_por) LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(s.responsavel_id, s.feita_por)
     WHERE s.turno_id = %(turno)s AND s.dia = %(dia)s AND s.excluida_em IS NULL
   UNION ALL
     SELECT 'estufa', 'Estufa ' || lpad(l.estufa_id::text, 2, '0') || ' · ' || lower(l.leitura) || ' não ok'

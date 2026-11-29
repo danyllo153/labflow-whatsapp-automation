@@ -22,6 +22,7 @@ from labflow_api import laudo_asseptico as laudo
 from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import disposicao, metadados_pdf
+from labflow_api import responsavel as responsavel_mod
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -98,7 +99,8 @@ def _sugestao(con: psycopg.Connection, dia: date) -> Uso:
 
 REGISTRO_SQL = """
 SELECT m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario), m.preenchido_em
-FROM app.material_asseptico m JOIN usuarios u ON u.id = m.preenchido_por LEFT JOIN app.credenciais c ON c.usuario_id = m.preenchido_por
+FROM app.material_asseptico m JOIN usuarios u ON u.id = coalesce(m.responsavel_id, m.preenchido_por)
+LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(m.responsavel_id, m.preenchido_por)
 WHERE m.dia = %s AND m.excluido_em IS NULL
 """
 
@@ -140,6 +142,7 @@ class Preenchimento(BaseModel):
     meios: str | None = Field(default=None, max_length=200)
     ct: str | None = Field(default=None, max_length=10)  # vazio = resultado pendente (lança depois)
     bl: str | None = Field(default=None, max_length=10)
+    responsavel_id: int | None = None  # Quem fez: pessoa ativa; sem isso, quem esta logado
 
 
 def _pagina_com_vaga(con: psycopg.Connection) -> int:
@@ -167,6 +170,7 @@ def preencher(
 ) -> DiaDoMaterial:
     """Grava (ou corrige) o dia; quem grava passa a ser o responsável pelo preenchimento."""
     _conferir_dia(con, dia)
+    responsavel = responsavel_mod.validar(con, pessoa.usuario_id, pedido.responsavel_id)
     valores = {campo: _juntar(getattr(pedido, campo)) for campo in CAMPOS}
     ct, bl = ("".join((pedido.ct or "").split()) or None), ("".join((pedido.bl or "").split()) or None)
     existe = con.execute("SELECT 1 FROM app.material_asseptico WHERE dia = %s AND excluido_em IS NULL", (dia,)).fetchone()
@@ -174,18 +178,19 @@ def preencher(
         con.execute(
             """
             UPDATE app.material_asseptico SET ponteiras = %(ponteiras)s, agua_diluicao = %(agua_diluicao)s, placas = %(placas)s,
-                   meios = %(meios)s, ct = %(ct)s, bl = %(bl)s, preenchido_por = %(quem)s, preenchido_em = clock_timestamp()
+                   meios = %(meios)s, ct = %(ct)s, bl = %(bl)s, preenchido_por = %(quem)s, responsavel_id = %(resp)s,
+                   preenchido_em = clock_timestamp()
             WHERE dia = %(dia)s AND excluido_em IS NULL
             """,
-            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "dia": dia},
+            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia},
         )
     else:
         con.execute(
             """
-            INSERT INTO app.material_asseptico (dia, ponteiras, agua_diluicao, placas, meios, ct, bl, preenchido_por, preenchido_em, pagina_id)
-            VALUES (%(dia)s, %(ponteiras)s, %(agua_diluicao)s, %(placas)s, %(meios)s, %(ct)s, %(bl)s, %(quem)s, clock_timestamp(), %(pagina)s)
+            INSERT INTO app.material_asseptico (dia, ponteiras, agua_diluicao, placas, meios, ct, bl, preenchido_por, responsavel_id, preenchido_em, pagina_id)
+            VALUES (%(dia)s, %(ponteiras)s, %(agua_diluicao)s, %(placas)s, %(meios)s, %(ct)s, %(bl)s, %(quem)s, %(resp)s, clock_timestamp(), %(pagina)s)
             """,
-            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "dia": dia, "pagina": _pagina_com_vaga(con)},
+            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia, "pagina": _pagina_com_vaga(con)},
         )
     return _dia(con, pessoa, dia)
 
@@ -337,8 +342,8 @@ def baixar_pdf(
         for d, p, a, pl, m, ct, bl, quem in con.execute(
             """
             SELECT m.dia, m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario)
-            FROM app.material_asseptico m JOIN usuarios u ON u.id = m.preenchido_por
-            LEFT JOIN app.credenciais c ON c.usuario_id = m.preenchido_por
+            FROM app.material_asseptico m JOIN usuarios u ON u.id = coalesce(m.responsavel_id, m.preenchido_por)
+            LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(m.responsavel_id, m.preenchido_por)
             WHERE m.pagina_id = %s AND m.excluido_em IS NULL ORDER BY m.dia
             """,
             (pagina_id,),

@@ -141,3 +141,28 @@ def test_sem_check_in_nao_ve_nem_registra(cliente, logado):
     logado()
     assert cliente.get("/esterilizacao").status_code == 403
     assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "1"}).status_code == 403
+
+
+def test_quem_fez_o_ciclo_fica_com_o_escolhido_e_vai_no_laudo(cliente, logado, agora, conexao, criar_pessoa):
+    """O "Quem fez" do Salvar: feita_por continua sendo quem estava logado (auditoria); o responsável escolhido é o nome do
+    laudo e da lista. Sem escolha, ou escolhendo a si mesmo, nada muda. Pessoa fora da lista: 422."""
+    from labflow_api import laudo_esterilizacao
+
+    agora(em(22, 9, 30))
+    uid = logado()
+    bruno = criar_pessoa(usuario="bruno.teste")
+    inativo = criar_pessoa(usuario="inativo.teste", ativo=False)
+    pagina = cliente.get("/esterilizacao").json()
+    assert pagina["eu"] == uid and bruno in [p["id"] for p in pagina["pessoas"]] and inativo not in [p["id"] for p in pagina["pessoas"]]
+    assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "201", "responsavel_id": inativo}).status_code == 422
+    assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "201", "responsavel_id": 999999999}).status_code == 422
+    assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "201", "responsavel_id": bruno}).status_code == 201
+    assert cliente.post("/esterilizacao", json={"tipo": "Meio", "ciclo": "202", "responsavel_id": uid}).status_code == 201
+    assert cliente.post("/esterilizacao", json={"tipo": "Frasco", "ciclo": "203"}).status_code == 201
+    linhas = conexao.execute("SELECT ciclo, feita_por, responsavel_id FROM app.esterilizacoes ORDER BY id").fetchall()
+    assert linhas == [("201", uid, bruno), ("202", uid, None), ("203", uid, None)]
+    itens = {i["ciclo"]: i["quem"] for i in cliente.get("/esterilizacao").json()["itens"]}
+    assert "bruno" in itens["201"] and "bruno" not in itens["202"]
+    laudo_id = conexao.execute("SELECT laudo_id FROM app.esterilizacoes WHERE ciclo = '201'").fetchone()[0]
+    analistas = {l["ciclo"]: l["analista"] for l in laudo_esterilizacao.linhas_da_pagina(conexao, laudo_id)}
+    assert analistas["201"] == "bruno.teste" and analistas["202"] != "bruno.teste"

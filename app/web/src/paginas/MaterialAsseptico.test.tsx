@@ -60,6 +60,19 @@ describe("Material asséptico (APP-041)", () => {
     expect(await within(form).findByText(/Preenchido por Ana Souza em 22\/10 09:10/)).toBeInTheDocument();
   });
 
+  it("Quem fez: vem com quem está logado e o dia vai com a pessoa escolhida", async () => {
+    const api = abrir({
+      "GET /turno/pessoas-ativas": () => ({ status: 200, corpo: { eu: 1, pessoas: [{ id: 1, nome: "Ana Souza" }, { id: 2, nome: "Bruno Lima" }] } }),
+      "PUT /material-asseptico/2026-10-22": (corpo) => ({ status: 200, corpo: { ...VAZIO, registro: { ...corpo, quem: "Bruno Lima", quando: "22/10 09:10" } } }),
+    });
+    const form = await screen.findByRole("form", { name: "Material do dia" });
+    const quem = (await within(form).findByLabelText("Quem fez")) as HTMLSelectElement;
+    expect(quem.value).toBe("1");
+    await userEvent.selectOptions(quem, "2");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar o dia" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /material-asseptico/2026-10-22")?.corpo).toMatchObject({ responsavel_id: 2 });
+  });
+
   it("exclui o dia com o motivo", async () => {
     const PREENCHIDO = { ...VAZIO, registro: { ...VAZIO.sugestao, ct: null, bl: null, quem: "Ana Souza", quando: "22/10 09:10" } };
     const api = abrir({
