@@ -353,3 +353,34 @@ def test_previa_diz_o_que_vai_junto_sem_excluir(cliente, logado, conexao, hoje):
     sozinho = cliente.get("/lixeira/previa", params={"tipo": "recebimento_lotes", "id": conexao.execute("SELECT id FROM recebimento_lotes WHERE load_id = %s LIMIT 1", (id_,)).fetchone()[0]})
     assert all(j["o_que"] != "lotes" for j in sozinho.json()["junto"])
     assert cliente.get("/lixeira/previa", params={"tipo": "loads", "id": 999999999}).status_code == 404
+
+
+def test_apagar_folha_finalizada_do_recebimento_fcoj_vai_para_a_lixeira_e_restaura(cliente, logado, criar_pessoa, conexao, hoje):
+    """Bug do pacote final5: Apagar numa folha finalizada do laudo do recebimento (lotes em app.recebimento_laudo) dava erro."""
+    logado()
+    _receber(cliente, "97761", "1-4", hoje - timedelta(days=1))
+    cliente.get(LAUDO)
+    (folha_id, _), = _folhas_do_load(conexao, "97761")
+    assert cliente.post(f"{LAUDO}/{folha_id}/finalizar").status_code == 200
+    antes = conexao.execute("SELECT recebimento_lote_id, pagina_id FROM app.recebimento_laudo WHERE pagina_id = %s ORDER BY 1", (folha_id,)).fetchall()
+    assert antes
+    criar_pessoa(usuario="admin.rec", cargo="Admin")
+    cliente.cookies.clear()
+    assert cliente.post("/login", json={"usuario": "admin.rec", "senha": SENHA}).status_code == 200
+    r = cliente.post(f"{LAUDO}/{folha_id}/apagar")
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT 1 FROM app.paginas_laudo WHERE id = %s", (folha_id,)).fetchone() is None
+    item = cliente.get("/lixeira").json()["itens"][0]
+    assert item["rotulo"].startswith("Folha ")
+    ok = cliente.post(f"/lixeira/{item['id']}/restaurar")
+    assert ok.status_code == 200, ok.text
+    assert conexao.execute("SELECT recebimento_lote_id, pagina_id FROM app.recebimento_laudo WHERE pagina_id = %s ORDER BY 1", (folha_id,)).fetchall() == antes
+    assert conexao.execute("SELECT impresso_em IS NOT NULL FROM app.paginas_laudo WHERE id = %s", (folha_id,)).fetchone()[0] is True
+
+
+def test_migration_113_deixa_todas_as_funcoes_e_a_coluna_junto(conexao):
+    """A 112 já rodou em bancos da Lite e não é reaplicada: tudo que veio depois mora na 113 (bug do pacote final5: função ausente = 500)."""
+    nomes = {n for (n,) in conexao.execute("SELECT proname FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace WHERE s.nspname = 'app' AND proname LIKE 'lixeira_%'")}
+    assert {"lixeira_excluir", "lixeira_restaurar", "lixeira_previa", "lixeira_apagar_folha", "lixeira_restaurar_folha", "lixeira_limpar"} <= nomes
+    assert conexao.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'lixeira_tipos' AND column_name = 'junto'").fetchone()[0] == 1
+    assert conexao.execute("SELECT count(*) FROM app.lixeira_tipos WHERE tipo = 'entradas_turno'").fetchone()[0] == 0

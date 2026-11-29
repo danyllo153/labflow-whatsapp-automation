@@ -1,8 +1,6 @@
 -- 112 — Lixeira: excluir qualquer registro pelo app e restaurar (pedido do Danyllo, 29/11/2026)
 --
 -- Como funciona (decisão: LIXEIRA COM FOTO, não coluna "excluido_em" em cada tabela):
---   * O fecho segue SÓ as chaves com ON DELETE CASCADE (e as da lista "junto" do tipo). Filho sem cascata de outra tela (ex.:
---     o load que está num embarque, o lote de meio já usado) segura: a exclusão é recusada com a explicação e nada muda.
 --   * Excluir tira o registro de VERDADE das tabelas (então some de listas, painéis, laudos, arquivo e views, sem depender de
 --     lembrar um filtro em cada consulta) e guarda, na mesma transação, uma foto em JSON do registro e de TUDO que depende
 --     dele (lotes, compostas, testes, contagens, arquivo em caixa...), achado pelo catálogo de chaves estrangeiras
@@ -44,10 +42,7 @@ CREATE TABLE app.lixeira_tipos (
     tipo    text PRIMARY KEY,
     tabela  text NOT NULL,       -- esquema.tabela; a chave primária é sempre "id"
     tela    text NOT NULL,
-    rotulo  text NOT NULL,
-    -- filhos ligados por chave SEM cascata que são PARTE do registro na mesma tela e vão junto. Qualquer outro filho sem
-    -- cascata (dado de outra tela ou análise) SEGURA a exclusão: a função recusa e diz o que segura.
-    junto   text[] NOT NULL DEFAULT '{}'
+    rotulo  text NOT NULL
 );
 
 INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
@@ -86,6 +81,8 @@ INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
   $r$'Esterilização ' || t.tipo || ' · ciclo ' || t.ciclo || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('registros_turno', 'app.registros_turno', 'Turno',
   $r$'Registro do turno: ' || left(t.texto, 60)$r$),
+ ('entradas_turno', 'app.entradas_turno', 'Turno',
+  $r$'Entrada no turno de ' || coalesce((SELECT u.nome FROM public.usuarios u WHERE u.id = t.usuario_id), '?') || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('leituras_estufa', 'app.leituras_estufa', 'Estufas',
   $r$'Leitura de estufa #' || t.id || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('material_asseptico', 'app.material_asseptico', 'Material asséptico',
@@ -100,9 +97,6 @@ INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
   $r$'Superfície ' || t.tipo || ' · ' || t.ponto || ' · ' || to_char(t.coletada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY')$r$),
  ('coletas_agua_consumo', 'app.coletas_agua_consumo', 'Água de consumo',
   $r$'Água de consumo ' || t.tipo || ' · ' || t.unidade || ' · ' || to_char(t.coletada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY')$r$);
-
-UPDATE app.lixeira_tipos SET junto = ARRAY['app.leituras_drop'] WHERE tipo IN ('coletas', 'drops');
-UPDATE app.lixeira_tipos SET junto = ARRAY['app.resultados_agua_consumo'] WHERE tipo = 'coletas_agua_consumo';
 
 -- 3. linhas de laudo sem chave estrangeira: app.laudo_linhas guarda só o "ref" (texto) do que mostra. Ao excluir o registro, a
 --    linha sai da folha (nem a folha já impressa fica com um buraco); ao restaurar, volta (regra da folha acima).
@@ -184,8 +178,6 @@ DECLARE
     v_eco       jsonb;
     v_pk        text[];
     v_novo_id   bigint;
-    v_bloq      jsonb := '{}'::jsonb;
-    v_msg       text;
 BEGIN
     IF p_quem IS NULL OR NOT EXISTS (SELECT 1 FROM usuarios WHERE id = p_quem) THEN
         RAISE EXCEPTION 'Pessoa não encontrada.';
@@ -233,13 +225,8 @@ BEGIN
                         'SELECT coalesce(array_agg(DISTINCT c.ctid), ''{}''::tid[]) FROM %s c JOIN %s p ON %s WHERE p.ctid = ANY($1) AND NOT (c.ctid = ANY($2))',
                         v_fk.filho, v_tab, v_cond) INTO v_novos USING v_ids, v_ja;
                     IF cardinality(v_novos) > 0 THEN
-                        IF v_fk.confdeltype = 'c' OR v_fk.filho = ANY(SELECT app.lixeira_nome(x::regclass::oid) FROM unnest(v_tipo.junto) x) THEN
-                            v_prox := jsonb_set(v_prox, ARRAY[v_fk.filho],
-                                coalesce(v_prox -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
-                        ELSE   -- NO ACTION / RESTRICT de outra tela: segura (confere no fim, pois pode entrar por outro caminho)
-                            v_bloq := jsonb_set(v_bloq, ARRAY[v_fk.filho],
-                                coalesce(v_bloq -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
-                        END IF;
+                        v_prox := jsonb_set(v_prox, ARRAY[v_fk.filho],
+                            coalesce(v_prox -> v_fk.filho, '[]'::jsonb) || to_jsonb(ARRAY(SELECT x::text FROM unnest(v_novos) x)), true);
                     END IF;
                 END IF;
             END LOOP;
@@ -254,23 +241,6 @@ BEGIN
         END IF;
     END LOOP;
     SELECT sum(jsonb_array_length(value)) INTO v_total FROM jsonb_each(v_set);
-
-    -- 6.1b o que segura: filho sem cascata que ficou de fora do fecho
-    FOR v_tab IN SELECT jsonb_object_keys(v_bloq) LOOP
-        v_novos := ARRAY(
-            SELECT x::tid FROM jsonb_array_elements_text(v_bloq -> v_tab) x
-            WHERE NOT (x::tid = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(v_set -> v_tab, '[]'::jsonb)))::tid[])));
-        CONTINUE WHEN cardinality(v_novos) = 0;
-        IF v_tab = 'app.uso_lote_meio' THEN
-            EXECUTE 'SELECT string_agg(to_char(desde, ''DD/MM/YYYY'') || coalesce('' a '' || to_char("ate", ''DD/MM/YYYY''), '' em diante''), ''; '' ORDER BY desde) FROM app.uso_lote_meio WHERE ctid = ANY($1)'
-                INTO v_msg USING v_novos;
-            RAISE EXCEPTION 'Não dá para excluir %: o lote já foi usado (%). Lote usado fica no histórico das análises.', v_rotulo, v_msg;
-        END IF;
-        RAISE EXCEPTION 'Não dá para excluir %: ele está ligado a % registro(s) de "%" (outra tela ou análise). Exclua antes esses registros.',
-            v_rotulo, cardinality(v_novos),
-            CASE v_tab WHEN 'public.embarque_amostras' THEN 'amostra do embarque' WHEN 'public.embarque_loads' THEN 'load do embarque'
-                       WHEN 'app.leituras_drop' THEN 'leitura de drop' ELSE replace(v_tab, '"', '') END;
-    END LOOP;
 
     -- 6.2 a ordem: pais antes de filhos (desvios por último, para o gatilho das leituras não mexer neles ao restaurar)
     v_restantes := ARRAY(SELECT jsonb_object_keys(v_set));
@@ -327,144 +297,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
--- 6b. prévia: roda o fecho de verdade, lê o que iria junto e DESFAZ tudo (subtransação). Recusa igual à de excluir.
-CREATE FUNCTION app.lixeira_previa(p_tipo text, p_id bigint, p_quem bigint) RETURNS jsonb AS $$
-DECLARE
-    v_lx   bigint;
-    v_out  jsonb;
-BEGIN
-    BEGIN
-        v_lx := app.lixeira_excluir(p_tipo, p_id, p_quem);
-        SELECT jsonb_build_object('rotulo', x.rotulo, 'tabelas', (
-                   SELECT jsonb_agg(jsonb_build_object('tabela', t ->> 'tabela', 'n', jsonb_array_length(t -> 'linhas')
-                                    - CASE WHEN t ->> 'tabela' = app.lixeira_nome((SELECT tabela::regclass::oid FROM app.lixeira_tipos WHERE tipo = p_tipo)) THEN 1 ELSE 0 END))
-                   FROM jsonb_array_elements(x.dados -> 'tabelas') t))
-          INTO v_out FROM app.lixeira x WHERE x.id = v_lx;
-        RAISE EXCEPTION 'previa' USING ERRCODE = 'P0999';
-    EXCEPTION WHEN SQLSTATE 'P0999' THEN
-        RETURN v_out;
-    END;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
-
--- 6c. apagar FOLHA de laudo (Apagar na lista de páginas): a folha vai para a Lixeira com as linhas que estavam nela (só o lugar; os
---     registros das análises continuam como estão e ficam "fora do laudo", como sempre foi). Restaurar devolve a folha com o mesmo id,
---     o estado de finalizada e os nomes do "quem vai no laudo", e põe as linhas de volta SE ainda estiverem sem folha.
-CREATE FUNCTION app.lixeira_apagar_folha(p_tabela text, p_id bigint, p_rotulo text, p_quem bigint) RETURNS bigint AS $$
-DECLARE
-    v_row    jsonb;
-    v_linhas jsonb := '[]'::jsonb;
-    v_ls     jsonb;
-    v_nomes  jsonb := '[]'::jsonb;
-    v_pk     text[];
-    v_n      integer := 0;
-    v_novo   bigint;
-    r        record;
-BEGIN
-    IF p_tabela NOT IN ('app.paginas_laudo', 'app.laudos_esterilizacao') THEN
-        RAISE EXCEPTION 'Tipo de folha desconhecido.';
-    END IF;
-    IF p_quem IS NULL OR NOT EXISTS (SELECT 1 FROM usuarios WHERE id = p_quem) THEN
-        RAISE EXCEPTION 'Pessoa não encontrada.';
-    END IF;
-    EXECUTE format('SELECT to_jsonb(t) FROM %s t WHERE t.id = $1 AND t.excluida_em IS NULL FOR UPDATE', p_tabela) INTO v_row USING p_id;
-    IF v_row IS NULL THEN
-        RAISE EXCEPTION 'Folha não encontrada.';
-    END IF;
-    -- a incubação não deixa mexer em linha de folha finalizada: reabre (a foto já guardou o estado de antes)
-    EXECUTE format('UPDATE %s SET impresso_por = NULL, impresso_em = NULL WHERE id = $1', p_tabela) USING p_id;
-    FOR r IN
-        SELECT app.lixeira_nome(k.conrelid) AS tab, a.attname AS col, k.conrelid
-        FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
-        WHERE k.contype = 'f' AND k.confrelid = p_tabela::regclass
-    LOOP
-        SELECT array_agg(a.attname ORDER BY x.ord) INTO v_pk
-        FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY x(attnum, ord)
-        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = x.attnum
-        WHERE i.indrelid = r.conrelid AND i.indisprimary;
-        IF v_pk IS NULL THEN
-            RAISE EXCEPTION 'A tabela % não tem chave primária: não dá para guardar o lugar das linhas.', r.tab;
-        END IF;
-        EXECUTE format('SELECT coalesce(jsonb_agg(jsonb_build_object(%s)), %L::jsonb) FROM %s WHERE %I = $1',
-                       (SELECT string_agg(format('%L, %I', c, c), ', ') FROM unnest(v_pk) c), '[]', r.tab, r.col) INTO v_ls USING p_id;
-        IF jsonb_array_length(v_ls) > 0 THEN
-            v_linhas := v_linhas || jsonb_build_array(jsonb_build_object('tabela', r.tab, 'coluna', r.col, 'pks', v_ls));
-            v_n := v_n + jsonb_array_length(v_ls);
-            EXECUTE format('UPDATE %s SET %I = NULL WHERE %I = $1', r.tab, r.col, r.col) USING p_id;
-        END IF;
-    END LOOP;
-    IF p_tabela = 'app.paginas_laudo' THEN
-        SELECT coalesce(jsonb_agg(to_jsonb(n)), '[]'::jsonb) INTO v_nomes FROM app.nomes_no_laudo n WHERE n.pagina_id = p_id;
-        DELETE FROM app.nomes_no_laudo WHERE pagina_id = p_id;
-    END IF;
-    EXECUTE format('DELETE FROM %s WHERE id = $1', p_tabela) USING p_id;
-    INSERT INTO app.lixeira (tipo, tela, registro_id, rotulo, itens, dados, excluido_por)
-    VALUES (CASE p_tabela WHEN 'app.paginas_laudo' THEN 'folha_laudo' ELSE 'folha_esterilizacao' END, 'Laudos', p_id, p_rotulo, 1 + v_n,
-            jsonb_build_object('versao', 1, 'folha', jsonb_build_object('tabela', p_tabela, 'linha', v_row, 'linhas', v_linhas, 'nomes', v_nomes)), p_quem)
-    RETURNING id INTO v_novo;
-    INSERT INTO historico_alteracoes (tipo, tabela, registro_id, antes, depois, motivo, quem)
-    VALUES ('excluido', p_tabela, p_id, jsonb_build_object('rotulo', p_rotulo, 'lixeira_id', v_novo), NULL, 'lixeira', p_quem);
-    RETURN v_novo;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
-
-CREATE FUNCTION app.lixeira_restaurar_folha(p_id bigint, p_quem bigint) RETURNS jsonb AS $$
-DECLARE
-    v_reg    app.lixeira;
-    v_f      jsonb;
-    v_tabela text;
-    v_g      jsonb;
-    v_pk     jsonb;
-    v_onde   text;
-    v_fora   bigint;
-    v_row    jsonb;
-BEGIN
-    SELECT * INTO v_reg FROM app.lixeira WHERE id = p_id FOR UPDATE;
-    v_f := v_reg.dados -> 'folha';
-    v_tabela := v_f ->> 'tabela';
-    IF v_tabela NOT IN ('app.paginas_laudo', 'app.laudos_esterilizacao') THEN
-        RAISE EXCEPTION 'Formato da Lixeira desconhecido: não dá para restaurar este item.';
-    END IF;
-    v_row := v_f -> 'linha';
-    EXECUTE format('SELECT count(*) FROM %s WHERE id = $1', v_tabela) INTO v_fora USING (v_row ->> 'id')::bigint;
-    IF v_fora > 0 THEN
-        RAISE EXCEPTION 'Não dá para restaurar: a folha já existe.';
-    END IF;
-    -- as linhas que estavam nela têm de continuar sem folha (se alguma já foi para outra folha, nada muda)
-    FOR v_g IN SELECT jsonb_array_elements(v_f -> 'linhas') LOOP
-        FOR v_pk IN SELECT jsonb_array_elements(v_g -> 'pks') LOOP
-            SELECT string_agg(format('t.%I = r.%I', k, k), ' AND ') INTO v_onde FROM jsonb_object_keys(v_pk) k;
-            EXECUTE format('SELECT count(*) FROM %s t, jsonb_populate_record(NULL::%s, $1) r WHERE %s AND t.%I IS NOT NULL',
-                           v_g ->> 'tabela', v_g ->> 'tabela', v_onde, v_g ->> 'coluna') INTO v_fora USING v_pk;
-            IF v_fora > 0 THEN
-                RAISE EXCEPTION 'Não dá para restaurar: uma ou mais linhas desta folha já foram para outra folha. Tire-as de lá antes ou deixe como está.';
-            END IF;
-        END LOOP;
-    END LOOP;
-    -- a folha volta aberta (a incubação não deixa mexer nas linhas de folha finalizada); o estado de antes volta no fim
-    EXECUTE format('INSERT INTO %s OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(NULL::%s, $1)).*', v_tabela, v_tabela)
-        USING v_row || '{"impresso_em": null, "impresso_por": null}'::jsonb;
-    FOR v_g IN SELECT jsonb_array_elements(v_f -> 'linhas') LOOP
-        FOR v_pk IN SELECT jsonb_array_elements(v_g -> 'pks') LOOP
-            SELECT string_agg(format('t.%I = r.%I', k, k), ' AND ') INTO v_onde FROM jsonb_object_keys(v_pk) k;
-            EXECUTE format('UPDATE %s t SET %I = $2 FROM jsonb_populate_record(NULL::%s, $1) r WHERE %s AND t.%I IS NULL',
-                           v_g ->> 'tabela', v_g ->> 'coluna', v_g ->> 'tabela', v_onde, v_g ->> 'coluna') USING v_pk, (v_row ->> 'id')::bigint;
-        END LOOP;
-    END LOOP;
-    IF v_tabela = 'app.paginas_laudo' AND jsonb_array_length(v_f -> 'nomes') > 0 THEN
-        INSERT INTO app.nomes_no_laudo SELECT * FROM jsonb_populate_recordset(NULL::app.nomes_no_laudo, v_f -> 'nomes') ON CONFLICT DO NOTHING;
-    END IF;
-    IF v_row ->> 'impresso_em' IS NOT NULL THEN
-        EXECUTE format('UPDATE %s SET impresso_por = $2, impresso_em = $3 WHERE id = $1', v_tabela)
-            USING (v_row ->> 'id')::bigint, (v_row ->> 'impresso_por')::bigint, (v_row ->> 'impresso_em')::timestamptz;
-    END IF;
-    DELETE FROM app.lixeira WHERE id = p_id;
-    INSERT INTO historico_alteracoes (tipo, tabela, registro_id, antes, depois, motivo, quem)
-    VALUES ('recuperado', v_tabela, v_reg.registro_id, NULL, jsonb_build_object('rotulo', v_reg.rotulo), 'lixeira', p_quem);
-    RETURN jsonb_build_object('rotulo', v_reg.rotulo, 'tela', v_reg.tela, 'sem_folha', '[]'::jsonb, 'laudos', '[]'::jsonb);
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
-
 -- 7. restaurar --------------------------------------------------------------------------------------------------------------------
 -- p_capacidades: {"nome do laudo": linhas por folha}, que a API monta dos laudos que ela conhece. Devolve o que a API ainda
 -- precisa acertar: as linhas que perderam a folha ("sem_folha") e o nome do que voltou.
@@ -495,9 +327,6 @@ BEGIN
     SELECT * INTO v_reg FROM app.lixeira WHERE id = p_id FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Esse item não está mais na Lixeira (já foi restaurado ou passou de 30 dias).';
-    END IF;
-    IF v_reg.tipo IN ('folha_laudo', 'folha_esterilizacao') THEN
-        RETURN app.lixeira_restaurar_folha(p_id, p_quem);
     END IF;
     IF (v_reg.dados ->> 'versao')::int <> 1 THEN
         RAISE EXCEPTION 'Formato da Lixeira desconhecido: não dá para restaurar este item.';
@@ -549,7 +378,7 @@ BEGIN
                         USING v_row;
                 EXCEPTION
                     WHEN unique_violation THEN
-                        RAISE EXCEPTION 'Não dá para restaurar: já existe outro com o mesmo número.';
+                        RAISE EXCEPTION 'Não dá para restaurar: já existe outro registro igual (mesmo número ou mesma chave).';
                     WHEN foreign_key_violation THEN
                         RAISE EXCEPTION 'Não dá para restaurar: algo a que este registro pertencia não existe mais (restaure primeiro o registro principal).';
                 END;
@@ -560,7 +389,7 @@ BEGIN
                     USING v_linhas;
             EXCEPTION
                 WHEN unique_violation THEN
-                    RAISE EXCEPTION 'Não dá para restaurar: já existe outro com o mesmo número.';
+                    RAISE EXCEPTION 'Não dá para restaurar: já existe outro registro igual (mesmo número ou mesma chave).';
                 WHEN foreign_key_violation THEN
                     RAISE EXCEPTION 'Não dá para restaurar: algo a que este registro pertencia não existe mais (restaure primeiro o registro principal).';
             END;
@@ -628,11 +457,9 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
 REVOKE ALL ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint),
-    app.lixeira_apagar_folha(text, bigint, text, bigint), app.lixeira_restaurar_folha(bigint, bigint) FROM PUBLIC;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint),
-    app.lixeira_apagar_folha(text, bigint, text, bigint) TO labflow_app_web;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar() TO labflow_app_web;
 GRANT USAGE ON SCHEMA app TO labflow_app_web;
 
 COMMIT;
