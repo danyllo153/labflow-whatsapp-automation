@@ -56,6 +56,7 @@ function abrir(pode: string[]) {
     "GET /me": () => ({ status: 200, corpo: { ...ANA, pode } }),
     "GET /arquivo": () => ({ status: 200, corpo: ARQUIVO }),
     "GET /arquivo/bags": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [BAG] }, { tanque: "35", bags: [] }] } }),
+    "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [BAG] }] } }),
     "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: BAG, folhas_nfc: [{ pagina_id: 9, finalizada: true }], rastreio: "/paginas/tanques-terra/77" } }),
     "POST /arquivo/descartar-manual": () => ({ status: 200, corpo: { ok: true, previa: true, texto: "Bag do tanque 34 marcada como descartada.", dados: {} } }),
     "GET /arquivo/faixas": () => ({ status: 200, corpo: { pode_configurar: true, faixas: [{ nome: "NAVIO A", de: 901, ate: 903, caixas: 3, ocupadas: 1 }], liberacao: [{ tipo: "navio", ativa: true }, { tipo: "recebimento", ativa: false }, { tipo: "tanque", ativa: true }] } }),
@@ -74,16 +75,15 @@ function abrir(pode: string[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("bags dos tanques terra e faixas", () => {
-  it("uma seção por tanque, um cartão por bag, detalhe com laudo NFC e Marcar como descartada com confirmação", async () => {
+  it("grade de caixas 34 a 49, a caixa abre a lista de bags, detalhe com laudo NFC e Marcar como descartada com confirmação", async () => {
     const api = abrir(["ver_paginas", "registrar_analise"]);
     await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
-    const secao = await screen.findByRole("region", { name: "Tanque terra 34" });
-    expect(await screen.findByText("Sem bags neste tanque.")).toBeInTheDocument();
-    await userEvent.click(within(secao).getByRole("button", { name: /Bag do tanque 34/ }));
-    const detalhe = await screen.findByRole("article", { name: /Bag do tanque 34/ });
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    await userEvent.click(within(grade).getByRole("button", { name: "Caixa 34, Tanque terra, Em uso" }));
+    const detalhe = await screen.findByRole("article", { name: "Caixa 34 · Tanque terra" });
     expect(await within(detalhe).findByRole("link", { name: /Laudo NFC/ })).toHaveAttribute("href", "/laudos/nfc-tanques/9/pdf");
-    expect(within(detalhe).getByRole("link", { name: "Rastrear a coleta" })).toBeInTheDocument();
-    await userEvent.click(within(detalhe).getByRole("button", { name: "Marcar como descartada" }));
+    expect(within(detalhe).getByRole("link", { name: /Rastrear a coleta de/ })).toBeInTheDocument();
+    await userEvent.click(within(detalhe).getByRole("button", { name: /Marcar como descartada a bag/ }));
     expect(api.chamadas.find((c) => c.rota === "POST /arquivo/descartar-manual")?.corpo).toEqual({ tipo: "tanque", numero: 34, id: 5, previa: true });
     expect(await screen.findByText("Bag do tanque 34 marcada como descartada.")).toBeInTheDocument();
   });

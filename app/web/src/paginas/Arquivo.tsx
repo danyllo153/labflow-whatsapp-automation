@@ -7,7 +7,7 @@ import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../compone
 import { useSessao } from "../sessao";
 import { dm } from "../componentes/SeletorDeDias";
 import { CartaoDeCaixa, LegendaDeCaixas, type DadosDoCartao } from "../componentes/CartaoDeCaixa";
-import { AcoesDeDescarte, BagsDosTanques, ConfigurarFaixas } from "./ArquivoCaixas";
+import { AcoesDeDescarte, BagsDaCaixa, ConfigurarFaixas } from "./ArquivoCaixas";
 import { hojeEmSaoPaulo, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
 import LaudoEsterilizacao, { IconeAcao } from "./LaudoEsterilizacao";
 
@@ -224,10 +224,10 @@ export default function ArquivoDeContraAmostras() {
               <LaudoEsterilizacao versao={0} config={LAUDO_CONTRA_EMBARQUE} />
             </>
           )}
-          {escolhida && <ConteudoDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida?.tipo === "tanque" && <BagsDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida && escolhida.tipo !== "tanque" && <ConteudoDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
           {aba === "faixas" && <ConfigurarFaixas aoMudar={() => void carregar()} />}
-          {aba === "tanque" && <BagsDosTanques pode={pode} aoMudar={() => void carregar()} />}
-          {aba !== "laudo" && aba !== "faixas" && aba !== "tanque" && (
+          {aba !== "laudo" && aba !== "faixas" && (
             <>
               {daAba.length > 0 && <LegendaDeCaixas itens={daAba.map((c) => ({ estado: estadoDaCaixa(c), descarte: c.descarte_em }))} />}
               {daAba.length === 0 ? (

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarArquivo, enviarJson, lerJson } from "../api";
-import { CartaoDeCaixa, LegendaDeCaixas, type DadosDoCartao } from "../componentes/CartaoDeCaixa";
 import { dm } from "../componentes/SeletorDeDias";
 import { mensagem, PreviaDaGravacao, Recados, useGravacao } from "./analises/comum";
 import { IconeAcao } from "./LaudoEsterilizacao";
@@ -132,181 +131,103 @@ interface Bags {
   pode_gravar: boolean;
 }
 
-function dadosDaBag(b: Bag): DadosDoCartao {
-  return {
-    estado: b.situacao === "Descartado" ? "descartada" : b.situacao === "Vencido" ? "vencida" : "ocupada",
-    sobre: "Bag",
-    titulo: dm(b.data_coleta),
-    rotulo: `coleta ${dataBr(b.data_coleta)}`,
-    descarte: b.data_descarte,
-  };
-}
-
-/** Uma seção por tanque terra, com um cartão por bag (1 bag por coleta NFC do tanque; descarte 1 ano depois da coleta). */
-export function BagsDosTanques({ pode, aoMudar }: { pode: boolean; aoMudar: () => void }) {
-  const [dados, setDados] = useState<Bags | null>(null);
-  const [erro, setErro] = useState("");
-  const [descartadas, setDescartadas] = useState(false);
-  const [escolhida, setEscolhida] = useState<number | null>(null);
-
-  const carregar = useCallback(async () => {
-    try {
-      setDados(await lerJson<Bags>(`/arquivo/bags${descartadas ? "?descartadas=true" : ""}`));
-      setErro("");
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível carregar as bags."));
-    }
-  }, [descartadas]);
-
-  useEffect(() => {
-    void carregar();
-  }, [carregar]);
-
-  const todas = dados?.tanques.flatMap((t) => t.bags) ?? [];
-  const bag = escolhida !== null ? (todas.find((b) => b.id === escolhida) ?? null) : null;
-  const legenda = todas.filter((b) => b.situacao !== "Descartado").map((b) => ({ estado: b.situacao === "Vencido" ? ("vencida" as const) : ("ocupada" as const), descarte: b.data_descarte }));
-  const livres = (dados?.tanques ?? []).filter((t) => t.bags.every((b) => b.situacao === "Descartado")).length;
-
-  return (
-    <div className="bags-dos-tanques">
-      {erro && (
-        <p className="mensagem-erro" role="alert">
-          {erro}
-        </p>
-      )}
-      {!dados && !erro && <p className="carregando">Carregando...</p>}
-      {dados && (
-        <>
-          {bag && <DetalheDaBag bag={bag} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => (void carregar(), aoMudar())} />}
-          <LegendaDeCaixas itens={[...Array.from({ length: livres }, () => ({ estado: "livre" as const })), ...legenda]} />
-          <div className="botoes-lado">
-            <button type="button" className="botao-secundario" aria-pressed={descartadas} onClick={() => setDescartadas((d) => !d)}>
-              {descartadas ? "Esconder descartadas" : "Mostrar descartadas"}
-            </button>
-          </div>
-          {dados.tanques.map((t) => (
-            <section key={t.tanque} className="secao-caixas" aria-label={`Tanque terra ${t.tanque}`}>
-              <h3>
-                Tanque terra {t.tanque}{" "}
-                <small>{t.bags.filter((b) => b.situacao !== "Descartado").length} bag(s) guardada(s)</small>
-              </h3>
-              {t.bags.length === 0 ? (
-                <p className="secao-vazia">Sem bags neste tanque.</p>
-              ) : (
-                <ul className="grade-caixas" aria-label={`Bags do tanque ${t.tanque}`}>
-                  {t.bags.map((b) => (
-                    <li key={b.id}>
-                      <CartaoDeCaixa
-                        dados={dadosDaBag(b)}
-                        extra="caixa-cartao-bag"
-                        pressionado={escolhida === b.id}
-                        rotuloAcessivel={`Bag do tanque ${t.tanque}, coleta de ${dataBr(b.data_coleta)}, ${b.situacao}`}
-                        aoClicar={() => setEscolhida(b.id)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
-
 interface DetalheBagResposta {
   bag: Bag;
   folhas_nfc: { pagina_id: number; finalizada: boolean }[];
   rastreio: string;
 }
 
-function DetalheDaBag({ bag, pode, aoFechar, aoMudar }: { bag: Bag; pode: boolean; aoFechar: () => void; aoMudar: () => void }) {
-  const [detalhe, setDetalhe] = useState<DetalheBagResposta | null>(null);
+/** O detalhe de uma caixa de tanque terra: a lista das bags dela (uma por coleta NFC), com a data da coleta, o descarte, o laudo
+ * NFC, o rastreio e, por bag, Marcar como descartada e Desfazer (com confirmação). */
+export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numero: number }; pode: boolean; aoFechar: () => void; aoMudar: () => void }) {
+  const [linhas, setLinhas] = useState<DetalheBagResposta[] | null>(null);
   const [erro, setErro] = useState("");
-  const descartar = useGravacao("/arquivo/descartar-manual", () => aoMudar());
-  const reabrir = useGravacao("/arquivo/reabrir", () => aoMudar());
+  const [versao, setVersao] = useState(0);
+  const descartar = useGravacao("/arquivo/descartar-manual", () => (setVersao((v) => v + 1), aoMudar()));
+  const reabrir = useGravacao("/arquivo/reabrir", () => (setVersao((v) => v + 1), aoMudar()));
 
   useEffect(() => {
     let vivo = true;
-    setDetalhe(null);
-    lerJson<DetalheBagResposta>(`/arquivo/bags/${bag.id}`).then(
-      (r) => vivo && setDetalhe(r),
-      (e) => vivo && setErro(mensagem(e, "Não foi possível abrir a bag.")),
-    );
+    lerJson<Bags>("/arquivo/bags?descartadas=true")
+      .then(async (r) => {
+        const bags = r.tanques.find((t) => t.tanque === String(caixa.numero))?.bags ?? [];
+        const detalhes = await Promise.all(bags.map((b) => lerJson<DetalheBagResposta>(`/arquivo/bags/${b.id}`)));
+        if (vivo) setLinhas(detalhes);
+      })
+      .catch((e) => vivo && setErro(mensagem(e, "Não foi possível abrir a caixa.")));
     return () => {
       vivo = false;
     };
-  }, [bag.id, bag.situacao]);
+  }, [caixa.numero, versao]);
 
-  const titulo = `Bag do tanque ${bag.tanque} · coleta de ${dataBr(bag.data_coleta)}`;
   const emPrevia = !!descartar.previa || !!reabrir.previa;
+  const titulo = `Caixa ${caixa.numero} · Tanque terra`;
   return (
     <article className="cartao conteudo-caixa" aria-label={titulo}>
-      <h2>
-        {titulo}{" "}
-        <span className={bag.situacao === "Vencido" ? "etiqueta etiqueta-nao-ok" : bag.situacao === "Arquivado" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-ok"}>
-          {bag.situacao === "Arquivado" ? "Guardada" : bag.situacao === "Vencido" ? "Vencida" : "Descartada"}
-        </span>
-      </h2>
-      <dl className="ficha-caixa">
-        <div>
-          <dt>O que é</dt>
-          <dd>Amostra NFC do tanque terra {bag.tanque} (1 bag por coleta)</dd>
-        </div>
-        <div>
-          <dt>Coleta</dt>
-          <dd>{dataBr(bag.data_coleta)}</dd>
-        </div>
-        <div>
-          <dt>Descarte</dt>
-          <dd>{dataBr(bag.data_descarte)}</dd>
-        </div>
-        {bag.registrado_por && (
-          <div>
-            <dt>Coleta registrada por</dt>
-            <dd>{bag.registrado_por}</dd>
-          </div>
-        )}
-        {bag.situacao === "Descartado" && (
-          <div>
-            <dt>Descartada</dt>
-            <dd>
-              {bag.descartado_em}
-              {bag.automatico ? " (liberada sozinha no dia do descarte)" : bag.descartado_por ? ` por ${bag.descartado_por}` : ""}
-            </dd>
-          </div>
-        )}
-      </dl>
+      <h2>{titulo}</h2>
+      <p className="texto-secundario">Uma bag por coleta NFC do tanque; cada bag vence 1 ano depois da coleta.</p>
       {erro && <p className="mensagem-erro">{erro}</p>}
+      {!linhas && !erro && <p className="carregando">Carregando...</p>}
+      {linhas && linhas.length === 0 && <p className="texto-secundario">Caixa vazia.</p>}
+      {linhas && linhas.length > 0 && (
+        <div className="tabela-rolavel">
+          <table className="tabela-arquivo">
+            <thead>
+              <tr>
+                <th>Tanque</th>
+                <th>Coleta</th>
+                <th>Descarte</th>
+                <th>Situação</th>
+                <th>Laudo NFC</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {linhas.map(({ bag, folhas_nfc, rastreio }) => (
+                <tr key={bag.id} className={bag.situacao === "Vencido" ? "linha-vencida" : bag.situacao === "Descartado" ? "linha-descartada" : undefined}>
+                  <td>{bag.tanque}</td>
+                  <td>{dataBr(bag.data_coleta)}</td>
+                  <td>{dataBr(bag.data_descarte)}</td>
+                  <td>
+                    {bag.situacao === "Descartado"
+                      ? `Descartada em ${bag.descartado_em}${bag.automatico ? " (sozinha)" : bag.descartado_por ? ` por ${bag.descartado_por}` : ""}`
+                      : bag.situacao === "Vencido" ? "Vencida" : "Guardada"}
+                  </td>
+                  <td>
+                    {folhas_nfc.length === 0 ? "-" : folhas_nfc.map((f, i) => (
+                      <a key={f.pagina_id} href={`/laudos/nfc-tanques/${f.pagina_id}/pdf`} target="_blank" rel="noreferrer">
+                        <IconeAcao nome="pdf" /> {folhas_nfc.length > 1 ? `Laudo NFC (folha ${i + 1})` : "Laudo NFC"}{" "}
+                      </a>
+                    ))}
+                  </td>
+                  <td className="acoes-celula">
+                    <Link className="link-botao" to={rastreio} aria-label={`Rastrear a coleta de ${dataBr(bag.data_coleta)}`}>
+                      Rastrear
+                    </Link>
+                    {pode && !emPrevia && bag.situacao !== "Descartado" && (
+                      <button type="button" className="link-botao" aria-label={`Marcar como descartada a bag de ${dataBr(bag.data_coleta)}`} onClick={() => void descartar.ver({ tipo: "tanque", numero: caixa.numero, id: bag.id })}>
+                        Marcar como descartada
+                      </button>
+                    )}
+                    {pode && !emPrevia && bag.situacao === "Descartado" && (
+                      <button type="button" className="link-botao" aria-label={`Desfazer o descarte da bag de ${dataBr(bag.data_coleta)}`} onClick={() => void reabrir.ver({ tipo: "tanque", numero: caixa.numero, id: bag.id })}>
+                        Desfazer o descarte
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" />
+      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" />
       <div className="botoes-lado acoes-caixa">
-        {detalhe?.folhas_nfc.map((f, i) => (
-          <a key={f.pagina_id} className="botao-secundario" href={`/laudos/nfc-tanques/${f.pagina_id}/pdf`} target="_blank" rel="noreferrer">
-            <IconeAcao nome="pdf" /> {detalhe.folhas_nfc.length > 1 ? `Laudo NFC (folha ${i + 1})` : "Laudo NFC"}
-            {!f.finalizada && " · em preenchimento"}
-          </a>
-        ))}
-        {detalhe && (
-          <Link className="botao-secundario" to={detalhe.rastreio}>
-            Rastrear a coleta
-          </Link>
-        )}
-        {pode && !emPrevia && bag.situacao !== "Descartado" && (
-          <button type="button" className="botao-secundario" disabled={descartar.enviando} onClick={() => void descartar.ver({ tipo: "tanque", numero: Number(bag.tanque) || 0, id: bag.id })}>
-            Marcar como descartada
-          </button>
-        )}
-        {pode && !emPrevia && bag.situacao === "Descartado" && (
-          <button type="button" className="botao-secundario" disabled={reabrir.enviando} onClick={() => void reabrir.ver({ tipo: "tanque", numero: Number(bag.tanque) || 0, id: bag.id })}>
-            Desfazer o descarte
-          </button>
-        )}
         <button type="button" className="botao botao-simples" onClick={aoFechar}>
           Fechar
         </button>
       </div>
-      <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" />
-      <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" />
     </article>
   );
 }
