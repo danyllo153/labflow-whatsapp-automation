@@ -248,3 +248,28 @@ def test_meios_e_incubacao_sem_escolha_levam_quem_lancou(conexao, logado, criar_
     )
     texto = _texto(laudos.LAUDOS["meios-OSA"].gerar(conexao, pagina, None))
     assert "bruno.teste" in texto and "ana.teste" not in texto
+
+
+@pytest.mark.parametrize("laudo", ["contra-embarque", "contra-recebimento"])
+def test_contra_amostra_o_nome_e_de_quem_finalizou_a_folha(conexao, logado, laudo):
+    """O "Nome:" do bloco Analista (o primeiro da linha) é de quem finalizou a folha; aberta, em branco. O Nome do bloco do
+    Responsável (o segundo da linha) e os Vistos nunca são escritos. Modelo FICTÍCIO."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4)
+    c.setFont("Times-Roman", 10)
+    for x, t in ((40, "Nome:"), (150, "Visto:"), (266, "Nome:"), (380, "Visto:")):
+        c.drawString(x, A4[1] - 705, t)
+    c.save()
+    modelo = saida.getvalue()
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (laudo,)).fetchone()[0]
+    assert "ana.teste" not in _texto(laudos.LAUDOS[laudo].gerar(conexao, pagina, modelo))  # folha aberta
+    conexao.execute("UPDATE app.paginas_laudo SET impresso_em = now(), impresso_por = %s WHERE id = %s", (logado, pagina))
+    pdf = laudos.LAUDOS[laudo].gerar(conexao, pagina, modelo)
+    pecas: list[tuple[str, float]] = []
+    for p in PdfReader(io.BytesIO(pdf)).pages:
+        p.extract_text(visitor_text=lambda t, cm, tm, fd, fs: pecas.append((t.strip(), tm[4])) if t.strip() else None)
+    nome = [x for t, x in pecas if t == "ana.teste"]
+    assert len(nome) == 1 and 40 < nome[0] < 150  # entre o primeiro "Nome:" e o primeiro "Visto:"

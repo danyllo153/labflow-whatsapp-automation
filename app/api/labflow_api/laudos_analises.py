@@ -405,6 +405,21 @@ def _ordem_ca(d: tuple | None) -> tuple:
     return (1, int(digitos or 0), tanque)
 
 
+def _nome_de_quem_finalizou(con: psycopg.Connection, pagina_id: int, modelo: bytes | None, base: float) -> laudos.Celula | None:
+    """Contra-amostra o "Nome:" do bloco Analista é de quem finalizou/imprimiu a folha (o primeiro nome); folha ainda aberta,
+    em branco. O Visto e o bloco do Responsável pela Correta Aplicação nunca são escritos."""
+    linha = con.execute(
+        """
+        SELECT coalesce(nullif(trim(u.nome), ''), c.usuario) FROM app.paginas_laudo p
+        JOIN usuarios u ON u.id = p.impresso_por LEFT JOIN app.credenciais c ON c.usuario_id = u.id WHERE p.id = %s
+        """,
+        (pagina_id,),
+    ).fetchone()
+    if not linha or not linha[0]:
+        return None
+    return laudos.depois_do_rotulo(modelo, ("Nome",), laudo_esterilizacao.primeiro_nome(linha[0]), (46.0, 150.0, base + 10, base + 24), abaixo_de=base)
+
+
 def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
     linhas = laudos.linhas_da_pagina(con, pagina_id)
     dados = {r[0]: r for r in con.execute(ITENS_ARQUIVO_SQL + " WHERE i.item || ':' || i.ref_id = ANY(%s)", ([r for r, _ in linhas],))}
@@ -421,6 +436,8 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
         celulas += [laudos.TABELA_CELULA(tabela, t, n, i) for i, t in enumerate([str(d[2]), loads, quantidade, _br4(d[10])])]
     if linhas and (d := dados.get(linhas[0][0])):  # Observação: o navio, em letra grande, como no papel
         celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, 604.0 + desvio, 652.0 + desvio, tamanho=28, fonte="Times-Bold", fixo=True))
+    if nome := _nome_de_quem_finalizou(con, pagina_id, modelo, tabela.base):
+        celulas.append(nome)
     return laudos.preencher(modelo, DEMO_CA_EMB, celulas)
 
 
@@ -452,6 +469,8 @@ def _gerar_ca_recebimento(con: psycopg.Connection, pagina_id: int, modelo: bytes
         d = dados.get(ref)
         if d:
             celulas += [laudos.TABELA_CELULA(tabela, t, n, i) for i, t in enumerate([str(d[2]), d[5] or "", (d[6] or "").replace(", ", ","), _br4(d[10])])]
+    if nome := _nome_de_quem_finalizou(con, pagina_id, modelo, tabela.base):
+        celulas.append(nome)
     return laudos.preencher(modelo, DEMO_CA_REC, celulas)
 
 
