@@ -614,6 +614,12 @@
     margin-bottom: 0;
   }
 
+  /* TAB e Coliformes: "Por situação" em cima, com a largura toda, e o gráfico embaixo (antes o cartão ficava só na coluna da
+     esquerda e sobrava um vazio grande embaixo dele) */
+  :root .conteudo .resultados-topo.resultados-topo-positivos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* só um dos dois (sem dados no gráfico, ou sem situação): ocupa a linha toda */
   :root .conteudo .resultados-topo > :only-child {
     grid-column: 1 / -1;

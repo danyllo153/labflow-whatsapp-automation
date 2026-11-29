@@ -3,7 +3,7 @@ import { BarController, BarElement, CategoryScale, Chart as ChartJS, Legend, Lin
 import { Bar } from "react-chartjs-2";
 
 import { lerJson } from "../../api";
-import { corDaFabrica, FABRICAS } from "./definicoes";
+import { corDaFabrica, FABRICAS, varDaFabrica } from "./definicoes";
 import { formatar } from "./formatos";
 
 ChartJS.register(BarController, CategoryScale, LinearScale, BarElement, Tooltip, Legend);
@@ -51,6 +51,26 @@ export function contarPorMes(positivos: TabPositivo[]): Map<string, number[]> {
   return contagem;
 }
 
+/** O último mês (0 a 11) com positivo; sem nenhum, o mês de hoje. */
+export function mesPadrao(positivos: TabPositivo[], hoje: Date = new Date()): number {
+  let ultimo = -1;
+  for (const p of positivos) ultimo = Math.max(ultimo, +p.data.slice(5, 7) - 1);
+  return ultimo >= 0 ? ultimo : hoje.getMonth();
+}
+
+/** O topo do eixo: o pico mais uma folga (pico 8 vira 10), para a coluna não encostar na legenda. */
+export function topoDoEixo(pico: number): number {
+  return Math.max(4, pico + Math.max(1, Math.ceil(pico * 0.2)));
+}
+
+/** Fábricas na ordem: as seis fixas, depois as outras (pelo nome) e, por último, "Sem fábrica". */
+export function fabricasDaContagem(contagem: Map<string, number[]>): string[] {
+  const outras = [...contagem.keys()].filter((f) => f !== SEM_FABRICA && !FABRICAS.includes(f)).sort();
+  return [...FABRICAS.filter((f) => contagem.has(f)), ...outras, ...(contagem.has(SEM_FABRICA) ? [SEM_FABRICA] : [])];
+}
+
+const MOSTRAR_NO_INICIO = 30; // a lista do mês cresce até caber; passando disso, "e mais N" abre o resto
+
 export default function TabPositivos({
   teste = "TAB",
   aoDesenhar,
@@ -64,6 +84,8 @@ export default function TabPositivos({
   const [positivos, setPositivos] = useState<TabPositivo[] | null>(null);
   const [erro, setErro] = useState("");
   const [mes, setMes] = useState(new Date().getMonth());
+  const [verTodos, setVerTodos] = useState(false);
+  const [vistas, setVistas] = useState<string[]>([]); // fábricas que já apareceram nos dados (entram no filtro, mesmo as de fora das seis)
   const grafico = useRef<ChartJS<"bar"> | null>(null);
 
   useEffect(() => {
@@ -73,6 +95,9 @@ export default function TabPositivos({
       (d) => {
         if (vivo) {
           setPositivos(d);
+          setMes(mesPadrao(d)); // abre no último mês com positivo (sem nenhum, o mês de hoje)
+          setVerTodos(false);
+          setVistas((antes) => [...new Set([...antes, ...d.map((p) => p.fabrica).filter((f): f is string => !!f && !FABRICAS.includes(f))])].sort());
           setErro("");
         }
       },
@@ -88,8 +113,10 @@ export default function TabPositivos({
   });
 
   const contagem = useMemo(() => contarPorMes(positivos ?? []), [positivos]);
-  const fabricas = [...FABRICAS, SEM_FABRICA].filter((f) => contagem.has(f));
+  const fabricas = fabricasDaContagem(contagem);
+  const pico = Math.max(0, ...Array.from({ length: 12 }, (_, m) => fabricas.reduce((soma, f) => soma + (contagem.get(f)?.[m] ?? 0), 0)));
   const doMes = (positivos ?? []).filter((p) => +p.data.slice(5, 7) - 1 === mes);
+  const agrupados = useMemo(() => agruparPorReferencia(doMes), [doMes]);
   const css = typeof window === "undefined" ? null : getComputedStyle(document.documentElement);
   const secundario = css?.getPropertyValue("--texto-secundario").trim() || "#4a5565";
   const texto = css?.getPropertyValue("--texto").trim() || "#1d2733";
@@ -100,8 +127,13 @@ export default function TabPositivos({
     maintainAspectRatio: false,
     animation: false,
     scales: {
-      x: { stacked: true, grid: { display: false }, ticks: { color: secundario } },
-      y: { stacked: true, beginAtZero: true, suggestedMax: 4, grid: { color: borda }, ticks: { color: secundario, stepSize: 1, precision: 0 } },
+      x: {
+        stacked: true,
+        grid: { display: false },
+        // o mês escolhido fica em negrito e na cor do texto
+        ticks: { color: (c) => (c.index === mes ? texto : secundario), font: (c) => ({ weight: c.index === mes ? "bold" : "normal" }) },
+      },
+      y: { stacked: true, beginAtZero: true, max: topoDoEixo(pico), grid: { color: borda }, ticks: { color: secundario, stepSize: 1, precision: 0 } },
     },
     plugins: {
       legend: { position: "top", align: "start", labels: { color: texto, usePointStyle: true, pointStyle: "rectRounded", boxWidth: 10 } },
@@ -138,7 +170,7 @@ export default function TabPositivos({
           Fábrica
           <select value={fabrica} onChange={(e) => setFabrica(e.target.value)}>
             <option value="">Todas</option>
-            {FABRICAS.map((f) => (
+            {[...FABRICAS, ...vistas].map((f) => (
               <option key={f} value={f}>
                 {f}
               </option>
@@ -150,6 +182,11 @@ export default function TabPositivos({
         <p className="mensagem-erro">{erro}</p>
       ) : !positivos ? (
         <p className="carregando">Montando o gráfico...</p>
+      ) : positivos.length === 0 ? (
+        <p className="texto-secundario aviso-sem-positivos" role="status">
+          Nenhum positivo em {ano}
+          {fabrica ? ` na fábrica ${fabrica}` : ""}.
+        </p>
       ) : (
         <div className="tab-positivos">
           <div className="grafico-resultado-area">
@@ -161,8 +198,9 @@ export default function TabPositivos({
                   label: f,
                   data: contagem.get(f) ?? [],
                   backgroundColor: corDaFabrica(f),
-                  borderColor: cartao,
-                  borderWidth: { top: 2 },
+                  // a coluna escolhida ganha contorno na cor do texto; as outras, só a linha de separação das fábricas
+                  borderColor: (c: { dataIndex: number }) => (c.dataIndex === mes ? texto : cartao),
+                  borderWidth: (c: { dataIndex: number }) => (c.dataIndex === mes ? 2 : { top: 2 }),
                   borderSkipped: false,
                 })),
               }}
@@ -190,21 +228,37 @@ export default function TabPositivos({
             {doMes.length === 0 ? (
               <p className="texto-secundario">Nenhum {teste} positivo neste mês.</p>
             ) : (
-              <ul>
-                {agruparPorReferencia(doMes).map((p) => (
-                  <li key={`${p.referencia}|${p.fabrica}|${p.origem}`}>
-                    <i className="quadrado" style={{ background: corDaFabrica(p.fabrica) }} />
-                    <span className="tab-positivo-texto">
-                      <strong>{p.referencia}</strong>
-                      <small>
-                        {formatar(p.data, "data")}
-                        {p.ultima !== p.data && ` a ${formatar(p.ultima, "data")}`} · {p.fabrica ?? SEM_FABRICA} · {p.origem}
-                      </small>
-                    </span>
-                    {p.vezes > 1 && <span className="etiqueta etiqueta-nao-ok">{p.vezes}×</span>}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul>
+                  {agrupados.slice(0, verTodos ? undefined : MOSTRAR_NO_INICIO).map((p) => (
+                    <li key={`${p.referencia}|${p.fabrica}|${p.origem}`}>
+                      <i className="quadrado" style={{ background: varDaFabrica(p.fabrica) }} />
+                      <span className="tab-positivo-texto">
+                        <strong>{p.referencia}</strong>
+                        <small>
+                          {formatar(p.data, "data")}
+                          {p.ultima !== p.data && ` a ${formatar(p.ultima, "data")}`} · {p.fabrica ?? SEM_FABRICA} · {p.origem}
+                        </small>
+                      </span>
+                      {p.vezes > 1 && (
+                        <span className="etiqueta etiqueta-nao-ok" title={`${p.vezes} compostas positivas do mesmo load`} aria-label={`${p.vezes} compostas positivas do mesmo load`}>
+                          {p.vezes}×
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {agrupados.length > MOSTRAR_NO_INICIO && !verTodos && (
+                  <button type="button" className="link-botao" onClick={() => setVerTodos(true)}>
+                    e mais {agrupados.length - MOSTRAR_NO_INICIO}: mostrar todos
+                  </button>
+                )}
+                {agrupados.some((p) => p.vezes > 1) && (
+                  <p className="texto-secundario legenda-vezes">
+                    <span className="etiqueta etiqueta-nao-ok">2×</span> compostas positivas do mesmo load
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>

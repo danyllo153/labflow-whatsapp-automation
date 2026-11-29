@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import GraficoResultado, { coresDasSeries, estadoDo, faixaNormal, type PontoResultado } from "./GraficoResultado";
-import TabPositivos, { agruparPorReferencia, contarPorMes, type TabPositivo } from "./TabPositivos";
+import TabPositivos, { agruparPorReferencia, contarPorMes, fabricasDaContagem, mesPadrao, topoDoEixo, type TabPositivo } from "./TabPositivos";
+import { corDaFabrica, varDaFabrica } from "./definicoes";
 
 function ponto(dia: number, valor: number, extra: Partial<PontoResultado> = {}): PontoResultado {
   return {
@@ -159,5 +160,68 @@ describe("TAB positivos no ano", () => {
     expect(within(lista).getByText("NAVIO EXEMPLO 1 F2")).toBeInTheDocument();
     await u.selectOptions(screen.getByLabelText("Fábrica"), "AQA");
     expect(urls[urls.length - 1]).toMatch(/\/paginas\/testes\/positivos\?teste=TAB&ano=\d{4}&fabrica=AQA$/);
+  });
+});
+
+describe("TAB positivos no ano: ajustes de 29/11", () => {
+  const ano = new Date().getFullYear();
+  const p = (data: string, extra: Partial<TabPositivo> = {}): TabPositivo => ({ data, fabrica: "AQA", origem: "Recebimento", referencia: "90001", ...extra });
+
+  it("abre no último mês com positivo do ano; sem nenhum, no mês de hoje", () => {
+    expect(mesPadrao([p("2026-03-04"), p("2026-09-20"), p("2026-05-01")])).toBe(8);
+    expect(mesPadrao([], new Date(2026, 10, 29))).toBe(10);
+  });
+
+  it("o eixo tem folga no topo: pico 8 vai até 10", () => {
+    expect(topoDoEixo(8)).toBe(10);
+    expect(topoDoEixo(3)).toBe(4);
+    expect(topoDoEixo(0)).toBe(4);
+  });
+
+  it("fábrica fora das seis aparece, com o próprio nome e cor neutra, antes de Sem fábrica", () => {
+    const c = contarPorMes([p("2026-03-04"), p("2026-03-05", { fabrica: "FÁBRICA A" }), p("2026-03-06", { fabrica: null }), p("2026-03-07", { fabrica: "CON" })]);
+    expect(fabricasDaContagem(c)).toEqual(["AQA", "CON", "FÁBRICA A", "Sem fábrica"]);
+    expect(corDaFabrica("FÁBRICA A")).toBe(corDaFabrica("OUTRA QUALQUER"));
+    expect(corDaFabrica("FÁBRICA A")).not.toBe(corDaFabrica("AQA"));
+    expect(varDaFabrica("AQA")).toMatch(/^var\(--fabrica-1,/);
+    expect(varDaFabrica("FÁBRICA A")).toMatch(/^var\(--fabrica-outra,/);
+    expect(varDaFabrica(null)).toMatch(/^var\(--fabrica-sem,/);
+  });
+
+  it("ano sem dados mostra o aviso no lugar do gráfico", async () => {
+    servir({ "/paginas/testes/positivos": [] as unknown as Record<string, unknown> });
+    render(<TabPositivos />);
+    expect(await screen.findByText(`Nenhum positivo em ${ano}.`)).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /TAB positivos por mês/ })).toBeNull();
+  });
+
+  it("o mês aberto é o último com positivo, e uma fábrica de fora das seis vira série e entra no filtro", async () => {
+    servir({ "/paginas/testes/positivos": [p(`${ano}-02-04`), p(`${ano}-08-10`, { fabrica: "FÁBRICA A", referencia: "90002" })] });
+    render(<TabPositivos />);
+    const grafico = await screen.findByRole("img", { name: /TAB positivos por mês/ });
+    expect(JSON.parse(grafico.getAttribute("data-series")!).map((s: [string, number]) => s[0])).toEqual(["AQA", "FÁBRICA A"]);
+    expect(await screen.findByRole("heading", { name: "Agosto · 1 positivo" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Mês")).toHaveValue("7");
+    expect(within(screen.getByLabelText("Fábrica")).getByRole("option", { name: "FÁBRICA A" })).toBeInTheDocument();
+  });
+
+  it("a lista do mês não corta: 8 positivos, 8 itens; o 2× explica o que é", async () => {
+    const oito = Array.from({ length: 8 }, (_, i) => p(`${ano}-06-0${i + 1}`, { referencia: `9010${i}` }));
+    servir({ "/paginas/testes/positivos": [...oito, p(`${ano}-06-09`, { referencia: "90100" })] });
+    render(<TabPositivos />);
+    const lista = (await screen.findByRole("heading", { name: "Junho · 9 positivos" })).parentElement!;
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(8); // 9 positivos, 8 loads (o 90100 repete)
+    expect(within(lista).getByLabelText("2 compostas positivas do mesmo load")).toHaveTextContent("2×");
+    expect(within(lista).getByText(/compostas positivas do mesmo load/, { selector: "p *, p" })).toBeInTheDocument();
+  });
+
+  it("lista muito longa mostra os primeiros e 'e mais N' abre o resto", async () => {
+    const muitos = Array.from({ length: 34 }, (_, i) => p(`${ano}-06-10`, { referencia: `91${String(i).padStart(3, "0")}` }));
+    servir({ "/paginas/testes/positivos": muitos });
+    render(<TabPositivos />);
+    const lista = (await screen.findByRole("heading", { name: "Junho · 34 positivos" })).parentElement!;
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(30);
+    await userEvent.setup().click(within(lista).getByRole("button", { name: "e mais 4: mostrar todos" }));
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(34);
   });
 });
