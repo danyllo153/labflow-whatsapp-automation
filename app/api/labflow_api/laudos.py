@@ -492,6 +492,7 @@ class Laudo:
 
 
 LAUDOS: dict[str, Laudo] = {}
+MAXIMO_DO_MODELO = 8_000_000  # teto do PDF do modelo (tela e pacote da Lite): 8 MB
 
 
 def registrar(laudo: Laudo) -> None:
@@ -676,6 +677,8 @@ async def enviar_modelo(
     """O Admin envia o PDF oficial em branco (o do Word pode vir com uma folha extra vazia: fica só a primeira)."""
     laudo = _laudo(nome)
     pdf = await pedido.body()
+    if len(pdf) > MAXIMO_DO_MODELO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O PDF é grande demais (máximo de 8 MB).")
     try:
         pdf = laudo_esterilizacao.so_a_primeira_folha(pdf)
         laudo.aceitar_modelo(pdf)

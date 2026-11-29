@@ -136,3 +136,26 @@ def test_indice_da_lite_aponta_o_icone_para_o_png_da_marca_com_versao(tmp_path, 
     html = c.get("/app/").text
     assert "/app/icone.svg" not in html and "/app/icone-192.png?v=" in html
     assert c.get("/app/icone-192.png?v=x").status_code == 200
+
+
+def _ico_com_png(caminho: Path, lado: int) -> None:
+    """ICO com um quadro PNG cujo diretório diz 256 mas o PNG de dentro tem `lado` (imagem fictícia)."""
+    import io
+    import struct
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (lado, lado), (10, 20, 30, 255)).save(buf, "PNG")
+    png = buf.getvalue()
+    caminho.write_bytes(struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22) + png)
+
+
+def test_icone_ico_com_quadro_maior_que_1024_e_recusado(tmp_path):
+    import pytest
+
+    grande = tmp_path / "grande.ico"
+    _ico_com_png(grande, 1500)
+    with pytest.raises(OSError):
+        lite._maior_quadro_do_ico(grande)
+    normal = tmp_path / "normal.ico"
+    _ico_com_png(normal, 64)
+    assert lite._maior_quadro_do_ico(normal).size[0] in (64, 256)

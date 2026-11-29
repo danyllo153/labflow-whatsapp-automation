@@ -72,6 +72,15 @@ Coloque aqui os arquivos e reabra o LabFlow (feche no PC servidor e abra de novo
   nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF), mesmas regras: "Empresa X" gera "Empresa X - Leituras.xlsx"
   nome-janela.txt  o nome na barra de título da janela e na dica do ícone perto do relógio (mesmas regras); vazio ou inválido: "LabFlow"
 
+MODELOS DOS LAUDOS (opcional): a pasta "modelos", ao lado de "marca", em "dados"
+  Os PDFs em branco da empresa, um por laudo, com o nome do modelo + .pdf (PDF de até 8 MB). Ao abrir, o programa
+  guarda cada um que ainda não foi enviado pela tela (nunca troca um modelo já enviado; PDF inválido é ignorado):
+    laudo-esterilizacao  material-asseptico  meios-cultura  fluxo-laminar  incubacao  agua-processo
+    limpeza-superficies  agua-consumo-mensal  agua-consumo-fq-Santos  agua-consumo-fq-TMG
+    agua-consumo-micro-Santos  agua-consumo-micro-TMG  tab  coliformes  howard  nfc-tanques
+    embarque-fcoj  contra-embarque  contra-recebimento  recebimento-fcoj
+  Ex.: dados\\modelos\\laudo-esterilizacao.pdf. Nome fora desta lista é ignorado.
+
 Tudo é opcional: sem estes arquivos fica o visual do LabFlow. Arquivo com erro é ignorado (o resto vale).
 Esta pasta fica em "dados": a troca da pasta "instalacao" numa atualização não mexe nela.
 """
@@ -992,6 +1001,7 @@ class Servidor:
             LABFLOW_DB_URL=self.pg.url_web(),
             LABFLOW_WEB_DIR=str(INST / "web"),
             LABFLOW_MARCA_DIR=str(self.preparar_marca()),
+            LABFLOW_MODELOS_DIR=str(self.dados.dir / "modelos"),  # PDFs dos laudos que vêm no pacote (só entram os que faltam)
             LABFLOW_NOME_PRODUTO=NOME,  # o nome que o usuário lê (textos e metadados gerados pela API)
             LABFLOW_COOKIE_SEGURO="0",  # a rede interna é HTTP (decisão da Lite)
             LABFLOW_DEMONSTRACAO="0",
@@ -1365,6 +1375,21 @@ def _recortar_simbolo(imagem):
     return quadro
 
 
+def _lado_real_do_png_no_ico(ico: Path, aberto) -> int:
+    """Quadro de .ico guardado como PNG: o diretório do .ico diz até 256, mas o PNG de dentro pode ser bem maior. Lê só o IHDR
+    (largura e altura) de cada quadro PNG, sem decodificar nada. Devolve o maior lado achado (0 se nenhum quadro é PNG)."""
+    import struct
+
+    maior = 0
+    with open(ico, "rb") as f:
+        for e in getattr(getattr(aberto, "ico", None), "entry", []) or []:
+            f.seek(getattr(e, "offset", 0))
+            cabeca = f.read(24)
+            if cabeca[:8] == b"\x89PNG\r\n\x1a\n" and len(cabeca) == 24:
+                maior = max(maior, *struct.unpack(">II", cabeca[16:24]))
+    return maior
+
+
 def _maior_quadro_do_ico(ico: Path):
     """O maior quadro do icone.ico da empresa (até 2 MB), em RGBA. Serve para gerar icone.png e icone-180/192/512 sem tocar no .ico."""
     from PIL import Image
@@ -1373,7 +1398,10 @@ def _maior_quadro_do_ico(ico: Path):
         raise OSError("sem icone.ico ou grande demais")
     with Image.open(ico) as aberto:
         tamanhos = aberto.info.get("sizes") or {aberto.size}
-        aberto.size = max(tamanhos, key=lambda t: t[0] * t[1])
+        maior = max(tamanhos, key=lambda t: t[0] * t[1])
+        if max(maior) > 1024 or _lado_real_do_png_no_ico(ico, aberto) > 1024:  # quadro enorme: recusa antes de decodificar (memória)
+            raise OSError("quadro do icone.ico grande demais")
+        aberto.size = maior
         aberto.load()
         return aberto.convert("RGBA")
 

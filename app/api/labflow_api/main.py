@@ -5,6 +5,7 @@ Tarefas: APP-001 (esqueleto), APP-004 (login e sessão), APP-005 (permissões), 
 """
 
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -44,13 +45,21 @@ from labflow_api.rotas_pendencias import roteador as roteador_pendencias
 from labflow_api.rotas_relatorio_dia import roteador as roteador_relatorio_dia
 from labflow_api.rotas_relatorio_turno import roteador as roteador_relatorio_turno
 from labflow_api.rotas_turno import roteador as roteador_turno
-from labflow_api import seguranca_http
+from labflow_api import modelos_do_pacote, seguranca_http
 from labflow_api.marca import roteador as roteador_marca
 from labflow_api.telas import roteador as roteador_telas
 
 seguranca_http.exigir_loopback_no_modo_lite()  # Lite: recusa subir fora do 127.0.0.1
 
+
+@asynccontextmanager
+async def _vida_do_app(_: FastAPI):
+    modelos_do_pacote.ao_iniciar()  # Lite: os PDFs de dados\modelos entram no banco (só os que faltam); nunca impede abrir
+    yield
+
+
 app = FastAPI(
+    lifespan=_vida_do_app,
     title=(os.environ.get("LABFLOW_NOME_PRODUTO") or "LabFlow") + " API" if os.environ.get("LABFLOW_LITE") == "1" else "LabFlow API",
     description="API do app (LIMS do laboratório)." if os.environ.get("LABFLOW_LITE") == "1" else "API do app LabFlow (LIMS do laboratório).",
     version="0.1.0",

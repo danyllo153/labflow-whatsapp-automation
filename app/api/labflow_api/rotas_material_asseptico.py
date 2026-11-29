@@ -300,6 +300,8 @@ async def enviar_modelo(
 ) -> Laudos:
     """O Admin envia o PDF oficial em branco (exportado do Word); fica no banco, nunca no Git."""
     pdf = await pedido.body()
+    if len(pdf) > laudos.MAXIMO_DO_MODELO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O PDF é grande demais (máximo de 8 MB).")
     try:
         pdf = laudo_esterilizacao.so_a_primeira_folha(pdf)
         laudo_esterilizacao.modelo_valido(pdf)

@@ -57,6 +57,14 @@ MARCA (opcional)
   O atalho é refeito sozinho na próxima vez que alguém abrir o LabFlow (o atalho antigo "LabFlow" que o
   próprio LabFlow criou é trocado, não fica repetido). Apagar os arquivos volta ao padrão.
 
+MODELOS DOS LAUDOS (opcional)
+  Os PDFs em branco da empresa podem vir junto com o pacote, na pasta dados\modelos, um por laudo, com o nome do
+  modelo + .pdf (até 8 MB cada): laudo-esterilizacao, material-asseptico, meios-cultura, fluxo-laminar, incubacao,
+  agua-processo, limpeza-superficies, agua-consumo-mensal, agua-consumo-fq-Santos, agua-consumo-fq-TMG,
+  agua-consumo-micro-Santos, agua-consumo-micro-TMG, tab, coliformes, howard, nfc-tanques, embarque-fcoj,
+  contra-embarque, contra-recebimento, recebimento-fcoj. Ao abrir, o LabFlow guarda cada um que ainda não foi
+  enviado pela tela (nunca troca um já enviado). PDF inválido ou com outro nome é ignorado; o resto abre normal.
+
 SE ALGO NÃO ABRIR
   O LabFlow avisa numa janelinha. Os detalhes ficam em
   %LOCALAPPDATA%\LabFlowLite\lite.log (cole esse endereço na barra do Explorador).
