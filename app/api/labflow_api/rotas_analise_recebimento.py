@@ -614,24 +614,80 @@ def lotes_que_faltam(lotes: list[int]) -> list[int]:
 
 
 def distribuir_lotes(con: psycopg.Connection) -> None:
-    """Põe nas folhas, na ordem do recebimento, os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga."""
+    """Põe nas folhas os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga.
+
+    Regra do Danyllo (29/11): cada dia de registro tem a(s) sua(s) folha(s); nunca duas datas na mesma folha. O mesmo dia
+    vai entrando na mesma folha (ela segue aberta para as leituras de 48h/72h/120h). Faltou vaga: abre outra folha com a
+    mesma data. Um load inteiro fica na mesma folha; se não cabe no que sobra, vai inteiro para a próxima. Só um load maior
+    que uma folha continua na seguinte (Load, Fábrica, Item e Data se repetem na 1ª linha da continuação)."""
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (NOME_DO_LAUDO,))
     inicio = con.execute(
         "SELECT min(r.data_recebimento) FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id"
     ).fetchone()[0] or _hoje(con) - timedelta(days=DIAS_PARA_TRAS)
-    for (lote_id,) in con.execute(
+    novos = con.execute(
         """
-        SELECT r.id FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
+        SELECT r.id, r.data_recebimento, r.load_id FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
         WHERE i.codigo <> '129' AND r.data_recebimento >= %s
           AND NOT EXISTS (SELECT 1 FROM app.recebimento_laudo x WHERE x.recebimento_lote_id = r.id)
         ORDER BY r.data_recebimento, r.id
         """,
         (inicio,),
+    ).fetchall()
+    if not novos:
+        return
+    capacidade = TABELA.linhas
+    folhas: dict[int, list] = {}  # folhas abertas: id -> [linhas usadas, dia da folha (None = vazia)]
+    for pagina_id, usadas, primeiro, ultimo in con.execute(
+        """
+        SELECT p.id, count(r.id), min(r.data_recebimento), max(r.data_recebimento)
+        FROM app.paginas_laudo p LEFT JOIN app.recebimento_laudo x ON x.pagina_id = p.id
+        LEFT JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
+        WHERE p.laudo = %s AND p.impresso_em IS NULL AND p.excluida_em IS NULL GROUP BY p.id ORDER BY p.id
+        """,
+        (NOME_DO_LAUDO,),
     ).fetchall():
-        con.execute(
-            "INSERT INTO app.recebimento_laudo (recebimento_lote_id, pagina_id) VALUES (%s, %s)",
-            (lote_id, laudos.pagina_com_vaga(con, NOME_DO_LAUDO)),
-        )
+        # folha que já tem duas datas (de antes desta regra) não recebe mais nada: não mistura de novo
+        folhas[pagina_id] = [usadas if primeiro == ultimo else capacidade, primeiro]
+    da_load: dict[tuple, int] = {}  # (load, dia) -> folha onde o load já está: os lotes que chegam depois ficam juntos
+    for pagina_id, load_id, dia in con.execute(
+        "SELECT DISTINCT x.pagina_id, r.load_id, r.data_recebimento FROM app.recebimento_laudo x "
+        "JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id WHERE x.pagina_id = ANY(%s) ORDER BY x.pagina_id",
+        (list(folhas),),
+    ).fetchall():
+        da_load[(load_id, dia)] = pagina_id
+
+    def vagas(pagina_id: int) -> int:
+        return capacidade - folhas[pagina_id][0]
+
+    def folha_do_dia(dia: date, precisa: int) -> int:
+        """A primeira folha aberta deste dia (ou vazia) com `precisa` vagas; sem nenhuma, abre outra."""
+        for pagina_id, (_, dono) in folhas.items():
+            if dono in (None, dia) and vagas(pagina_id) >= precisa:
+                folhas[pagina_id][1] = dia
+                return pagina_id
+        nova = con.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (NOME_DO_LAUDO,)).fetchone()[0]
+        folhas[nova] = [0, dia]
+        return nova
+
+    por_load: dict[tuple, list[int]] = {}
+    for lote_id, dia, load_id in novos:
+        por_load.setdefault((dia, load_id), []).append(lote_id)
+    for (dia, load_id), ids in por_load.items():
+        destinos: list[int] = []
+        if len(ids) <= capacidade:  # o load inteiro numa folha só
+            atual = da_load.get((load_id, dia))
+            pagina = atual if atual is not None and vagas(atual) >= len(ids) else folha_do_dia(dia, len(ids))
+            folhas[pagina][0] += len(ids)
+            destinos = [pagina] * len(ids)
+        else:  # maior que uma folha: enche uma e continua na seguinte
+            while len(destinos) < len(ids):
+                pagina = folha_do_dia(dia, 1)
+                cabem = min(vagas(pagina), len(ids) - len(destinos))
+                folhas[pagina][0] += cabem
+                destinos += [pagina] * cabem
+        for lote_id, pagina in zip(ids, destinos):
+            con.execute("INSERT INTO app.recebimento_laudo (recebimento_lote_id, pagina_id) VALUES (%s, %s)", (lote_id, pagina))
+        da_load[(load_id, dia)] = destinos[0]
 
 
 def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:

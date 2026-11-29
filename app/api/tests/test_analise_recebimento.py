@@ -293,3 +293,84 @@ def test_caixa_inexistente_ou_lote_ja_arquivado_recusa_e_nao_grava(cliente, loga
     assert r.status_code == 422 and "caixa 122" in r.json()["detail"]
     assert cliente.post(f"{URL}/registrar", json={**pedido, "load": "98713"}).status_code == 200  # sem caixa: nada muda
     assert conexao.execute("SELECT count(*) FROM arquivo_recebimento").fetchone()[0] == 1
+
+
+# --- folhas do laudo: cada dia tem a sua folha (29/11) ---------------------------------------------------------------
+
+
+def _registrar(cliente, load, lotes, dia, **extra):
+    pedido = {"load": load, "item": "99902", "fabrica": "CON", "lotes": lotes, "data": str(dia), "previa": False, **extra}
+    r = cliente.post(f"{URL}/registrar", json=pedido)
+    assert r.status_code == 200, r.text
+    return r
+
+
+def _folhas(conexao, loads):
+    """pagina_id -> [(load, lote, data)] das folhas do laudo, só dos loads do teste."""
+    por = {}
+    for pagina, load, lote, dia in conexao.execute(
+        """
+        SELECT x.pagina_id, l.numero, r.lote, r.data_recebimento FROM app.recebimento_laudo x
+        JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id JOIN loads l ON l.id = r.load_id
+        WHERE l.numero = ANY(%s) ORDER BY x.pagina_id, l.numero, r.lote
+        """,
+        (loads,),
+    ).fetchall():
+        por.setdefault(pagina, []).append((load, lote, dia))
+    return por
+
+
+def test_dois_dias_diferentes_ficam_em_folhas_diferentes(cliente, logado, hoje, conexao):
+    logado()
+    _registrar(cliente, "98801", "1-3", hoje - timedelta(days=1))
+    _registrar(cliente, "98802", "1-3", hoje)
+    cliente.get("/laudos/recebimento-fcoj")  # a folha recebe os lotes sozinha
+    folhas = _folhas(conexao, ["98801", "98802"])
+    assert len(folhas) == 2
+    for linhas in folhas.values():
+        assert len({dia for _, _, dia in linhas}) == 1  # nunca duas datas na mesma folha
+    assert {tuple(sorted({l for l, _, _ in v})) for v in folhas.values()} == {("98801",), ("98802",)}
+
+
+def test_mesmo_dia_dois_registros_entram_na_mesma_folha(cliente, logado, hoje, conexao):
+    logado()
+    _registrar(cliente, "98803", "1-3", hoje, caixa=None)
+    cliente.get("/laudos/recebimento-fcoj")
+    _registrar(cliente, "98804", "1-4", hoje)
+    _registrar(cliente, "98803", "4-5", hoje)  # lotes novos do mesmo load: ficam junto dos outros
+    cliente.get("/laudos/recebimento-fcoj")
+    folhas = _folhas(conexao, ["98803", "98804"])
+    assert len(folhas) == 1
+    linhas = next(iter(folhas.values()))
+    assert len(linhas) == 9 and {d for _, _, d in linhas} == {hoje}
+
+
+def test_35_lotes_num_dia_abrem_duas_folhas_sem_repetir_nem_sobrepor(cliente, logado, hoje, conexao):
+    import io
+
+    from pypdf import PdfReader
+
+    logado()
+    _registrar(cliente, "98805", "1-35", hoje, caixa=None)
+    paginas = cliente.get("/laudos/recebimento-fcoj").json()["paginas"]
+    folhas = _folhas(conexao, ["98805"])
+    assert len(folhas) == 3  # 15 + 15 + 5: 35 lotes são mais que uma folha, o load continua na seguinte
+    assert sorted(len(v) for v in folhas.values()) == [5, 15, 15]
+    todos = [lote for v in folhas.values() for _, lote, _ in v]
+    assert sorted(todos) == list(range(1, 36))  # todos aparecem, uma vez cada
+    assert {d for v in folhas.values() for _, _, d in v} == {hoje}
+    for pagina in paginas:
+        if pagina["id"] in folhas:
+            pdf = cliente.get(f"/laudos/recebimento-fcoj/{pagina['id']}/pdf")
+            texto = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+            assert texto.count("98805") == 1  # Load repetido só na 1ª linha de cada folha (continuação)
+
+
+def test_load_que_cabe_numa_folha_nao_e_partido_no_fim_da_folha_do_dia(cliente, logado, hoje, conexao):
+    logado()
+    _registrar(cliente, "98806", "1-10", hoje)
+    _registrar(cliente, "98807", "1-8", hoje)  # só sobram 5 linhas: o load inteiro vai para a folha seguinte do mesmo dia
+    cliente.get("/laudos/recebimento-fcoj")
+    folhas = _folhas(conexao, ["98806", "98807"])
+    assert sorted(len(v) for v in folhas.values()) == [8, 10]
+    assert all(len({l for l, _, _ in v}) == 1 for v in folhas.values())
