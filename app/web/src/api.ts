@@ -57,6 +57,6 @@ export function enviarJson<T>(caminho: string, corpo?: unknown, metodo: "POST" |
 }
 
 /** PUT com um arquivo como corpo (o modelo em PDF do laudo). */
-export function enviarArquivo<T>(caminho: string, arquivo: Blob): Promise<T> {
-  return pedir<T>(caminho, { method: "PUT", body: arquivo, headers: { "Content-Type": arquivo.type || "application/pdf" } }, true);
+export function enviarArquivo<T>(caminho: string, arquivo: Blob, metodo: "PUT" | "POST" = "PUT", tipo = "application/pdf"): Promise<T> {
+  return pedir<T>(caminho, { method: metodo, body: arquivo, headers: { "Content-Type": arquivo.type || tipo } }, true);
 }

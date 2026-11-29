@@ -42,6 +42,7 @@ export interface DefinicaoDePagina {
   grupo: "Geral" | "NFC" | "FCOJ" | "Testes"; // como a lista de páginas agrupa (pedidos de 23 e 24/10)
   oculta?: boolean; // não aparece na lista, mas o endereço continua abrindo (links antigos)
   linkDaLinha?: (linha: Record<string, unknown>) => string; // tocar na linha abre a página do item
+  importar?: "tab" | "coliformes"; // botões Baixar modelo e Importar resultados (29/11): só quem registra resultado
   fixos?: Record<string, string>; // filtro sempre aplicado na API (ex.: uma página por teste, 24/10)
   semResumo?: boolean; // sem o cartão "Por situação" (barras) em cima da tabela (Tanques, 28/11)
   agrupar?: "tanques" | "drops"; // lado a lado (27/11): uma linha por tanque e coleta, as análises em colunas (ladoALado.ts)
@@ -67,12 +68,31 @@ export const VISUAL_DAS_PAGINAS: Record<string, { icone: string; cor: string; ti
 
 export const FABRICAS = ["AQA", "CON", "COL", "UCH", "ITA", "TMG"]; // fábricas travadas (decisão de 14/10)
 
-// uma cor por fábrica, a mesma na tabela e nos gráficos (pedido de 27/10)
+// uma cor por fábrica, a mesma na tabela e nos gráficos (pedido de 27/10). As cores moram em variáveis do tema (paleta.css:
+// --fabrica-1 a --fabrica-6, uma versão para o claro e outra, mais clara, para o escuro); estas são as reservas (testes, sem tema).
 const CORES_DAS_FABRICAS = ["#1f6fb5", "#e08a00", "#0f8b8d", "#7d5ba6", "#c2410c", "#5a6677"];
 export const COR_SEM_FABRICA = "#8a9a2b";
+export const COR_OUTRA_FABRICA = "#7b8494"; // fábrica que não é uma das seis (ex.: vinda de uma importação): cinza, com o próprio nome
+
+/** Nome da variável do tema da fábrica: --fabrica-1..6, --fabrica-outra (sigla desconhecida) ou --fabrica-sem (sem fábrica). */
+function variavelDaFabrica(fabrica: string | null | undefined): string {
+  if (fabrica == null || fabrica === "") return "--fabrica-sem";
+  const i = FABRICAS.indexOf(fabrica);
+  return i < 0 ? "--fabrica-outra" : `--fabrica-${i + 1}`;
+}
+
+/** Para o HTML (style): acompanha o tema sozinho. */
+export function varDaFabrica(fabrica: string | null | undefined): string {
+  const reserva = fabrica == null || fabrica === "" ? COR_SEM_FABRICA : FABRICAS.indexOf(fabrica) < 0 ? COR_OUTRA_FABRICA : CORES_DAS_FABRICAS[FABRICAS.indexOf(fabrica)];
+  return `var(${variavelDaFabrica(fabrica)}, ${reserva})`;
+}
+
+/** Para o canvas dos gráficos (que não entende var()): a cor do tema de agora. */
 export function corDaFabrica(fabrica: string | null | undefined): string {
   const i = FABRICAS.indexOf(fabrica ?? "");
-  return i < 0 ? COR_SEM_FABRICA : CORES_DAS_FABRICAS[i];
+  const reserva = fabrica == null || fabrica === "" ? COR_SEM_FABRICA : i < 0 ? COR_OUTRA_FABRICA : CORES_DAS_FABRICAS[i];
+  if (typeof window === "undefined") return reserva;
+  return getComputedStyle(document.documentElement).getPropertyValue(variavelDaFabrica(fabrica)).trim() || reserva;
 }
 
 export const PAGINAS: DefinicaoDePagina[] = [
@@ -285,6 +305,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     titulo: "TAB",
     fixos: { teste: "TAB" },
     resultado: { tipo: "positivos", teste: "TAB" },
+    importar: "tab",
     descricao: "TAB por composta, lote e tanque: no caldo, estriado, incubado, em confirmação, resultado e próxima etapa.",
     api: "/paginas/testes",
     impressao: "deitado",
@@ -299,6 +320,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "proxima_etapa", rotulo: "Próxima etapa", formato: "data" },
       { chave: "situacao", rotulo: "Situação", formato: "situacao" },
       { chave: "feito_por", rotulo: "Feito por" },
+      { chave: "fonte", rotulo: "Registro" },
     ],
     filtros: [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
@@ -317,6 +339,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     titulo: "Coliformes",
     fixos: { teste: "Coliformes" },
     resultado: { tipo: "positivos", teste: "Coliformes" },
+    importar: "coliformes",
     descricao: "Coliformes por composta e lote: no caldo, estriado, resultado e próxima etapa.",
     api: "/paginas/testes",
     impressao: "deitado",
@@ -331,6 +354,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "proxima_etapa", rotulo: "Próxima etapa", formato: "data" },
       { chave: "situacao", rotulo: "Situação", formato: "situacao" },
       { chave: "feito_por", rotulo: "Feito por" },
+      { chave: "fonte", rotulo: "Registro" },
     ],
     filtros: [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
