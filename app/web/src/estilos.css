@@ -1095,6 +1095,14 @@ a.cartao-pagina:hover {
 .confirmar-exclusao p {
   margin: 0 0 8px;
 }
+/* dentro de tabela que rola de lado (celular): a pergunta fica à vista, não rola junto */
+.tabela-rolavel .confirmar-exclusao {
+  position: sticky;
+  left: 0;
+  width: calc(100vw - 72px);
+  max-width: 100%;
+  box-sizing: border-box;
+}
 .aviso-checkin {
   background: var(--laranja-suave);
   border: 1px solid var(--laranja);
