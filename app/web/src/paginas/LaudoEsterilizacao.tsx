@@ -54,9 +54,8 @@ export const LAUDO_ESTERILIZACAO: ConfigDoLaudo = {
   titulo: "Laudo de ciclos de esterilização",
   rotulo: "Laudo de esterilização",
   explicacao:
-    "As linhas se preenchem sozinhas com o que foi registrado (data, material, ciclo, eficiente e o nome de quem marcou). A assinatura (Visto) é à mão, na folha impressa.",
-  unidade: "linhas",
-  nomes: "esterilizacao",
+    "As linhas se preenchem sozinhas com o que foi registrado (data, material, ciclo, eficiente e o nome de quem registrou o ciclo). A assinatura (Visto) é à mão, na folha impressa.",
+  unidade: "linhas", // sem "Quem vai no laudo": cada linha leva quem registrou o ciclo
 };
 
 export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACAO }: { versao: number; config?: ConfigDoLaudo }) {

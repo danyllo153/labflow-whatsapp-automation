@@ -4,9 +4,10 @@ import { enviarJson, lerJson } from "../api";
 
 /**
  * Quem vai no laudo (086, pedido do Danyllo de 27/11): numa folha em preenchimento, escolher o nome de quem vai em cada
- * data (fluxo laminar, material asséptico, ciclos) ou na folha inteira (recebimento). Cabe mais de uma pessoa (o turno é
- * dividido). Quem marcou entrada no turno nesse dia aparece primeiro, com "no turno". Sem ninguém marcado, o NOME sai em
- * branco (assinatura à mão). Grava a cada toque.
+ * data (fluxo laminar, material asséptico) ou na folha inteira (incubação, meios, recebimento, embarque). Campo de nome único
+ * (`unica`): escolha de uma pessoa só (botão de opção); senão cabem várias (caixas de marcar). Quem marcou entrada no turno
+ * nesse dia aparece primeiro, com "no turno". Sem ninguém marcado, o NOME sai com quem registrou. A assinatura (Visto) nunca é
+ * preenchida. Grava a cada toque.
  */
 
 interface Pessoa {
@@ -24,6 +25,7 @@ export interface NomesDaFolha {
   laudo: string;
   pagina_id: number;
   por: "folha" | "dia";
+  unica?: boolean; // campo de nome único: só uma pessoa
   pode_mudar: boolean;
   pessoas: Pessoa[];
   escolhas: Escolha[];
@@ -46,7 +48,7 @@ export default function NomesNoLaudo({ laudo, paginaId }: { laudo: string; pagin
 
   async function alternar(escolha: Escolha, pessoa: number) {
     if (gravando || !dados?.pode_mudar) return;
-    const pessoas = escolha.pessoas.includes(pessoa) ? escolha.pessoas.filter((p) => p !== pessoa) : [...escolha.pessoas, pessoa];
+    const pessoas = dados.unica ? [pessoa] : escolha.pessoas.includes(pessoa) ? escolha.pessoas.filter((p) => p !== pessoa) : [...escolha.pessoas, pessoa];
     setErro("");
     setGravando(true);
     try {
@@ -76,7 +78,8 @@ export default function NomesNoLaudo({ laudo, paginaId }: { laudo: string; pagin
               return (
                 <label key={p.id} className="marcar">
                   <input
-                    type="checkbox"
+                    type={dados.unica ? "radio" : "checkbox"}
+                    name={dados.unica ? `nome-${escolha.dia ?? "folha"}` : undefined}
                     checked={marcado}
                     disabled={!dados.pode_mudar || gravando}
                     onChange={() => void alternar(escolha, p.id)}
@@ -86,7 +89,7 @@ export default function NomesNoLaudo({ laudo, paginaId }: { laudo: string; pagin
                 </label>
               );
             })}
-            {escolha.pessoas.length === 0 && <p className="texto-secundario">Ninguém marcado: o nome sai em branco.</p>}
+            {escolha.pessoas.length === 0 && <p className="texto-secundario">Ninguém marcado: o nome sai com quem registrou.</p>}
           </fieldset>
         );
       })}

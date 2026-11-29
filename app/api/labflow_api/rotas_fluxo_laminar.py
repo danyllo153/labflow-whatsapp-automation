@@ -235,7 +235,7 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
     ).fetchall()
     for n, (dia, *valores, quem) in enumerate(linhas):
         textos = [dia.strftime("%d.%m.%Y"), *(_no_laudo(c, v, dia, hoje) for c, v in zip(CAMPOS, valores)),
-                  nomes_laudo.no_pdf(con, "fluxo-laminar", pagina_id, dia, laudo_esterilizacao.primeiro_nome(quem))]
+                  nomes_laudo.no_pdf(con, "fluxo-laminar", pagina_id, dia, [laudo_esterilizacao.primeiro_nome(quem)])]
         for i, texto in enumerate(textos):
             celulas.append(TABELA.celula(texto, n, i, tamanho=11))
     return laudos.preencher(modelo, DEMONSTRACAO, celulas)  # o traço da folha impressa é do motor (laudos.baixar_pdf)

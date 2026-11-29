@@ -638,8 +638,8 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
         if nome and nome not in analistas:
             analistas.append(nome)
-    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou (na Lite, em branco)
-    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, ", ".join(analistas), juntar=", "):
+    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou
+    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
         celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
     return laudos.preencher(modelo, _demonstracao, celulas)
@@ -720,7 +720,7 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
         nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
         if nome and nome not in analistas:
             analistas.append(nome)
-    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO_NFC, pagina_id, None, ", ".join(analistas), juntar=", "):
+    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO_NFC, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
         celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
     return laudos.preencher(modelo, _demonstracao, celulas)

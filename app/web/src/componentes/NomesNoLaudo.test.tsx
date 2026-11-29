@@ -31,7 +31,7 @@ describe("Quem vai no laudo (086)", () => {
     });
     render(<NomesNoLaudo laudo="fluxo-laminar" paginaId={7} />);
     expect(await screen.findByText("20/10/2026")).toBeInTheDocument();
-    expect(screen.getByText("Ninguém marcado: o nome sai em branco.")).toBeInTheDocument();
+    expect(screen.getByText("Ninguém marcado: o nome sai com quem registrou.")).toBeInTheDocument();
     const caixas = screen.getAllByRole("checkbox");
     expect(caixas[0].closest("label")).toHaveTextContent("Bruno Lima"); // estava no turno: vem primeiro
     expect(caixas[0].closest("label")).toHaveTextContent("no turno");
@@ -51,5 +51,24 @@ describe("Quem vai no laudo (086)", () => {
     expect(await screen.findByText("Folha inteira")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Ana Souza/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Ana Souza/ })).toBeDisabled();
+  });
+});
+
+describe("Campo de nome único", () => {
+  it("mostra botões de opção (uma pessoa só) e grava só a escolhida", async () => {
+    const api = servidorFalso({
+      "GET /laudos-nomes/fluxo-laminar/7": () => ({ status: 200, corpo: { ...FOLHA, unica: true } }),
+      "PUT /laudos-nomes/fluxo-laminar/7": (c) => ({
+        status: 200,
+        corpo: { ...FOLHA, unica: true, escolhas: [{ ...FOLHA.escolhas[0], pessoas: c.pessoas }] },
+      }),
+    });
+    render(<NomesNoLaudo laudo="fluxo-laminar" paginaId={7} />);
+    expect(await screen.findByText("20/10/2026")).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("radio", { name: /Ana Souza/ }));
+    expect(await screen.findByRole("radio", { name: /Ana Souza/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: /Bruno Lima/ }));
+    expect(api.chamadas.filter((c) => c.rota === "PUT /laudos-nomes/fluxo-laminar/7").map((c) => c.corpo.pessoas)).toEqual([[1], [2]]);
   });
 });

@@ -333,7 +333,7 @@ def baixar_pdf(
     _da_pagina(con, pagina_id)
     dias = [
         {"dia": d, "ponteiras": p, "agua_diluicao": a, "placas": pl, "meios": m, "ct": ct or "", "bl": bl or "",
-         "analista": nomes_laudo.no_pdf(con, laudo.NOME_DO_MODELO, pagina_id, d, laudo_esterilizacao.primeiro_nome(quem))}
+         "analista": nomes_laudo.no_pdf(con, laudo.NOME_DO_MODELO, pagina_id, d, [laudo_esterilizacao.primeiro_nome(quem)])}
         for d, p, a, pl, m, ct, bl, quem in con.execute(
             """
             SELECT m.dia, m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario)

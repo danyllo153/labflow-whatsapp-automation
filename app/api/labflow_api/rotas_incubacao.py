@@ -37,7 +37,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from labflow_api import laudos, nomes_laudo, rotas_turno
+from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_meios import lote_em_uso
@@ -350,9 +350,23 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
     if laudos.finalizada(con, pagina_id):
         fechar, riscos = encerramento(usados)
         celulas += fechar
-    # o Nome do rodapé: quem foi escolhido para a folha (086); sem escolha, em branco como sempre foi
+    # o Nome do rodapé: quem foi escolhido para a folha (086); sem escolha, quem marcou entrada no turno nos dias da folha (o primeiro).
+    # O Visto fica em branco (assinatura à mão).
+    quem = [
+        laudo_esterilizacao.primeiro_nome(n)
+        for (n,) in con.execute(
+            """
+            SELECT coalesce(nullif(trim(u.nome), ''), c.usuario)
+            FROM app.entradas_turno t JOIN usuarios u ON u.id = t.usuario_id LEFT JOIN app.credenciais c ON c.usuario_id = u.id
+            WHERE t.dia BETWEEN (SELECT min(dia) FROM app.incubacao_dias WHERE pagina_id = %(p)s)
+                            AND (SELECT max(dia) FROM app.incubacao_dias WHERE pagina_id = %(p)s)
+            GROUP BY u.id, u.nome, c.usuario ORDER BY min(t.entrada)
+            """,
+            {"p": pagina_id},
+        )
+    ]
     nome = laudos.depois_do_rotulo(
-        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, ""), LINHA_DO_NOME, abaixo_de=TABELA.base
+        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, quem), LINHA_DO_NOME, abaixo_de=TABELA.base
     )
     if nome:
         celulas.append(nome)

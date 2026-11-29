@@ -20,7 +20,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from labflow_api import laudos, nomes_laudo, rotas_turno
+from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
@@ -349,8 +349,20 @@ def _gerar(meio: str):
         ):
             for coluna, texto in enumerate((recebido.strftime("%d.%m.%Y"), meio.upper() if meio == "Wort" else meio, lote, conservacao, ph, obs or "-")):
                 celulas.append(TABELA.celula(texto, n, coluna, tamanho=9))
+        # Responsável / Analista: quem foi escolhido; sem escolha, quem cadastrou os lotes da folha (o primeiro). Sem Visto aqui.
+        quem = [
+            laudo_esterilizacao.primeiro_nome(n)
+            for (n,) in con.execute(
+                """
+                SELECT coalesce(nullif(trim(u.nome), ''), c.usuario)
+                FROM app.lotes_meio l JOIN usuarios u ON u.id = l.cadastrado_por LEFT JOIN app.credenciais c ON c.usuario_id = u.id
+                WHERE l.pagina_id = %s AND l.excluido_em IS NULL GROUP BY u.id, u.nome, c.usuario ORDER BY min(l.cadastrado_em), min(l.id)
+                """,
+                (pagina_id,),
+            )
+        ]
         analista = laudos.depois_do_rotulo(
-            modelo, ("Responsável", "Analista"), nomes_laudo.no_pdf(con, f"meios-{meio}", pagina_id, None, ""),
+            modelo, ("Responsável", "Analista"), nomes_laudo.no_pdf(con, f"meios-{meio}", pagina_id, None, quem),
             LINHA_DO_ANALISTA, abaixo_de=TABELA.base,
         )
         if analista:

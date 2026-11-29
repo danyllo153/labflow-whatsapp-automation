@@ -361,8 +361,8 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
         nome = laudo_esterilizacao.primeiro_nome(d[9]) if d[9] else ""
         if nome and nome not in analistas:
             analistas.append(nome)
-    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou as amostras (na Lite, em branco)
-    if texto := nomes_laudo.no_pdf(con, "embarque-fcoj", pagina_id, None, ", ".join(analistas), juntar=", "):
+    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou as amostras
+    if texto := nomes_laudo.no_pdf(con, "embarque-fcoj", pagina_id, None, analistas):
         celulas.append(laudos.Celula(texto, 140.0, 560.0, 436.0, 452.0, centro=False))
     return laudos.preencher(modelo, DEMO_EMB, celulas)
 
