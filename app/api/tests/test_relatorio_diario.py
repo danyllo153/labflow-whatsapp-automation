@@ -38,45 +38,45 @@ def test_faixas_de_lotes_como_na_planilha():
 
 
 def test_recebimento_agrupa_por_load_e_ok_quando_tudo_dentro_do_limite():
-    conc = [_r("Recebimento", "C.T 48h", "43636", n) for n in range(16, 23)] + [
-        _r("Recebimento", "C.T 48h", "43639", n) for n in (13, 14, 16, 17, 18, 19, 20)
+    conc = [_r("Recebimento", "C.T 48h", "90001", n) for n in range(16, 23)] + [
+        _r("Recebimento", "C.T 48h", "90002", n) for n in (13, 14, 16, 17, 18, 19, 20)
     ]
     a = _aba(conc, [])
-    assert a["D4"].value == "43636 (16-22); 43639 (13,14,16-20)"
+    assert a["D4"].value == "90001 (16-22); 90002 (13,14,16-20)"
     assert a["E4"].value == "ok"
     assert (a["D5"].value, a["E5"].value) == ("-", "-")  # sem nada naquele dia
 
 
 def test_so_conta_o_que_teve_a_leitura_lancada():
-    a = _aba([_r("Recebimento", "B.L 72h", "43636", 1, lido=False)], [])
+    a = _aba([_r("Recebimento", "B.L 72h", "90001", 1, lido=False)], [])
     assert (a["D5"].value, a["E5"].value) == ("-", "-")
 
 
 def test_item_fora_do_limite_vem_com_o_resultado():
-    conc = [_r("Recebimento", "B.L 72h", "43599", n, alarme=(n == 6), resultado=("250" if n == 6 else "<10")) for n in (4, 5, 6)]
+    conc = [_r("Recebimento", "B.L 72h", "90003", n, alarme=(n == 6), resultado=("250" if n == 6 else "<10")) for n in (4, 5, 6)]
     a = _aba(conc, [])
-    assert a["D5"].value == "43599 (4-6)" and a["E5"].value == "43599 (6) = 250"
+    assert a["D5"].value == "90003 (4-6)" and a["E5"].value == "90003 (6) = 250"
 
 
 def test_tab_positivo_e_coliformes_com_composta_por_parentese():
     conc = [
-        _r("Recebimento", "TAB", "43599", lotes=[9, 13], alarme=True),
-        _r("Recebimento", "TAB", "43599", lotes=[14, 15, 16, 17, 18], alarme=True),
-        _r("Recebimento", "Coliformes", "43600", lotes=[1, 2, 3], alarme=True),
+        _r("Recebimento", "TAB", "90003", lotes=[9, 13], alarme=True),
+        _r("Recebimento", "TAB", "90003", lotes=[14, 15, 16, 17, 18], alarme=True),
+        _r("Recebimento", "Coliformes", "90006", lotes=[1, 2, 3], alarme=True),
     ]
     a = _aba(conc, [])
-    assert a["D7"].value == "43599 (9,13)(14-18)" and a["E7"].value == "43599 (9,13)(14-18) = TAB+"
-    assert a["E8"].value == "43600 (1-3) = Coliformes totais +"
-    ok = _aba([_r("Recebimento", "TAB", "43601", lotes=[1, 2])], [])
+    assert a["D7"].value == "90003 (9,13)(14-18)" and a["E7"].value == "90003 (9,13)(14-18) = TAB+"
+    assert a["E8"].value == "90006 (1-3) = Coliformes totais +"
+    ok = _aba([_r("Recebimento", "TAB", "90007", lotes=[1, 2])], [])
     assert ok["E7"].value == "ok"
 
 
 def test_embarque_com_navio_e_amostras():
-    conc = [_r("Embarque", "C.T 48h", "43641", n, onde="O.Sea 06 linha 1 fase 1") for n in range(1, 6)] + [
-        _r("Embarque", "C.T 48h", "43637", n, onde="O.Sea 06 linha 2 fase 1") for n in range(1, 6)
+    conc = [_r("Embarque", "C.T 48h", "90004", n, onde="Navio Teste 001 linha 1 fase 1") for n in range(1, 6)] + [
+        _r("Embarque", "C.T 48h", "90005", n, onde="Navio Teste 001 linha 2 fase 1") for n in range(1, 6)
     ]
     a = _aba(conc, [])
-    assert a["D12"].value == "O.Sea 06 - 43641 (A1-A5); 43637 (A1-A5)"
+    assert a["D12"].value == "Navio Teste 001 - 90004 (A1-A5); 90005 (A1-A5)"
     assert a["E12"].value == "ok"
 
 
@@ -84,14 +84,14 @@ def test_nfc_tank_farm_navio_e_drops():
     nfc = [
         _n("Tank farm", "Normal", "C.T 48h", "12"),
         _n("Tank farm", "Normal", "C.T 48h", "13", nao_ok=True, contagem="250, <1, <1"),
-        _n("Navio", "Normal", "B.L 72h", "1A", navio="O. Sun 156"),
-        _n("Navio", "Normal", "B.L 72h", "1F", navio="O. Sun 156"),
+        _n("Navio", "Normal", "B.L 72h", "1A", navio="Navio Teste 002"),
+        _n("Navio", "Normal", "B.L 72h", "1F", navio="Navio Teste 002"),
         _n("Tank farm", "Drops", "Drop 5", "20"),
     ]
     fin = {"desvios": [{"bloco": "Tank farm", "linha": "Drop 5", "tanque": "20", "navio": None, "drop_hoje": True}]}
     a = _aba([], nfc, fin)
     assert a["D21"].value == "12, 13" and a["E21"].value == "13 = 250, <1, <1"
-    assert a["D44"].value == "O. Sun 156 (1A,1F)" and a["E44"].value == "ok"
+    assert a["D44"].value == "Navio Teste 002 (1A,1F)" and a["E44"].value == "ok"
     assert a["D35"].value == "20" and a["E35"].value == "20 = acima do limite"  # drop não ok pelo desvio aberto
     assert (a["D28"].value, a["E28"].value) == ("-", "-")
 

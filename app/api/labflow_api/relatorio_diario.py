@@ -76,7 +76,7 @@ def faixas(numeros: list[int] | None, prefixo: str = "") -> str:
 
 
 def _navio(onde: str) -> str:
-    """"O.Sea 06 linha 1 fase 2" -> "O.Sea 06"."""
+    """"Navio Teste 001 linha 1 fase 2" -> "Navio Teste 001"."""
     return (onde or "").split(" linha ")[0].strip()
 
 
@@ -88,7 +88,7 @@ def _por_load(linhas: list[dict]) -> dict[tuple[str, str], list[dict]]:
 
 
 def _com_navio(textos: list[tuple[str, str]]) -> str:
-    """[(navio, "load (lotes)")...] -> "O.Sea 06 - 43641 (A1-A5); 43637 (A1-A5)"; sem navio (recebimento): só os loads."""
+    """[(navio, "load (lotes)")...] -> "Navio Teste 001 - 90004 (A1-A5); 90005 (A1-A5)"; sem navio (recebimento): só os loads."""
     saida, atual = [], None
     for navio, texto in textos:
         if navio and navio != atual:
@@ -118,7 +118,7 @@ def celulas_fcoj(linha: str, lista: list[dict], bloco: str) -> tuple[str, str]:
                 if r["alarme"]:
                     por_valor.setdefault(str(r["resultado"]).replace(".", ","), []).append(r["numero"])
             fora += [(navio, f"{load} ({faixas(ns, prefixo)}) = {valor}") for valor, ns in por_valor.items()]
-    else:  # TAB, Coliformes, Howard: uma composta por parêntese, "43599 (9,13)(14-18)"
+    else:  # TAB, Coliformes, Howard: uma composta por parêntese, "90003 (9,13)(14-18)"
         for (navio, load), rs in _por_load(lista).items():
             par = "".join(f"({faixas(r['lotes'], prefixo)})" for r in rs)
             itens.append((navio, f"{load} {par}"))
