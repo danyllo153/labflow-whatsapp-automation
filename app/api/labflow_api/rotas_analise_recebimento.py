@@ -293,6 +293,9 @@ class Registro(BaseModel):
     # As compostas entram no próprio registro (25/10): None = as recomendadas (~5 lotes por composta), "" = nenhuma agora,
     # ou o que o analista escreveu, ex.: "(1-5)(6-10)". Elas se criam no mesmo Confirmar, pela criar_compostas da 043.
     compostas: str | None = Field(default=None, max_length=300)
+    # A caixa do ARQUIVO de contra-amostra de recebimento (121 a 153): os lotes deste registro entram nela, no mesmo Confirmar,
+    # pela arquivo_arquivar_recebimento da 105 (a mesma do Arquivo). None = sem caixa, nada muda.
+    caixa: int | None = Field(default=None, ge=1, le=9999)
 
 
 class Resposta(BaseModel):
@@ -306,12 +309,34 @@ class Resposta(BaseModel):
     pulados: list[int] = []  # no registrar: os lotes do load que ficam para trás, sem chegar, com este registro
     compostas: str = ""  # no registrar: as compostas usadas ("(1-5)(6-10)"), já com o que o analista mudou
     texto_compostas: str = ""  # o texto da criar_compostas (prévia ou o que foi criado)
+    texto_caixa: str = ""  # o texto do arquivamento na caixa (prévia ou o que foi arquivado)
+
+
+def _arquivar_na_caixa(con: psycopg.Connection, quem: int, pedido: Registro, args: tuple) -> str:
+    """Põe os lotes deste registro na caixa do arquivo de contra-amostra de recebimento (a função do Arquivo, a mesma da tela
+    /arquivo): a caixa tem de existir (121 a 153) e o lote não pode já estar em outra caixa; senão recusa tudo com a mensagem do
+    Arquivo e o registro não é gravado. Na prévia, grava e desfaz (savepoint) só para ler o texto."""
+    sql = "SELECT arquivo_arquivar_recebimento(%s, %s, %s, %s, %s, NULL, %s)"
+    valores = (quem, pedido.load, pedido.item, _lotes(pedido.lotes), pedido.caixa)
+    try:
+        if pedido.previa:
+            with con.transaction(force_rollback=True):
+                con.execute("SELECT registrar_recebimento(%s, %s, %s, %s, %s, %s, false, false)", args)
+                return con.execute(sql, (*valores, True)).fetchone()[0]["texto"]
+        return con.execute(sql, (*valores, False)).fetchone()[0]["texto"]
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
 
 
 @roteador.post("/registrar", response_model=Resposta)
 def registrar(
     pedido: Registro, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Resposta:
+    with con.transaction():  # tudo ou nada: a caixa recusada desfaz o registro dos lotes, das compostas e do arquivamento
+        return _registrar(pedido, pessoa, con)
+
+
+def _registrar(pedido: Registro, pessoa: PessoaLogada, con: psycopg.Connection) -> Resposta:
     if pedido.data > _hoje(con):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data do recebimento não pode ser depois de hoje.")
     args = (pessoa.usuario_id, pedido.load, pedido.item, pedido.fabrica, _lotes(pedido.lotes), pedido.data)
@@ -330,6 +355,9 @@ def registrar(
                 raise _recusa_do_banco(erro) from None
         else:
             texto_compostas = _chamar(con, sql, (pessoa.usuario_id, pedido.load, pedido.item, Jsonb(grupos), False))["texto"]
+    texto_caixa = ""
+    if pedido.caixa is not None:
+        texto_caixa = _arquivar_na_caixa(con, pessoa.usuario_id, pedido, args)
     ja, dispensados = con.execute(
         """
         SELECT array_agg(r.lote), (SELECT array_agg(d.lote) FROM app.pulos_dispensados d WHERE d.load_id = l.id)
@@ -341,7 +369,7 @@ def registrar(
     return Resposta(ok=r["ok"], previa=r["previa"], texto=r["texto"], novos=r.get("novos", []), repetidos=r.get("repetidos", []),
                     gravados=len(r.get("novos", [])) if not r["previa"] else 0,
                     pulados=[n for n in lotes_que_faltam([*(ja or []), *r.get("novos", [])]) if n not in (dispensados or [])],
-                    compostas=_texto_grupos(grupos), texto_compostas=texto_compostas)
+                    compostas=_texto_grupos(grupos), texto_compostas=texto_compostas, texto_caixa=texto_caixa)
 
 
 class Dispensa(BaseModel):
@@ -621,13 +649,20 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         """,
         (pagina_id,),
     ).fetchall()
+    caixas: dict[tuple[int, int], int] = {}  # (load, lote) -> caixa do arquivo de contra-amostra (ainda em uso)
+    for load_id, caixa, lotes in con.execute(
+        "SELECT load_id, caixa, lotes FROM arquivo_recebimento WHERE descartado_em IS NULL AND load_id = ANY(%s)",
+        ([l[0] for l in linhas],),
+    ):
+        caixas.update({(load_id, n): caixa for n in lotes})
     celulas, anterior, analistas = [], (None, None), []
     for n, (load_id, load, fab, item, lote, recebido, leituras, todos, quem) in enumerate(linhas):
         primeira = load_id != anterior[0]
         leituras = leituras or {}
         faltam = lotes_que_faltam(todos or []) if primeira else []
         textos = [
-            load if primeira else "", (fab or "") if primeira else "", item if primeira else "", str(lote),
+            load if primeira else "", (fab or "") if primeira else "", item if primeira else "",
+            f"{lote} *CX:{caixas[(load_id, lote)]}" if (load_id, lote) in caixas else str(lote),  # *CX:123 = caixa do arquivo
             recebido.strftime("%d.%m.%y") if primeira or recebido != anterior[1] else "",
             *(_texto(leituras.get(cod)) or "" for cod in ANALISES),
             ("* " + ", ".join(map(str, faltam))) if faltam else "",

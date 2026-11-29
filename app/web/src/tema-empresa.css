@@ -842,3 +842,9 @@ textarea:focus {
   align-items: flex-end;
   flex-wrap: wrap;
 }
+
+/* Recebimento FCOJ > Registrar: o campo Caixa ao lado de Compostas, curto */
+:root .conteudo .campo-caixa {
+  flex: 0 1 110px;
+  min-width: 90px;
+}

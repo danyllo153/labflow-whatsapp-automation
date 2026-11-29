@@ -85,6 +85,7 @@ interface Resposta {
   pulados?: number[];
   compostas?: string; // no registrar: as compostas que vão junto ("(1-5)(6-10)")
   texto_compostas?: string;
+  texto_caixa?: string; // no registrar: o arquivamento dos lotes na caixa da contra-amostra
 }
 
 /** "3, 4" -> o aviso de amostra pulada (pedido de 24/10): chegou lote depois, mas estes ainda não. */
@@ -402,7 +403,7 @@ function Pulo({ pulo, pode, aoDispensar }: { pulo: Painel["pulados"][number]; po
 /** Registrar o recebimento com as compostas juntas (25/10): a prévia já mostra as compostas recomendadas (~5 lotes por
  * composta) no campo ao lado; o analista olha, muda se quiser (ou apaga para não criar agora) e um Confirmar grava tudo. */
 function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ load: "", item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo() });
+  const [campos, setCampos] = useState({ load: "", item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo(), caixa: "" });
   const [compostas, setCompostas] = useState<string | null>(null); // null = as recomendadas
   const [previa, setPrevia] = useState<Resposta | null>(null);
   const [feito, setFeito] = useState("");
@@ -415,9 +416,9 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
     setEnviando(true);
     setErro("");
     try {
-      const r = await enviarJson<Resposta>("/analises/recebimento-fcoj/registrar", { ...campos, compostas, previa: !confirmar });
+      const r = await enviarJson<Resposta>("/analises/recebimento-fcoj/registrar", { ...campos, caixa: campos.caixa.trim() ? Number(campos.caixa) : null, compostas, previa: !confirmar });
       if (confirmar) {
-        const texto = [r.texto, r.texto_compostas].filter(Boolean).join(" ");
+        const texto = [r.texto, r.texto_compostas, r.texto_caixa].filter(Boolean).join(" ");
         setFeito(r.pulados && r.pulados.length > 0 ? `${texto} ⚠️ ${avisoDePulo(r.pulados)}` : texto);
         setPrevia(null);
         setCampos({ ...campos, load: "", lotes: "" });
@@ -489,6 +490,18 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
             onChange={(e) => (setCompostas(e.target.value), setPrevia(null))}
           />
         </label>
+        <label className="campo campo-caixa">
+          Caixa
+          <input
+            maxLength={4}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={campos.caixa}
+            placeholder="opcional"
+            title="Número da caixa do arquivo de contra-amostra de recebimento (121 a 153). Os lotes entram nela no Arquivo."
+            onChange={mudar("caixa")}
+          />
+        </label>
       </div>
       {erro && (
         <p className="mensagem-erro" role="alert">
@@ -500,6 +513,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
           <strong>O que vai ser criado</strong>
           <p>{previa.texto}</p>
           {previa.texto_compostas ? <p>{previa.texto_compostas}</p> : <p className="texto-secundario">Sem compostas agora.</p>}
+          {previa.texto_caixa && <p>{previa.texto_caixa}</p>}
           {previa.pulados && previa.pulados.length > 0 && <p className="aviso-pulo-texto">⚠️ {avisoDePulo(previa.pulados)}</p>}
           <div className="botoes-lado">
             <button type="button" className="botao botao-principal" disabled={enviando || previa.texto.includes("nada novo")} onClick={() => void enviar(true)}>

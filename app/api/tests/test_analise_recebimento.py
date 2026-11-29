@@ -257,3 +257,39 @@ def test_registrar_sem_compostas_quando_o_analista_apaga(cliente, logado, hoje):
     r = cliente.post(f"{URL}/registrar", json={**pedido, "previa": False}).json()
     assert r["gravados"] == 3 and r["compostas"] == "" and r["texto_compostas"] == ""
     assert cliente.get(f"{URL}/compostas", params={"busca": "98732"}).json()[0]["n_livres"] == 3
+
+
+def test_caixa_no_registro_liga_os_lotes_ao_arquivo_e_marca_o_laudo(cliente, logado, hoje, conexao):
+    """O campo Caixa: os lotes do registro entram na caixa do arquivo de contra-amostra de recebimento (a mesma função do
+    Arquivo), com registrado_por = quem estava logado, e o laudo marca "*CX:n" na célula do lote."""
+    import io
+
+    from pypdf import PdfReader
+
+    logado()
+    pedido = {"load": "98711", "item": "99902", "fabrica": "aqa", "lotes": "1-3", "data": str(hoje), "caixa": 121}
+    previa = cliente.post(f"{URL}/registrar", json=pedido).json()
+    assert previa["previa"] and "Caixa 121" in previa["texto_caixa"]
+    assert conexao.execute("SELECT count(*) FROM arquivo_recebimento").fetchone()[0] == 0  # a prévia não grava
+    r = cliente.post(f"{URL}/registrar", json={**pedido, "previa": False})
+    assert r.status_code == 200 and r.json()["gravados"] == 3 and "Caixa 121" in r.json()["texto_caixa"]
+    caixa, lotes, por = conexao.execute("SELECT caixa, lotes, registrado_por FROM arquivo_recebimento").fetchone()
+    assert (caixa, lotes) == (121, [1, 2, 3]) and por is not None
+    itens = conexao.execute("SELECT caixa FROM vw_arquivo_itens WHERE caixa_tipo = 'recebimento' AND load = '98711'").fetchall()
+    assert itens and all(i[0] == 121 for i in itens)  # aparece dentro da caixa no Arquivo (e vai para a contra-amostra)
+    pagina = cliente.get("/laudos/recebimento-fcoj").json()["paginas"][0]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/recebimento-fcoj/{pagina['id']}/pdf").content)).pages[0].extract_text()
+    assert "*CX:121" in texto
+
+
+def test_caixa_inexistente_ou_lote_ja_arquivado_recusa_e_nao_grava(cliente, logado, hoje, conexao):
+    logado()
+    pedido = {"load": "98712", "item": "99902", "fabrica": "aqa", "lotes": "1-2", "data": str(hoje), "previa": False}
+    r = cliente.post(f"{URL}/registrar", json={**pedido, "caixa": 999})
+    assert r.status_code == 422 and "caixas do recebimento" in r.json()["detail"]
+    assert cliente.get(f"{URL}/resultados", params={"busca": "98712"}).json()["total"] == 0  # nada ficou gravado
+    assert cliente.post(f"{URL}/registrar", json={**pedido, "caixa": 122}).status_code == 200
+    r = cliente.post(f"{URL}/registrar", json={**pedido, "lotes": "2-3", "caixa": 123})  # o lote 2 já está na caixa 122
+    assert r.status_code == 422 and "caixa 122" in r.json()["detail"]
+    assert cliente.post(f"{URL}/registrar", json={**pedido, "load": "98713"}).status_code == 200  # sem caixa: nada muda
+    assert conexao.execute("SELECT count(*) FROM arquivo_recebimento").fetchone()[0] == 1
