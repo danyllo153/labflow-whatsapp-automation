@@ -819,3 +819,14 @@ textarea:focus {
   flex: 0 0 96px;
   min-height: 96px;
 }
+
+/* aviso do laudo sem o modelo oficial enviado (sai numa tabela de demonstração) */
+:root .aviso-modelo {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--tema-laranja, #f59e0b);
+  border-radius: 6px;
+  background: var(--pendente-fundo, #fff4dc);
+  color: var(--pendente-texto, #6b4300);
+  font-weight: 600;
+}

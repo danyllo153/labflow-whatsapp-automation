@@ -170,6 +170,11 @@ describe("Laudo de esterilização (APP-035)", () => {
     expect(api.vezes("PUT /esterilizacao/laudos/modelo")).toBe(1);
   });
 
+  it("sem o modelo oficial avisa no topo; com o modelo enviado o aviso some", async () => {
+    abrir({ "GET /esterilizacao/laudos": () => ({ status: 200, corpo: { ...LAUDOS, modelo_enviado: false, modelo_enviado_em: null } }) });
+    expect(await screen.findByRole("status")).toHaveTextContent("Sem o modelo oficial: envie o PDF do laudo");
+  });
+
   it("vários materiais no mesmo ciclo: um toque em cada e um Registrar só", async () => {
     const api = abrir({ "POST /esterilizacao": () => ({ status: 201, corpo: BASE }) }, "/esterilizacao");
     const form = await screen.findByRole("form", { name: "Registrar esterilização" });

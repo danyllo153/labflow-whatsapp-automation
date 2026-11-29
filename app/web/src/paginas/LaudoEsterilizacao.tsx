@@ -130,6 +130,11 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
         {config.titulo} <span className="contador">{pendentes.length}</span>
       </h2>
       <p className="texto-secundario">{config.explicacao}</p>
+      {!dados.modelo_enviado && (
+        <p className="aviso-modelo" role="status">
+          Sem o modelo oficial: {dados.pode_enviar_modelo ? "envie o PDF do laudo" : "peça ao administrador para enviar o PDF do laudo"}. O PDF sai numa tabela de demonstração.
+        </p>
+      )}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
