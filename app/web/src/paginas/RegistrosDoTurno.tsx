@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../api";
+import BotaoExcluir from "../componentes/BotaoExcluir";
 
 /**
  * "Atividades realizadas" e linha do tempo do turno (APP-033): o que o laboratório fez, com quem e a que horas.
@@ -70,15 +71,6 @@ export default function RegistrosDoTurnoCartao() {
     }
   }
 
-  async function excluir(id: number) {
-    setErro("");
-    try {
-      setDados(await enviarJson<RegistrosDoTurno>(`/turno/registros/${id}`, undefined, "DELETE"));
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível excluir.");
-    }
-  }
-
   if (!dados) return null;
   const pessoas = [...new Set(dados.itens.map((r) => r.quem))];
   const itens = pessoa ? dados.itens.filter((r) => r.quem === pessoa) : dados.itens;
@@ -129,9 +121,7 @@ export default function RegistrosDoTurnoCartao() {
               <span className="texto-secundario quem-registro">{r.quem}</span>
               <span className="hora-registro">{r.quando}</span>
               {r.pode_excluir && r.id !== null && (
-                <button type="button" className="link-botao" aria-label={`Excluir: ${r.texto}`} onClick={() => void excluir(r.id as number)}>
-                  Excluir
-                </button>
+                <BotaoExcluir tipo="registros_turno" id={r.id} oQue={`a anotação "${r.texto}"`} aoExcluir={() => void carregar()} />
               )}
             </li>
           ))}

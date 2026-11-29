@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
+import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
@@ -185,7 +186,7 @@ export default function AguaConsumo() {
           {escolha === "Navio" && <HistoricoDosNavios dados={dados} versao={versao} />}
         </>
       )}
-      {dados && aba === "coletas" && <ListaDeColetas coletas={daEscolha} pode={dados.pode_lancar} aoMudar={mudou} />}
+      {dados && aba === "coletas" && <ListaDeColetas coletas={daEscolha} pode={dados.pode_lancar} aoExcluir={() => void carregar().then(() => setVersao((v) => v + 1))} />}
       {dados?.pode_lancar && aba === "laudo" && laudosDe(escolha, tipo).map((l) => <LaudoEsterilizacao key={l.base} versao={versao} config={l} />)}
       {dados?.pode_configurar && aba === "pontos" && (
         <>
@@ -314,30 +315,20 @@ function resumo(r: Resultado, tipo: Tipo): string {
   return `C.T ${r.ct ?? "…"} · B.L ${r.bl ?? "…"} · Colif. ${pa(r.coliformes)} · E.coli ${pa(r.ecoli)}${fq}`;
 }
 
-function ListaDeColetas({ coletas, pode, aoMudar }: { coletas: Coleta[]; pode: boolean; aoMudar: (d: AguaDeConsumo) => void }) {
+function ListaDeColetas({ coletas, pode, aoExcluir }: { coletas: Coleta[]; pode: boolean; aoExcluir: () => void }) {
   return (
     <div className="cartao" aria-label="Coletas da água de consumo">
       <h2>
         Coletas dos últimos 60 dias <span className="contador">{coletas.length}</span>
       </h2>
-      {coletas.length === 0 ? <p className="texto-secundario">Nenhuma coleta registrada.</p> : coletas.map((c) => <CartaoDaColeta key={c.id} coleta={c} pode={pode} aoMudar={aoMudar} />)}
+      {coletas.length === 0 ? <p className="texto-secundario">Nenhuma coleta registrada.</p> : coletas.map((c) => <CartaoDaColeta key={c.id} coleta={c} pode={pode} aoExcluir={aoExcluir} />)}
     </div>
   );
 }
 
-function CartaoDaColeta({ coleta, pode, aoMudar }: { coleta: Coleta; pode: boolean; aoMudar: (d: AguaDeConsumo) => void }) {
+function CartaoDaColeta({ coleta, pode, aoExcluir }: { coleta: Coleta; pode: boolean; aoExcluir: () => void }) {
   const [excluindo, setExcluindo] = useState(false);
-  const [motivo, setMotivo] = useState("");
-  const [erro, setErro] = useState("");
   const quando = `${dm(coleta.dia)} ${coleta.hora}`;
-  async function excluir() {
-    setErro("");
-    try {
-      aoMudar(await enviarJson<AguaDeConsumo>(`/aguas/consumo/coletas/${coleta.id}/excluir`, { motivo }));
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
-    }
-  }
   return (
     <details className="coleta-agua">
       <summary>
@@ -355,21 +346,7 @@ function CartaoDaColeta({ coleta, pode, aoMudar }: { coleta: Coleta; pode: boole
       </ul>
       {pode &&
         (excluindo ? (
-          <div className="corrigir-horario" role="group" aria-label={`Excluir a coleta de ${quando}`}>
-            <label className="campo">
-              Motivo da exclusão (a coleta sai da lista e do laudo, mas fica guardada)
-              <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-            </label>
-            {erro && <p className="mensagem-erro">{erro}</p>}
-            <div className="botoes-lado">
-              <button type="button" className="botao botao-principal" onClick={() => void excluir()}>
-                Excluir a coleta
-              </button>
-              <button type="button" className="botao botao-simples" onClick={() => setExcluindo(false)}>
-                Cancelar
-              </button>
-            </div>
-          </div>
+          <ConfirmarExclusao tipo="coletas_agua_consumo" id={coleta.id} oQue={`a coleta de ${quando}`} aoExcluir={aoExcluir} aoCancelar={() => setExcluindo(false)} />
         ) : (
           <button type="button" className="link-botao" aria-label={`Excluir a coleta de ${quando}`} onClick={() => setExcluindo(true)}>
             Excluir

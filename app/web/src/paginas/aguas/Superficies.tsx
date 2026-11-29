@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 
 import { enviarJson, lerJson } from "../../api";
+import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
@@ -54,9 +55,10 @@ export function LeituraDasSuperficies({ tipo }: { tipo: Tipo }) {
   const [dados, setDados] = useState<Superficies | null>(null);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
-  useEffect(() => {
+  const recarregar = useCallback(() => {
     lerJson<Superficies>(`/aguas/superficies?tipo=${tipo}`).then(setDados, (e) => setErro(mensagem(e, "Não foi possível carregar as coletas.")));
   }, [tipo]);
+  useEffect(recarregar, [recarregar]);
   const pendentes = (dados?.coletas ?? []).filter((c) => PARA_LER(c.situacao));
   const t = TEXTOS[tipo];
   if (erro) return <p className="mensagem-erro">{erro}</p>;
@@ -85,7 +87,7 @@ export function LeituraDasSuperficies({ tipo }: { tipo: Tipo }) {
             </thead>
             <tbody>
               {pendentes.map((c) => (
-                <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} lancar aoMudar={(d) => (setDados(d), setVersao((v) => v + 1))} />
+                <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} lancar aoMudar={(d) => (setDados(d), setVersao((v) => v + 1))} aoExcluir={recarregar} />
               ))}
             </tbody>
           </table>
@@ -168,7 +170,7 @@ export default function SuperficiesPagina({ tipo }: { tipo: Tipo }) {
                     </thead>
                     <tbody>
                       {dados.coletas.map((c) => (
-                        <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} aoMudar={mudou} />
+                        <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} aoMudar={mudou} aoExcluir={() => void carregar()} />
                       ))}
                     </tbody>
                   </table>
@@ -270,7 +272,7 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
 }
 
 /** `lancar`: digitar o resultado na linha, só na página Leituras (27/10); na página das baias e linhas, só a coleta. */
-function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar }: { coleta: Coleta; pode: boolean; lancar?: boolean; aoMudar: (d: Superficies) => void }) {
+function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar, aoExcluir }: { coleta: Coleta; pode: boolean; lancar?: boolean; aoMudar: (d: Superficies) => void; aoExcluir: () => void }) {
   const [valores, setValores] = useState({ ct_48: c.ct_48 ?? "", bl_72: c.bl_72 ?? "", bl_120: c.bl_120 ?? "" });
   const [modo, setModo] = useState<"editar" | "excluir" | null>(null);
   const [ponto, setPonto] = useState(c.ponto);
@@ -278,7 +280,6 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar }: { coleta: C
   const [hora, setHora] = useState(c.hora);
   const [analise, setAnalise] = useState(c.analisada_em);
   const [observacao, setObservacao] = useState(c.observacao ?? "");
-  const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
   const mudou = valores.ct_48 !== (c.ct_48 ?? "") || valores.bl_72 !== (c.bl_72 ?? "") || valores.bl_120 !== (c.bl_120 ?? "");
 
@@ -298,15 +299,6 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar }: { coleta: C
       setModo(null);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível corrigir."));
-    }
-  }
-
-  async function excluir() {
-    setErro("");
-    try {
-      aoMudar(await enviarJson<Superficies>(`/aguas/superficies/${c.id}/excluir`, { motivo }));
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
     }
   }
 
@@ -386,24 +378,23 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar }: { coleta: C
                   </label>
                 </div>
               ) : (
-                <label className="campo">
-                  Motivo da exclusão (a coleta sai da lista e do laudo, mas fica guardada)
-                  <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                </label>
+                <ConfirmarExclusao tipo="coletas_superficie" id={c.id} oQue={`a coleta da ${nome}`} aoExcluir={aoExcluir} aoCancelar={() => setModo(null)} />
               )}
               {erro && (
                 <p className="mensagem-erro" role="alert">
                   {erro}
                 </p>
               )}
-              <div className="botoes-lado">
-                <button type="button" className="botao botao-principal" onClick={() => void (modo === "editar" ? salvarColeta() : excluir())}>
-                  {modo === "editar" ? "Salvar" : "Excluir a coleta"}
-                </button>
-                <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
-                  Cancelar
-                </button>
-              </div>
+              {modo === "editar" && (
+                <div className="botoes-lado">
+                  <button type="button" className="botao botao-principal" onClick={() => void salvarColeta()}>
+                    Salvar
+                  </button>
+                  <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              )}
             </div>
           </td>
         </tr>

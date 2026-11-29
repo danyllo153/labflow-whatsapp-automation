@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
+import BotaoExcluir, { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
@@ -476,6 +477,7 @@ function CompostasRecentes({ lista }: { lista: ReturnType<typeof useLista<Testes
               <span className="texto-secundario">criada {dm(c.criada_em)}{c.feitos.length ? ` · já começou: ${c.feitos.join(", ")}` : ""}</span>
             </span>
             <MarcasDeTeste marcas={{ tab: c.tab, coliformes: c.coliformes, howard: c.howard }} mudar={(m) => void marcar(c, m)} rotulo={`Análises da composta ${c.composta_id}`} travados={c.feitos} />
+            <BotaoExcluir tipo="compostas" id={c.composta_id} oQue={`a composta ${c.alvo}`} aoExcluir={lista.recarregar} />
           </li>
         ))}
       </ul>
@@ -487,6 +489,7 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
   const [analise, setAnalise] = useState<(typeof ANALISES)[number]>(ANALISES[0]);
   const [valores, setValores] = useState<Record<number, string>>({});
   const g = useGravacao("/analises/embarque/lancar", () => (setValores({}), aoGravar()));
+  const exclusao = useExclusaoEmLinha();
   if (amostras.length === 0) return <p className="texto-secundario">Nenhuma amostra de embarque para mostrar (nada atrasado, para hoje ou não ok).</p>;
   const vazias = amostras.filter((a) => a[analise.chave] === null);
   const preenchidas = vazias.filter((a) => (valores[a.id] ?? "").trim());
@@ -524,11 +527,13 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
               ))}
               <th>Composta</th>
               <th>Situação</th>
+              {pode && <th>Ações</th>}
             </tr>
           </thead>
           <tbody>
             {amostras.map((am) => (
-              <tr key={am.id}>
+              <Fragment key={am.id}>
+              <tr>
                 <td>{am.embarque}</td>
                 <td>{am.amostra}</td>
                 <td>{am.load ?? "—"}</td>
@@ -550,7 +555,23 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                 )}
                 <td>{am.composta ? `#${am.composta}` : "—"}</td>
                 <td>{am.situacao && <span className={classeDaSituacao(am.situacao === "Para hoje" ? "Vence hoje" : am.situacao)}>{am.situacao}</span>}</td>
+                {pode && (
+                  <td className="acoes-celula">
+                    <BotaoDaLinha oQue={`a amostra ${am.embarque} ${am.amostra}`} aoClicar={() => exclusao.abrir(am.id)} />
+                  </td>
+                )}
               </tr>
+              {exclusao.aberta(am.id) && (
+                <LinhaDeConfirmacao
+                  colunas={ANALISES.length + 6}
+                  tipo="embarque_amostras"
+                  id={am.id}
+                  oQue={`a amostra ${am.embarque} ${am.amostra}`}
+                  aoExcluir={() => (exclusao.fechar(), aoGravar())}
+                  aoCancelar={exclusao.fechar}
+                />
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

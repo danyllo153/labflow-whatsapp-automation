@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { alternarFabrica, fabricasDe } from "../dados/fabricas";
 import { useSessao } from "../../sessao";
+import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import IconeApp from "../../componentes/IconeApp";
 import { Trilha } from "../../componentes/CabecalhoDaPagina";
 import { dm } from "../../componentes/SeletorDeDias";
@@ -578,6 +579,7 @@ function Resultados({
   const [previa, setPrevia] = useState<Resposta | null>(null);
   const [feito, setFeito] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const exclusao = useExclusaoEmLinha();
   const hoje = hojeEmSaoPaulo();
 
   const carregar = useCallback(async () => {
@@ -756,11 +758,13 @@ function Resultados({
                   <th key={a.cod}>{a.rotulo}</th>
                 ))}
                 <th>Situação</th>
+                {pode && <th>Ações</th>}
               </tr>
             </thead>
             <tbody>
               {lotes.map((l) => (
-                <tr key={l.id}>
+                <Fragment key={l.id}>
+                <tr>
                   <td>
                     {l.load} <span className="texto-secundario">· {l.item}</span>
                   </td>
@@ -792,7 +796,23 @@ function Resultados({
                   <td>
                     <span className={classeDaSituacao(l.situacao === "Para hoje" ? "Vence hoje" : l.situacao)}>{l.situacao}</span>
                   </td>
+                  {pode && (
+                    <td className="acoes-celula">
+                      <BotaoDaLinha oQue={`o lote ${l.lote} do load ${l.load}`} aoClicar={() => exclusao.abrir(l.id)} />
+                    </td>
+                  )}
                 </tr>
+                {exclusao.aberta(l.id) && (
+                  <LinhaDeConfirmacao
+                    colunas={ANALISES.length + 6}
+                    tipo="recebimento_lotes"
+                    id={l.id}
+                    oQue={`o lote ${l.lote} do load ${l.load}`}
+                    aoExcluir={() => (exclusao.fechar(), aoGravar(), void carregar())}
+                    aoCancelar={exclusao.fechar}
+                  />
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

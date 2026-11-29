@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 
 import { enviarJson, lerJson } from "../api";
+import BotaoExcluir from "../componentes/BotaoExcluir";
 import QuemFez, { usePessoasAtivas } from "../componentes/QuemFez";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
@@ -24,7 +25,7 @@ interface Valores {
 export interface DiaDoFluxo {
   dia: string;
   pode_preencher: boolean;
-  registro: (Valores & { quem: string; quando: string }) | null;
+  registro: (Valores & { id?: number; quem: string; quando: string }) | null;
   sugestao: Valores;
   motivo_wort: string;
   motivo_pca: string;
@@ -98,7 +99,12 @@ export default function BrancoDoDia() {
           {dados && hoje && (
             <>
               <SeletorDeDias hoje={hoje} escolhido={dados.dia} preenchidos={dados.recentes} aoEscolher={setDia} />
-              <Formulario key={dados.dia} dados={dados} aoSalvar={(d) => (setDados(d), setVersao((v) => v + 1))} />
+              <Formulario
+                key={dados.dia}
+                dados={dados}
+                aoSalvar={(d) => (setDados(d), setVersao((v) => v + 1))}
+                aoExcluir={() => (void carregar(dia), setVersao((v) => v + 1))}
+              />
             </>
           )}
         </>
@@ -108,7 +114,7 @@ export default function BrancoDoDia() {
   );
 }
 
-function Formulario({ dados, aoSalvar }: { dados: DiaDoFluxo; aoSalvar: (d: DiaDoFluxo) => void }) {
+function Formulario({ dados, aoSalvar, aoExcluir }: { dados: DiaDoFluxo; aoSalvar: (d: DiaDoFluxo) => void; aoExcluir: () => void }) {
   const base = dados.registro ?? dados.sugestao;
   const [valores, setValores] = useState<Valores>({
     capela_ct: base.capela_ct, capela_bl: base.capela_bl, osa: base.osa, pda: base.pda, wort: base.wort, pca: base.pca,
@@ -176,6 +182,9 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoFluxo; aoSalvar: (d: DiaD
           <button type="submit" className="botao botao-principal" disabled={enviando}>
             {dados.registro ? "Salvar correção" : "Salvar o dia"}
           </button>
+          {dados.registro?.id && (
+            <BotaoExcluir tipo="fluxo_laminar" id={dados.registro.id} oQue={`o dia ${dm(dados.dia)}`} texto="Excluir o dia" className="botao botao-simples" aoExcluir={aoExcluir} />
+          )}
         </div>
       ) : (
         <p className="texto-secundario">O seu cargo vê o branco do dia, mas não preenche.</p>

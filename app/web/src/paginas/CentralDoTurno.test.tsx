@@ -72,9 +72,9 @@ describe("Turno como central (APP-033)", () => {
         itens = [{ tipo: "livre", texto: corpo.texto, quem: "Ana Souza", quando: "17:05", id: 9, pode_excluir: true }, ...itens];
         return { ...registros(), status: 201 };
       },
-      "DELETE /turno/registros/9": () => {
+      "POST /lixeira/excluir": () => {
         itens = itens.filter((i) => i.id !== 9);
-        return registros();
+        return { status: 201, corpo: { lixeira_id: 2, rotulo: "Registro do turno", itens: 1 } };
       },
     });
     const cartao = await screen.findByRole("region", { name: "Atividades realizadas" });
@@ -87,8 +87,9 @@ describe("Turno como central (APP-033)", () => {
     expect(await within(cartao).findByText("Ana Souza")).toBeInTheDocument();
     expect(within(cartao).getByText("17:05")).toBeInTheDocument();
 
-    await userEvent.click(within(cartao).getByRole("button", { name: "Excluir: Limpeza da capela" }));
-    expect(api.vezes("DELETE /turno/registros/9")).toBe(1);
+    await userEvent.click(within(cartao).getByRole("button", { name: 'Excluir a anotação "Limpeza da capela"' }));
+    await userEvent.click(within(within(cartao).getByRole("group", { name: /Confirmar exclusão/ })).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "registros_turno", id: 9 });
     expect(await within(cartao).findByText(/Nada registrado|Bruno Lima/)).toBeInTheDocument();
     expect(within(cartao).queryByText("Limpeza da capela")).not.toBeInTheDocument();
   });

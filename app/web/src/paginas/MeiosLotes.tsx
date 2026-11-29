@@ -1,3 +1,4 @@
+import BotaoExcluir from "../componentes/BotaoExcluir";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 
@@ -141,7 +142,7 @@ export default function MeiosLotes() {
                 )}
               </section>
               {dados.pode_registrar && <NovoLote meio={atual.meio} aoGravar={mudou} />}
-              <ListaDeLotes doMeio={atual} pode={dados.pode_registrar} aoMudar={mudou} />
+              <ListaDeLotes doMeio={atual} pode={dados.pode_registrar} aoMudar={mudou} aoExcluir={() => void carregar()} />
             </>
           )}
           {atual && aba === "laudo" && (
@@ -241,10 +242,8 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
   );
 }
 
-function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean; aoMudar: (d: MeiosELotes) => void }) {
+function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; pode: boolean; aoMudar: (d: MeiosELotes) => void; aoExcluir: () => void }) {
   const [erro, setErro] = useState("");
-  const [excluindo, setExcluindo] = useState<number | null>(null);
-  const [motivo, setMotivo] = useState("");
 
   async function usar(id: number) {
     setErro("");
@@ -252,17 +251,6 @@ function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean
       aoMudar(await enviarJson<MeiosELotes>(`/meios/${id}/usar`, undefined));
     } catch (e) {
       setErro(mensagem(e, "Não foi possível trocar o lote em uso."));
-    }
-  }
-
-  async function excluir(id: number) {
-    setErro("");
-    try {
-      aoMudar(await enviarJson<MeiosELotes>(`/meios/${id}/excluir`, { motivo }));
-      setExcluindo(null);
-      setMotivo("");
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
     }
   }
 
@@ -300,11 +288,7 @@ function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean
                         Usar este
                       </button>
                     )}
-                    {l.usos.length === 0 && (
-                      <button type="button" className="link-botao" aria-label={`Excluir o lote ${l.lote}`} onClick={() => setExcluindo(l.id)}>
-                        Excluir
-                      </button>
-                    )}
+                    <BotaoExcluir tipo="lotes_meio" id={l.id} oQue={`o lote ${l.lote}`} aoExcluir={aoExcluir} />
                   </span>
                 )}
               </div>
@@ -312,20 +296,6 @@ function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean
                 <span className="texto-secundario">
                   Usado: {l.usos.map((u) => (u.ate ? `${u.desde} a ${u.ate}` : `desde ${u.desde}`)).join("; ")}
                 </span>
-              )}
-              {excluindo === l.id && (
-                <div className="linha-registro">
-                  <label className="campo">
-                    Motivo da exclusão
-                    <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                  </label>
-                  <button type="button" className="botao" onClick={() => void excluir(l.id)}>
-                    Excluir
-                  </button>
-                  <button type="button" className="botao botao-simples" onClick={() => setExcluindo(null)}>
-                    Cancelar
-                  </button>
-                </div>
               )}
             </li>
           ))}

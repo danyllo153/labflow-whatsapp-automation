@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina } from "../componentes/CabecalhoDaPagina";
 import { enviarArquivo, lerJson } from "../api";
+import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../componentes/BotaoExcluir";
 import { useSessao } from "../sessao";
 import { dm } from "../componentes/SeletorDeDias";
 import { hojeEmSaoPaulo, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
@@ -68,7 +69,11 @@ interface Item {
   data_descarte: string | null;
   situacao: "Arquivado" | "Vencido" | "Descartado";
   descartado_em: string | null;
+  ref_id: number | null;
 }
+
+// o que cada item da caixa é na Lixeira (o laudo de FCOJ do navio nasce do embarque, que não se exclui por aqui)
+const TIPO_NA_LIXEIRA: Record<string, string> = { bag: "arquivo_amostras", pote: "arquivo_amostras", recebimento: "arquivo_recebimento", carga: "arquivo_navios" };
 
 type Aba = "vencidas" | Tipo | "laudo";
 
@@ -216,6 +221,9 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
   const [historico, setHistorico] = useState(false);
   const [erro, setErro] = useState("");
   const g = useGravacao("/arquivo/descartar", () => aoMudar());
+  const exclusao = useExclusaoEmLinha();
+  const [versao, setVersao] = useState(0);
+  const recarregarCaixa = () => (setVersao((v) => v + 1), aoMudar());
 
   useEffect(() => {
     let vivo = true;
@@ -227,7 +235,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
     return () => {
       vivo = false;
     };
-  }, [caixa, historico]);
+  }, [caixa, historico, versao]);
 
   // o laudo de contra-amostra da caixa (navio e recebimento; o tanque não tem)
   const [folhas, setFolhas] = useState<FolhaDoLaudo[] | null>(null);
@@ -275,18 +283,36 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
                 <th>{caixa.tipo === "recebimento" ? "Arquivado" : "Coleta / embarque"}</th>
                 <th>Descarte</th>
                 <th>Situação</th>
+                {pode && <th>Ações</th>}
               </tr>
             </thead>
             <tbody>
               {itens.map((i, n) => (
-                <tr key={n} className={i.situacao === "Vencido" ? "linha-vencida" : i.situacao === "Descartado" ? "linha-descartada" : undefined}>
+                <Fragment key={n}>
+                <tr className={i.situacao === "Vencido" ? "linha-vencida" : i.situacao === "Descartado" ? "linha-descartada" : undefined}>
                   <td>{i.descricao}</td>
                   <td>{[i.load, i.lotes && `lotes ${i.lotes}`].filter(Boolean).join(" · ") || "-"}</td>
                   <td>{i.quantidade ?? "-"}</td>
                   <td>{dataBr(i.data_ref)}</td>
                   <td>{dataBr(i.data_descarte)}</td>
                   <td>{i.situacao === "Descartado" && i.descartado_em ? `Descartado em ${i.descartado_em}` : i.situacao}</td>
+                  {pode && (
+                    <td className="acoes-celula">
+                      {TIPO_NA_LIXEIRA[i.item] && i.ref_id !== null && <BotaoDaLinha oQue={`o item ${i.descricao}`} aoClicar={() => exclusao.abrir(n)} />}
+                    </td>
+                  )}
                 </tr>
+                {exclusao.aberta(n) && TIPO_NA_LIXEIRA[i.item] && i.ref_id !== null && (
+                  <LinhaDeConfirmacao
+                    colunas={7}
+                    tipo={TIPO_NA_LIXEIRA[i.item]}
+                    id={i.ref_id}
+                    oQue={`o item ${i.descricao}`}
+                    aoExcluir={() => (exclusao.fechar(), void recarregarCaixa())}
+                    aoCancelar={exclusao.fechar}
+                  />
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
+import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import { useSessao } from "../../sessao";
 import { formatar } from "./formatos";
 
 /**
  * Uma coleta (07 §Regras e §Permissões; APP-029): ver, corrigir e excluir pelas funções do banco do bot (a regra e a
  * permissão moram lá). Corrigir mostra "antes → depois" e pede confirmação. Excluir não apaga: a coleta fica guardada e o
- * Admin recupera. Coleta não pede motivo. Se já tem análise, drop concluído ou TAB, o banco recusa e a mensagem aparece.
+ * Admin recupera. Coleta não pede motivo. Desde 29/11 excluir vai para a Lixeira (com as análises, drops e TAB que dependem dela).
  */
 
 interface Navio {
@@ -109,7 +110,7 @@ export default function DetalheColeta() {
         </dl>
         {travas.length > 0 && (
           <p className="texto-secundario">
-            Já tem {travas.join(", ")}: não dá para excluir a coleta nem mudar a data (peça a um Analista ou Admin; primeiro se resolve o que está ligado a ela).
+            Já tem {travas.join(", ")}: não dá para mudar a data da coleta. Excluir manda a coleta e tudo que depende dela para a Lixeira.
           </p>
         )}
         {aviso && <p role="status">{aviso}</p>}
@@ -142,7 +143,15 @@ export default function DetalheColeta() {
           }}
         />
       )}
-      {modo === "excluir" && <Excluir coleta={c} coletor={coletor} aoCancelar={() => setModo(null)} aoExcluir={() => navegar("/paginas/coletas?aba=lista")} />}
+      {modo === "excluir" && (
+        <ConfirmarExclusao
+          tipo="coletas"
+          id={c.coleta_id}
+          oQue={`a coleta do tanque ${c.tanque} de ${formatar(c.data_coleta, "data")}`}
+          aoExcluir={() => navegar("/paginas/coletas?aba=lista")}
+          aoCancelar={() => setModo(null)}
+        />
+      )}
     </section>
   );
 }
@@ -254,55 +263,6 @@ function Corrigir({ coleta: c, coletor, aoTerminar }: { coleta: Coleta; coletor:
           </button>
         </div>
       )}
-    </form>
-  );
-}
-
-function Excluir({ coleta: c, coletor, aoCancelar, aoExcluir }: { coleta: Coleta; coletor: boolean; aoCancelar: () => void; aoExcluir: () => void }) {
-  const [motivo, setMotivo] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState("");
-
-  async function excluir(evento: FormEvent) {
-    evento.preventDefault();
-    setEnviando(true);
-    setErro("");
-    try {
-      await enviarJson(`/coletas/${c.coleta_id}/excluir`, { motivo });
-      aoExcluir();
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <form className="cartao confirmacao" onSubmit={excluir} aria-label="Excluir a coleta">
-      <h2>
-        Excluir a coleta do tanque {c.tanque} de {formatar(c.data_coleta, "data")}?
-      </h2>
-      <p>
-        Ela sai das páginas e das contas, mas fica guardada com quem excluiu e quando: o Admin pode recuperar.
-        {!coletor && " Coleta não pede motivo."}
-      </p>
-      <label className="campo">
-        {coletor ? "Motivo" : "Motivo (opcional)"}
-        <input maxLength={300} required={coletor} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-      </label>
-      {erro && (
-        <p className="mensagem-erro" role="alert">
-          {erro}
-        </p>
-      )}
-      <div className="botoes-lado">
-        <button type="submit" className="botao botao-principal" disabled={enviando}>
-          Confirmar e excluir
-        </button>
-        <button type="button" className="botao botao-simples" onClick={aoCancelar}>
-          Voltar
-        </button>
-      </div>
     </form>
   );
 }

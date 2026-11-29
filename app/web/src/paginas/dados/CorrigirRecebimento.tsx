@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 
 /**
  * Corrigir ou excluir recebimento de FCOJ (07 §5; APP-045). Busca o load pelo número e mostra os lotes. As regras são as
  * das funções do banco (as mesmas do bot): só Admin e Analista; lote com C.T/B.L lido, composta ou teste não muda a data
- * nem se exclui; excluir ARQUIVA (um Admin recupera). A mensagem de recusa do banco aparece como veio.
+ * nem corrige a data. Excluir (lote ou load inteiro) vai para a Lixeira (29/11), de onde qualquer pessoa restaura por 30 dias.
  */
 
 interface LoteRecebido {
@@ -35,16 +36,22 @@ function mensagem(e: unknown, padrao: string): string {
 export default function CorrigirRecebimento() {
   const [numero, setNumero] = useState("");
   const [loads, setLoads] = useState<LoadRecebido[] | null>(null);
+  const [buscado, setBuscado] = useState("");
   const [erro, setErro] = useState("");
 
-  async function buscar(evento: FormEvent) {
-    evento.preventDefault();
+  async function carregar(alvo: string) {
     setErro("");
     try {
-      setLoads(await lerJson<LoadRecebido[]>(`/recebimento-fcoj/load?numero=${encodeURIComponent(numero.trim())}`));
+      setLoads(await lerJson<LoadRecebido[]>(`/recebimento-fcoj/load?numero=${encodeURIComponent(alvo)}`));
+      setBuscado(alvo);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível buscar."));
     }
+  }
+
+  function buscar(evento: FormEvent) {
+    evento.preventDefault();
+    void carregar(numero.trim());
   }
 
   return (
@@ -54,8 +61,8 @@ export default function CorrigirRecebimento() {
       </p>
       <h1>Corrigir recebimento</h1>
       <p className="texto-secundario">
-        Para o número do load, o item, a fábrica, o número ou a data de um lote. Lote com leitura ou teste não muda a data nem se
-        exclui; excluir arquiva (um Admin recupera).
+        Para o número do load, o item, a fábrica, o número ou a data de um lote. Lote com leitura ou teste não muda a data. Excluir
+        manda para a Lixeira (dá para restaurar por 30 dias).
       </p>
       <form className="cartao linha-registro" onSubmit={buscar} aria-label="Buscar load">
         <label className="campo">
@@ -76,12 +83,12 @@ export default function CorrigirRecebimento() {
           <p>Nenhum load de FCOJ com esse número.</p>
         </div>
       )}
-      {loads?.map((l) => <CartaoDoLoad key={l.id} load={l} aoMudar={setLoads} />)}
+      {loads?.map((l) => <CartaoDoLoad key={l.id} load={l} aoMudar={setLoads} aoExcluir={() => void carregar(buscado)} />)}
     </section>
   );
 }
 
-function CartaoDoLoad({ load, aoMudar }: { load: LoadRecebido; aoMudar: (l: LoadRecebido[]) => void }) {
+function CartaoDoLoad({ load, aoMudar, aoExcluir }: { load: LoadRecebido; aoMudar: (l: LoadRecebido[]) => void; aoExcluir: () => void }) {
   const [editando, setEditando] = useState(false);
   const [numero, setNumero] = useState(load.numero);
   const [item, setItem] = useState(load.item);
@@ -111,9 +118,12 @@ function CartaoDoLoad({ load, aoMudar }: { load: LoadRecebido; aoMudar: (l: Load
         {load.fabrica && ` · ${load.fabrica}`}
       </h2>
       {!editando ? (
-        <button type="button" className="link-botao" onClick={() => setEditando(true)}>
-          Corrigir o load (vale para todos os lotes)
-        </button>
+        <div className="acoes-linha">
+          <button type="button" className="link-botao" onClick={() => setEditando(true)}>
+            Corrigir o load (vale para todos os lotes)
+          </button>
+          <BotaoExcluir tipo="loads" id={load.id} oQue={`o load ${load.numero} inteiro`} texto="Excluir o load inteiro" aoExcluir={aoExcluir} />
+        </div>
       ) : (
         <form className="corrigir-horario" onSubmit={salvar} aria-label={`Corrigir o load ${load.numero}`}>
           <div className="linha-formulario">
@@ -151,7 +161,7 @@ function CartaoDoLoad({ load, aoMudar }: { load: LoadRecebido; aoMudar: (l: Load
       )}
       <ul className="lista-simples">
         {load.lotes.map((lote) => (
-          <LinhaDoLote key={lote.id} lote={lote} aoMudar={aoMudar} />
+          <LinhaDoLote key={lote.id} lote={lote} aoMudar={aoMudar} aoExcluir={aoExcluir} />
         ))}
       </ul>
       {load.lotes.length === 0 && <p className="texto-secundario">Nenhum lote neste load.</p>}
@@ -159,8 +169,8 @@ function CartaoDoLoad({ load, aoMudar }: { load: LoadRecebido; aoMudar: (l: Load
   );
 }
 
-function LinhaDoLote({ lote, aoMudar }: { lote: LoteRecebido; aoMudar: (l: LoadRecebido[]) => void }) {
-  const [modo, setModo] = useState<"corrigir" | "excluir" | null>(null);
+function LinhaDoLote({ lote, aoMudar, aoExcluir }: { lote: LoteRecebido; aoMudar: (l: LoadRecebido[]) => void; aoExcluir: () => void }) {
+  const [modo, setModo] = useState<"corrigir" | null>(null);
   const [numero, setNumero] = useState(String(lote.lote));
   const [data, setData] = useState(lote.data_recebimento);
   const [motivo, setMotivo] = useState("");
@@ -170,14 +180,10 @@ function LinhaDoLote({ lote, aoMudar }: { lote: LoteRecebido; aoMudar: (l: LoadR
     evento.preventDefault();
     setErro("");
     try {
-      if (modo === "corrigir") {
-        const corpo: Record<string, unknown> = { motivo };
-        if (Number(numero) !== lote.lote) corpo.lote = Number(numero);
-        if (data !== lote.data_recebimento) corpo.data_recebimento = data;
-        aoMudar(await enviarJson<LoadRecebido[]>(`/recebimento-fcoj/lotes/${lote.id}`, corpo, "PUT"));
-      } else {
-        aoMudar(await enviarJson<LoadRecebido[]>(`/recebimento-fcoj/lotes/${lote.id}/excluir`, { motivo }));
-      }
+      const corpo: Record<string, unknown> = { motivo };
+      if (Number(numero) !== lote.lote) corpo.lote = Number(numero);
+      if (data !== lote.data_recebimento) corpo.data_recebimento = data;
+      aoMudar(await enviarJson<LoadRecebido[]>(`/recebimento-fcoj/lotes/${lote.id}`, corpo, "PUT"));
       setModo(null);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível gravar."));
@@ -195,16 +201,13 @@ function LinhaDoLote({ lote, aoMudar }: { lote: LoteRecebido; aoMudar: (l: LoadR
             <button type="button" className="link-botao" aria-label={`Corrigir o lote ${lote.lote}`} onClick={() => setModo("corrigir")}>
               Corrigir
             </button>
-            <button type="button" className="link-botao" aria-label={`Excluir o lote ${lote.lote}`} onClick={() => setModo("excluir")}>
-              Excluir
-            </button>
+            <BotaoExcluir tipo="recebimento_lotes" id={lote.id} oQue={`o lote ${lote.lote}`} aoExcluir={aoExcluir} />
           </span>
         )}
       </div>
       {modo && (
-        <form className="corrigir-horario" onSubmit={enviar} aria-label={modo === "corrigir" ? `Corrigir o lote ${lote.lote}` : `Excluir o lote ${lote.lote}`}>
-          {modo === "corrigir" ? (
-            <div className="linha-formulario">
+        <form className="corrigir-horario" onSubmit={enviar} aria-label={`Corrigir o lote ${lote.lote}`}>
+          <div className="linha-formulario">
               <label className="campo campo-hora">
                 Número do lote
                 <input inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} />
@@ -213,10 +216,7 @@ function LinhaDoLote({ lote, aoMudar }: { lote: LoteRecebido; aoMudar: (l: LoadR
                 Data do recebimento
                 <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
               </label>
-            </div>
-          ) : (
-            <p>Excluir arquiva o lote (sai das páginas; um Admin pode recuperar).</p>
-          )}
+          </div>
           <label className="campo">
             Motivo (opcional)
             <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
@@ -228,7 +228,7 @@ function LinhaDoLote({ lote, aoMudar }: { lote: LoteRecebido; aoMudar: (l: LoadR
           )}
           <div className="botoes-lado">
             <button type="submit" className="botao botao-principal">
-              {modo === "corrigir" ? "Salvar correção" : "Excluir"}
+              Salvar correção
             </button>
             <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
               Cancelar

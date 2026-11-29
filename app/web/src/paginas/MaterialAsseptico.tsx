@@ -3,6 +3,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/Cabecalh
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../api";
+import BotaoExcluir from "../componentes/BotaoExcluir";
 import QuemFez, { usePessoasAtivas } from "../componentes/QuemFez";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
@@ -21,6 +22,7 @@ interface Uso {
 }
 
 interface Registro extends Uso {
+  id?: number;
   ct: string | null; // nulo = resultado pendente
   bl: string | null;
   quem: string;
@@ -100,7 +102,12 @@ export default function MaterialAsseptico() {
           {dados && hoje && (
             <>
               <SeletorDeDias hoje={hoje} escolhido={dados.dia} preenchidos={dados.recentes} aoEscolher={setDia} />
-              <Formulario key={dados.dia} dados={dados} aoSalvar={(d) => (setDados(d), setVersao((v) => v + 1))} />
+              <Formulario
+                key={dados.dia}
+                dados={dados}
+                aoSalvar={(d) => (setDados(d), setVersao((v) => v + 1))}
+                aoExcluir={() => (void carregar(dia), setVersao((v) => v + 1))}
+              />
             </>
           )}
         </>
@@ -110,7 +117,7 @@ export default function MaterialAsseptico() {
   );
 }
 
-function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: DiaDoMaterial) => void }) {
+function Formulario({ dados, aoSalvar, aoExcluir }: { dados: DiaDoMaterial; aoSalvar: (d: DiaDoMaterial) => void; aoExcluir: () => void }) {
   const base = dados.registro ?? dados.sugestao;
   const [valores, setValores] = useState<Record<keyof Uso, string>>({
     ponteiras: base.ponteiras ?? "",
@@ -120,8 +127,6 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
   });
   const [ct, setCt] = useState(dados.registro?.ct ?? "");
   const [bl, setBl] = useState(dados.registro?.bl ?? "");
-  const [excluindo, setExcluindo] = useState(false);
-  const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [salvo, setSalvo] = useState(false);
@@ -139,15 +144,6 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
       setEnviando(false);
-    }
-  }
-
-  async function excluir() {
-    setErro("");
-    try {
-      aoSalvar(await enviarJson<DiaDoMaterial>(`/material-asseptico/${dados.dia}/excluir`, { motivo }));
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível excluir.");
     }
   }
 
@@ -208,31 +204,19 @@ function Formulario({ dados, aoSalvar }: { dados: DiaDoMaterial; aoSalvar: (d: D
           <button type="submit" className="botao botao-principal" disabled={enviando}>
             {dados.registro ? "Salvar correção" : "Salvar o dia"}
           </button>
-          {dados.registro && !excluindo && (
-            <button type="button" className="botao botao-simples" onClick={() => setExcluindo(true)}>
-              Excluir o dia
-            </button>
+          {dados.registro?.id && (
+            <BotaoExcluir
+              tipo="material_asseptico"
+              id={dados.registro.id}
+              oQue={`o dia ${dm(dados.dia)}`}
+              texto="Excluir o dia"
+              className="botao botao-simples"
+              aoExcluir={aoExcluir}
+            />
           )}
         </div>
       ) : (
         <p className="texto-secundario">O seu cargo vê o material asséptico, mas não preenche.</p>
-      )}
-      {excluindo && (
-        <div className="corrigir-horario" role="group" aria-label={`Excluir o dia ${dm(dados.dia)}`}>
-          <p>O dia sai do laudo (fica guardado, com quem excluiu e o motivo) e pode ser lançado de novo.</p>
-          <label className="campo">
-            Motivo (opcional)
-            <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          </label>
-          <div className="botoes-lado">
-            <button type="button" className="botao botao-perigo" onClick={() => void excluir()}>
-              Excluir
-            </button>
-            <button type="button" className="botao botao-simples" onClick={() => setExcluindo(false)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
       )}
     </form>
   );

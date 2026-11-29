@@ -124,13 +124,18 @@ describe("Esterilização (APP-026)", () => {
     expect(await screen.findByText(/Corrigido \(antes: Meio \(PDA\), ciclo 103\)\. Motivo: Digitei o ciclo errado/)).toBeInTheDocument();
   });
 
-  it("excluir pede motivo e tira da lista", async () => {
-    const api = abrir(BASE, { "POST /esterilizacao/7/excluir": () => ({ status: 200, corpo: { ...BASE, itens: [] } }) });
+  it("excluir confirma na própria linha, manda para a Lixeira e tira da lista", async () => {
+    let excluida = false;
+    const api = abrir(BASE, {
+      "GET /esterilizacao": () => ({ status: 200, corpo: excluida ? { ...BASE, itens: [] } : BASE }),
+      "POST /lixeira/excluir": () => ((excluida = true), { status: 201, corpo: { lixeira_id: 1, rotulo: "Esterilização", itens: 1 } }),
+    });
     await userEvent.click(await screen.findByRole("button", { name: /^Excluir Meio \(PDA\)/ }));
-    const form = screen.getByRole("form", { name: "Excluir esterilização" });
-    await userEvent.type(within(form).getByLabelText("Motivo"), "Registrei em duplicidade");
-    await userEvent.click(within(form).getByRole("button", { name: "Excluir" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /esterilizacao/7/excluir")?.corpo).toEqual({ motivo: "Registrei em duplicidade" });
+    const aviso = screen.getByRole("group", { name: /Confirmar exclusão: Meio \(PDA\)/ });
+    expect(aviso).toHaveTextContent("dá para restaurar por 30 dias");
+    expect(api.vezes("POST /lixeira/excluir")).toBe(0); // nada sai antes de confirmar
+    await userEvent.click(within(aviso).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "esterilizacoes", id: 7 });
     expect(await screen.findByText("Nada registrado neste turno ainda.")).toBeInTheDocument();
   });
 

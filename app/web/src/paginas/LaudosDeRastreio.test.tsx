@@ -128,13 +128,14 @@ const AGUA: AguaDoProcesso = {
 };
 
 describe("Água do processo (APP-037)", () => {
-  it("registra a coleta com os pontos, edita a coleta (sem o resultado: é na página Leituras) e exclui com motivo", async () => {
+  it("registra a coleta com os pontos, edita a coleta (sem o resultado: é na página Leituras) e exclui pela Lixeira", async () => {
+    let excluida = false;
     const api = abrir("/paginas/agua-processo", {
-      "GET /aguas/processo": () => ({ status: 200, corpo: AGUA }),
+      "GET /aguas/processo": () => ({ status: 200, corpo: excluida ? { ...AGUA, coletas: [] } : AGUA }),
       "POST /aguas/processo": () => ({ status: 201, corpo: AGUA }),
       "PUT /aguas/processo/7": () => ({ status: 200, corpo: AGUA }),
       "PUT /aguas/processo/7/resultados": () => ({ status: 200, corpo: AGUA }),
-      "POST /aguas/processo/7/excluir": () => ({ status: 200, corpo: { ...AGUA, coletas: [] } }),
+      "POST /lixeira/excluir": () => ((excluida = true), { status: 201, corpo: { lixeira_id: 9, rotulo: "Água do processo", itens: 1 } }),
     });
     const form = await screen.findByRole("form", { name: "Nova coleta da água do processo" });
     expect(within(form).getByRole("button", { name: "Câmara 5" })).toHaveAttribute("aria-pressed", "true");
@@ -153,10 +154,9 @@ describe("Água do processo (APP-037)", () => {
     expect(api.chamadas.some((c) => c.rota === "PUT /aguas/processo/7/resultados")).toBe(false);
 
     await userEvent.click(screen.getByRole("button", { name: "Excluir a coleta de 22/10 09:30" }));
-    const exclusao = screen.getByRole("group", { name: "Excluir a coleta de 22/10 09:30" });
-    await userEvent.type(within(exclusao).getByLabelText(/Motivo da exclusão/), "coleta de teste");
-    await userEvent.click(within(exclusao).getByRole("button", { name: "Excluir a coleta" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /aguas/processo/7/excluir")?.corpo).toEqual({ motivo: "coleta de teste" });
+    const exclusao = screen.getByRole("group", { name: "Confirmar exclusão: a coleta de 22/10 09:30" });
+    await userEvent.click(within(exclusao).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "coletas_agua_processo", id: 7 });
     expect(await screen.findByText("Nenhuma coleta registrada.")).toBeInTheDocument();
   });
 

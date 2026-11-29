@@ -1,3 +1,4 @@
+import BotaoExcluir from "../componentes/BotaoExcluir";
 import QuemFez from "../componentes/QuemFez";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -124,7 +125,7 @@ export default function Esterilizacao() {
             ) : (
               <ul className="lista-simples">
                 {dados.itens.map((i) => (
-                  <Linha key={i.id} item={i} podeMexer={dados.pode_registrar} aoMudar={atualizado} />
+                  <Linha key={i.id} item={i} podeMexer={dados.pode_registrar} aoMudar={atualizado} aoExcluir={() => void carregar().then(() => setVersao((v) => v + 1))} />
                 ))}
               </ul>
             )}
@@ -247,8 +248,8 @@ function Registrar({ tipos, pessoas, eu, aoRegistrar }: { tipos: string[]; pesso
   );
 }
 
-function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexer: boolean; aoMudar: (d: DadosEsterilizacao) => void }) {
-  const [modo, setModo] = useState<"corrigir" | "excluir" | "nao_eficiente" | null>(null);
+function Linha({ item, podeMexer, aoMudar, aoExcluir }: { item: ItemEsterilizacao; podeMexer: boolean; aoMudar: (d: DadosEsterilizacao) => void; aoExcluir: () => void }) {
+  const [modo, setModo] = useState<"corrigir" | "nao_eficiente" | null>(null);
   const [tipo, setTipo] = useState(item.tipo);
   const [ciclo, setCiclo] = useState(item.ciclo);
   const [meio, setMeio] = useState(item.meio ?? "");
@@ -264,10 +265,9 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
     }
     setErro("");
     try {
-      const corpo = modo === "corrigir" ? { tipo, ciclo, meio, descricao, motivo } : modo === "nao_eficiente" ? { eficiente: false, motivo } : { motivo };
-      const url =
-        modo === "corrigir" ? `/esterilizacao/${item.id}` : modo === "nao_eficiente" ? `/esterilizacao/${item.id}/eficiente` : `/esterilizacao/${item.id}/excluir`;
-      aoMudar(await enviarJson<DadosEsterilizacao>(url, corpo, modo === "excluir" ? "POST" : "PUT"));
+      const corpo = modo === "corrigir" ? { tipo, ciclo, meio, descricao, motivo } : { eficiente: false, motivo };
+      const url = modo === "corrigir" ? `/esterilizacao/${item.id}` : `/esterilizacao/${item.id}/eficiente`;
+      aoMudar(await enviarJson<DadosEsterilizacao>(url, corpo, "PUT"));
       setModo(null);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível gravar."));
@@ -304,9 +304,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
             <button type="button" className="link-botao" aria-label={`Corrigir ${resumo(item)}`} onClick={() => setModo("corrigir")}>
               Corrigir
             </button>
-            <button type="button" className="link-botao" aria-label={`Excluir ${resumo(item)}`} onClick={() => setModo("excluir")}>
-              Excluir
-            </button>
+            <BotaoExcluir tipo="esterilizacoes" id={item.id} oQue={resumo(item)} aoExcluir={aoExcluir} />
           </span>
         )}
       </div>
@@ -319,7 +317,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
         </span>
       )}
       {modo && (
-        <form className="corrigir-horario" onSubmit={enviar} aria-label={modo === "corrigir" ? "Corrigir esterilização" : modo === "nao_eficiente" ? "Marcar não eficiente" : "Excluir esterilização"}>
+        <form className="corrigir-horario" onSubmit={enviar} aria-label={modo === "corrigir" ? "Corrigir esterilização" : "Marcar não eficiente"}>
           {modo === "corrigir" ? (
             <div className="linha-formulario">
               <label className="campo">
@@ -347,10 +345,8 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
                 </label>
               )}
             </div>
-          ) : modo === "nao_eficiente" ? (
-            <p>Marca o ciclo todo como não eficiente (a fita ou a nota da autoclave não confirmou). Escreva o motivo.</p>
           ) : (
-            <p>Excluir sai da lista, mas fica guardado com o motivo.</p>
+            <p>Marca o ciclo todo como não eficiente (a fita ou a nota da autoclave não confirmou). Escreva o motivo.</p>
           )}
           <label className="campo">
             Motivo
@@ -363,7 +359,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
           )}
           <div className="botoes-lado">
             <button type="submit" className="botao botao-principal">
-              {modo === "corrigir" ? "Salvar correção" : modo === "nao_eficiente" ? "Marcar Não eficiente" : "Excluir"}
+              {modo === "corrigir" ? "Salvar correção" : "Marcar Não eficiente"}
             </button>
             <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
               Cancelar

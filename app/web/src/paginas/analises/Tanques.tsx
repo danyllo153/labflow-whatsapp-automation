@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
 import {
@@ -226,6 +227,14 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                     placeholder={MENOR_QUE_1}
                     value={placas[l.chave] ?? ""}
                     onChange={(e) => setPlacas({ ...placas, [l.chave]: e.target.value })}
+                  />
+                )}
+                {pode && l.itens.length === 1 && (
+                  <BotaoExcluir
+                    tipo="analises"
+                    id={l.itens[0].analise_id}
+                    oQue={`a análise ${l.frasco} (${l.rotulo}) do tanque ${l.tanque}`}
+                    aoExcluir={aoGravar}
                   />
                 )}
               </li>

@@ -1,3 +1,4 @@
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useEffect, useState } from "react";
 
 import { useSessao } from "../../sessao";
@@ -147,6 +148,7 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
                 Abrir desvio
               </button>
             )}
+            {pode && <BotaoExcluir tipo="drops" id={d.drop_id} oQue={`o drop ${nomeDo(d)}`} aoExcluir={aoGravar} />}
           </li>
         ))}
       </ul>
@@ -209,6 +211,7 @@ function DesvioAberto({ d, pode, aoGravar }: { d: Desvio; pode: boolean; aoGrava
             >
               Fechar o desvio
             </button>
+            <BotaoExcluir tipo="desvios_drop" id={d.desvio_id} oQue={`o desvio de ${nomeDo(d)}`} aoExcluir={aoGravar} />
           </div>
         </>
       )}

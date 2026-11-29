@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
@@ -258,6 +259,7 @@ function Grupo({ itens, pode, aoGravar }: { itens: Teste[]; pode: boolean; aoGra
                 {t.situacao && <span className={classeDaSituacao(t.situacao)}>{t.situacao}</span>}
               </span>
             </label>
+            {pode && <BotaoExcluir tipo="testes" id={t.teste_id} oQue={`${nome} ${t.alvo}`} aoExcluir={aoGravar} />}
           </li>
         ))}
       </ul>
