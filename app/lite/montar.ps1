@@ -136,7 +136,9 @@ if ($prod) { [IO.File]::WriteAllText((Join-Path $inst "produto.json"), ($prod | 
 Write-Host "5/6 LEIA-ME"
 Get-ChildItem (Join-Path $repo "app\lite\pacote") | ForEach-Object {
   $texto = ([IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n") -replace "`n", "`r`n"
-  if ($prod) { $texto = $texto.Replace("Abrir LabFlow.exe", $prod.nome_exe).Replace("LabFlowLite", $prod.nome_pasta).Replace("LabFlow", $prod.nome_exibicao) }
+  if ($prod) { $texto = $texto.Replace("Abrir LabFlow.exe", $prod.nome_exe).Replace("LabFlowLite", $prod.nome_pasta).Replace("labflow-leituras", ($prod.nome_pasta.ToLower() -replace '[^a-z0-9]+', '-').Trim('-') + "-leituras").Replace("LABFLOW", $prod.nome_exibicao.ToUpper()).Replace("LabFlow", $prod.nome_exibicao)
+    if ($texto -match '(?i)labflow') { throw "LEIA-ME de $($_.Name) ainda cita LabFlow com produto.json: ajuste a troca em montar.ps1" }
+  }
   $destino = Join-Path $raiz $_.Name
   [IO.File]::WriteAllText($destino, $texto, (New-Object Text.UTF8Encoding($true)))
 }

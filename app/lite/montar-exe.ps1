@@ -109,7 +109,8 @@ if ($prod -and $Rcedit -and (Test-Path -LiteralPath $Rcedit)) {
   if ($prod.versao_texto -match '^\d+(\.\d+){0,3}') { $numerica = $Matches[0] }
   & $Rcedit $Saida --set-version-string "ProductName" $prod.nome_exibicao --set-version-string "FileDescription" $prod.nome_exibicao `
     --set-version-string "InternalName" $prod.nome_exibicao --set-version-string "OriginalFilename" $prod.nome_exe `
-    --set-version-string "CompanyName" "" --set-version-string "LegalCopyright" "" --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $numerica --set-product-version $numerica
+    --set-version-string "CompanyName" $prod.nome_exibicao --set-version-string "LegalCopyright" $prod.nome_exibicao --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $numerica --set-product-version $numerica
+  if ($LASTEXITCODE -ne 0) { throw "Falhou: rcedit (codigo $LASTEXITCODE): as propriedades do .exe nao foram gravadas" }
 } elseif ($prod) { Write-Host "Aviso: sem -Rcedit, as propriedades do .exe (descricao, versao) ficam as do modulo do WinRAR." }
 $mb = [math]::Round((Get-Item -LiteralPath $Saida).Length / 1MB, 0)
 Write-Host "Pronto: $Saida ($mb MB). Copie para a pasta de rede do LabFlow (ao lado de dados\) e de dois cliques."

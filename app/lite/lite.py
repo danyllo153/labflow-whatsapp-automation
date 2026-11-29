@@ -85,6 +85,21 @@ def _reservado_windows(nome: str) -> bool:
     return bool(_RESERVADOS_WINDOWS.fullmatch(nome.strip()))
 
 
+RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def nome_valido_de_atalho(texto: str | None) -> str | None:
+    """Nome do atalho já limpo, ou None se não serve (vazio, longo, caractere proibido em nome de arquivo, '..', nome reservado)."""
+    nome = (texto or "").strip().lstrip("\ufeff").strip()
+    if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
+        return None
+    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
+        return None
+    if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
+        return None
+    return nome
+
+
 def _nome_pasta_valido(texto: object) -> str | None:
     t = texto.strip() if isinstance(texto, str) and "\n" not in texto and "\r" not in texto else ""
     ok = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", t) and ".." not in t and not t.endswith((".", " ")) and not _reservado_windows(t)
@@ -1546,21 +1561,6 @@ def argumentos_do_atalho(script: Path, raiz: Path) -> str:
 NOME_ATALHO_PADRAO = NOME  # o nome do produto da montagem; sem produto.json, "LabFlow"
 NOME_ATALHO_ARQUIVO = "nome-atalho.txt"
 ESTADO_ATALHO = "atalho.json"  # no LOCAL: o nome e o ícone com que o atalho foi feito (para só refazer quando mudar)
-RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-
-
-def nome_valido_de_atalho(texto: str | None) -> str | None:
-    """Nome do atalho já limpo, ou None se não serve (vazio, longo, caractere proibido em nome de arquivo, '..', nome reservado)."""
-    nome = (texto or "").strip().lstrip("\ufeff").strip()
-    if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
-        return None
-    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
-        return None
-    if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
-        return None
-    return nome
-
-
 def nome_do_atalho(marca: Path, arquivo: str = NOME_ATALHO_ARQUIVO, padrao: str | None = NOME_ATALHO_PADRAO) -> str | None:
     """Lê dados\\marca\\nome-atalho.txt (UTF-8, uma linha). Sem arquivo ou nome inválido: 'LabFlow'."""
     try:
