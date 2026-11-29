@@ -16,6 +16,10 @@ EMBARQUE = re.compile(r"^(.*?)[\s.]*(\d{1,4})\s*$")
 FORMATOS_DE_DATA = ("%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y", "%Y-%m-%d", "%d/%m/%y", "%d.%m.%y")
 
 
+LIMITE_LINHAS = 15_000  # por aba (o arquivo do laboratório tem menos de 200)
+MENSAGEM_GRANDE = "A planilha é grande demais para o arquivo de embarque: confira se é a planilha certa."
+
+
 class PlanilhaInvalida(ValueError):
     """O arquivo não é uma planilha do arquivo de embarque."""
 
@@ -25,10 +29,19 @@ def ler_grade(conteudo: bytes) -> list[list[Any]]:
     if conteudo[:4] == b"PK\x03\x04":  # .xlsx
         from openpyxl import load_workbook
 
+        from labflow_api import importar_resultados as imp
+
+        try:
+            imp.conferir_arquivo(conteudo)  # tamanho, macros, vínculos e bomba de zip, antes de abrir
+        except imp.ArquivoRecusado as erro:
+            raise PlanilhaInvalida(str(erro)) from None
+
         livro = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
         nome = next((n for n in livro.sheetnames if n.strip().lower() == "embarque"), livro.sheetnames[0])
         grade = []
-        for linha in livro[nome].iter_rows(values_only=True):
+        for n, linha in enumerate(livro[nome].iter_rows(values_only=True)):
+            if n >= LIMITE_LINHAS:
+                raise PlanilhaInvalida(MENSAGEM_GRANDE)
             grade.append([_limpar(c.date() if isinstance(c, datetime) else c) for c in linha])
         return grade
     if conteudo[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":  # .xls (formato antigo do Excel)
@@ -37,6 +50,8 @@ def ler_grade(conteudo: bytes) -> list[list[Any]]:
         livro = xlrd.open_workbook(file_contents=conteudo)
         nome = next((n for n in livro.sheet_names() if n.strip().lower() == "embarque"), livro.sheet_names()[0])
         aba = livro.sheet_by_name(nome)
+        if aba.nrows > LIMITE_LINHAS or aba.ncols > 200:
+            raise PlanilhaInvalida(MENSAGEM_GRANDE)
         grade = []
         for i in range(aba.nrows):
             linha = []

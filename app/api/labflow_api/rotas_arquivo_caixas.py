@@ -19,11 +19,11 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_analise_recebimento import _chamar
 from labflow_api.rotas_apps_analise import Gravacao, _resposta
+from labflow_api.rotas_importar_resultados import _corpo
 
 roteador = APIRouter(prefix="/arquivo", tags=["caixas do embarque e bags"])
 
 Tipo = Literal["navio", "recebimento", "tanque"]
-TAMANHO_MAXIMO = 5 * 1024 * 1024
 
 QUEM = """coalesce(nullif(trim(u.nome), ''), c.usuario)"""
 JUNTAR_QUEM = "LEFT JOIN usuarios u ON u.id = {col} LEFT JOIN app.credenciais c ON c.usuario_id = {col}"
@@ -120,9 +120,7 @@ async def importar_planilha(
 ) -> Importada:
     """Importa, uma vez, a planilha do arquivo de embarque (.xls ou .xlsx; Admin): as faixas de cada navio e as caixas ocupadas.
     O que já existe é pulado, então repetir a importação não duplica nada. Nenhum dado da planilha vai para o Git."""
-    conteudo = await pedido.body()
-    if len(conteudo) > TAMANHO_MAXIMO:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A planilha passa de 5 MB.")
+    conteudo = await _corpo(pedido)  # em pedaços, parando em 5 MB
     try:
         dados = arquivo_planilha.interpretar(arquivo_planilha.ler_grade(conteudo))
     except arquivo_planilha.PlanilhaInvalida as erro:

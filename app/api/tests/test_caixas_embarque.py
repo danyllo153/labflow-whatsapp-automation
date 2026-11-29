@@ -296,3 +296,18 @@ def test_bag_vencida_se_libera_sozinha(cliente, logado, hoje):
     assert bag["situacao"] == "Descartado" and bag["automatico"] is True and bag["descartado_por"] is None
     logado("Consultor")
     assert cliente.get("/arquivo/bags").json()["pode_gravar"] is False
+
+
+def test_importar_recusa_arquivo_grande_e_planilha_com_linhas_demais(cliente, logado):
+    logado()
+    r = cliente.put("/arquivo/importar-planilha", content=b"x" * (5 * 1024 * 1024 + 10))
+    assert r.status_code == 422 and "passa de 5 MB" in r.json()["detail"]
+    livro = Workbook()
+    aba = livro.active
+    aba.title = "EMBARQUE"
+    for n in range(1, 15_050):
+        aba.cell(n, 1, n)
+    grande = io.BytesIO()
+    livro.save(grande)
+    r = cliente.put("/arquivo/importar-planilha", content=grande.getvalue())
+    assert r.status_code == 422 and "grande demais" in r.json()["detail"]
