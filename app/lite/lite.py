@@ -148,7 +148,7 @@ def m(texto: str) -> str:
     """Troca "LabFlow" pelo nome do produto/da empresa nos textos que o usuário vê. Sem marca, igual."""
     if NOME == "LabFlow":
         return texto
-    # nome de empresa/produto vai sem artigo: "Abrir o LabFlow" -> "Abrir Microbiologia TMG"; "do LabFlow" -> "de Microbiologia TMG"
+    # nome de empresa/produto vai sem artigo: "Abrir o LabFlow" -> "Abrir Produto Y"; "do LabFlow" -> "de Produto Y"
     texto = re.sub(r"\b(o|O) LabFlow(?![A-Za-z])", lambda x: NOME, texto)
     texto = re.sub(r"\b(do|Do|ao|Ao|no|No|pelo|Pelo) LabFlow(?![A-Za-z])",
                    lambda x: (lambda w: (w.capitalize() if x.group(1)[0].isupper() else w))(

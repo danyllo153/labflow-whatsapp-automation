@@ -136,7 +136,12 @@ if ($prod) { [IO.File]::WriteAllText((Join-Path $inst "produto.json"), ($prod | 
 Write-Host "5/6 LEIA-ME"
 Get-ChildItem (Join-Path $repo "app\lite\pacote") | ForEach-Object {
   $texto = ([IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n") -replace "`n", "`r`n"
-  if ($prod) { $texto = $texto.Replace("Abrir LabFlow.exe", $prod.nome_exe).Replace("LabFlowLite", $prod.nome_pasta).Replace("labflow-leituras", ($prod.nome_pasta.ToLower() -replace '[^a-z0-9]+', '-').Trim('-') + "-leituras").Replace("LABFLOW", $prod.nome_exibicao.ToUpper()).Replace("LabFlow", $prod.nome_exibicao)
+  if ($prod) { $texto = $texto.Replace("Abrir LabFlow.exe", $prod.nome_exe).Replace("LabFlowLite", $prod.nome_pasta).Replace("labflow-leituras", ($prod.nome_pasta.ToLower() -replace '[^a-z0-9]+', '-').Trim('-') + "-leituras").Replace("LABFLOW", $prod.nome_exibicao.ToUpper())
+    # nome de empresa/produto vai sem artigo ("o LabFlow" -> nome; "do LabFlow" -> "de nome"), como o m() do lite.py
+    $nm = $prod.nome_exibicao.Replace('$', '$$')
+    $texto = $texto -creplace '(?<![A-Za-z])(o|O) LabFlow(?![A-Za-z])', $nm
+    $texto = [regex]::Replace($texto, '(?<![A-Za-z])(do|Do|ao|Ao|no|No|pelo|Pelo) LabFlow(?![A-Za-z])', { param($x) $w = @{ do = "de"; ao = "a"; no = "em"; pelo = "por" }[$x.Groups[1].Value.ToLower()]; if ($x.Groups[1].Value[0] -cmatch '[A-Z]') { $w = $w.Substring(0,1).ToUpper() + $w.Substring(1) }; $w + " " + $prod.nome_exibicao })
+    $texto = $texto.Replace("LabFlow", $prod.nome_exibicao)
     if ($texto -match '(?i)labflow') { throw "LEIA-ME de $($_.Name) ainda cita LabFlow com produto.json: ajuste a troca em montar.ps1" }
   }
   $destino = Join-Path $raiz $_.Name
