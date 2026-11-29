@@ -22,7 +22,7 @@ from labflow_api.rotas_coletas import roteador as roteador_coletas
 from labflow_api.rotas_equipe import roteador as roteador_equipe
 from labflow_api.rotas_esterilizacao import roteador as roteador_esterilizacao
 from labflow_api.rotas_laudo import roteador as roteador_laudo
-from labflow_api import rotas_corrigir, rotas_lixeira
+from labflow_api import rotas_corrigir, rotas_lixeira, rotas_relatorio_diario
 from labflow_api.rotas_login import roteador as roteador_login
 from labflow_api.rotas_entrar_por_nome import roteador as roteador_entrar_por_nome
 from labflow_api.nomes_laudo import roteador as roteador_nomes_laudo
@@ -102,6 +102,7 @@ app.include_router(roteador_navios_tanques)
 app.include_router(roteador_pendencias)
 app.include_router(roteador_arquivo)
 app.include_router(roteador_relatorio_dia)
+app.include_router(rotas_relatorio_diario.roteador)
 app.include_router(roteador_estufas)
 app.include_router(roteador_laudos)
 app.include_router(roteador_nomes_laudo)  # quem vai em cada laudo e data (086)

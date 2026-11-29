@@ -10,6 +10,7 @@ import { Corrigido, CorrigirHorario } from "./CorrigirHorario";
 import EquipeDoTurno from "./EquipeDoTurno";
 import { AlertasEstufas, type DadosEstufas } from "./Estufas";
 import RegistrosDoTurnoCartao from "./RegistrosDoTurno";
+import RelatorioDiarioExcel from "../componentes/RelatorioDiarioExcel";
 
 /**
  * Turno (07 §2; 08 A2; APP-022 e APP-022b): escolher Manhã, Tarde ou Madrugada (o app sugere pelo horário) e marcar
@@ -269,6 +270,7 @@ function CentralDoTurno({ estufas: cartaoDasEstufas }: { estufas: ReactNode }) {
       <BlocosDoDia />
       <AtividadesDoTurno />
       <RegistrosDoTurnoCartao />
+      <RelatorioDiarioExcel />
       {cartaoDasEstufas}
       <p className="links-do-turno">
         <Link to="/esterilizacao">Registrar esterilização</Link> · <Link to="/material-asseptico">Material asséptico do dia</Link> · <Link to="/paginas">Registros diários</Link>

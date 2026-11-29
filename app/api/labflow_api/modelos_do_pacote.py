@@ -62,6 +62,8 @@ def carregar(con: psycopg.Connection, pasta: Path) -> list[str]:
         return gravados
     dono = con.execute("SELECT id FROM usuarios WHERE cargo = 'Admin' ORDER BY id LIMIT 1").fetchone()
     for arquivo in sorted(pasta.iterdir()):
+        if arquivo.name == "relatorio-diario.xlsx":
+            continue  # o molde do relatório diário (Excel) é lido na hora, direto da pasta (relatorio_diario.py)
         nome = arquivo.stem if arquivo.suffix.lower() == ".pdf" else None
         if nome not in modelos_conhecidos() or arquivo.name != f"{nome}.pdf":
             registro.warning("Modelo do pacote ignorado (nome fora da lista): %s", arquivo.name[:80])
