@@ -495,3 +495,42 @@ def test_corrigir_anotacao_do_turno_e_vazio_nao_passa(cliente, logado, conexao):
     assert cliente.post("/corrigir", json={"tipo": "registros_turno", "id": reg, "campos": {"texto": "limpeza"}}).status_code == 422  # nada mudou
     assert cliente.post("/corrigir", json={"tipo": "registros_turno", "id": reg, "campos": {"texto": "  limpeza   da capela "}}).status_code == 200
     assert conexao.execute("SELECT texto FROM app.registros_turno WHERE id = %s", (reg,)).fetchone()[0] == "limpeza da capela"
+
+
+def test_apagar_folha_contra_embarque_com_analises_nao_apaga_o_embarque(cliente, logado, criar_pessoa, conexao):
+    """Segurança: contra-amostra (Arquivo) aponta para registro de outra tela: a linha só perde o lugar, o embarque fica inteiro."""
+    logado()
+    emb = conexao.execute("SELECT id FROM embarques ORDER BY id LIMIT 1").fetchone()[0]
+    amostras = conexao.execute("SELECT count(*) FROM embarque_amostras WHERE embarque_id = %s", (emb,)).fetchone()[0]
+    compostas = conexao.execute("SELECT count(*) FROM compostas WHERE embarque_id = %s", (emb,)).fetchone()[0]
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('contra-embarque') RETURNING id").fetchone()[0]
+    conexao.execute("INSERT INTO app.laudo_linhas (laudo, ref, chave, pagina_id) VALUES ('contra-embarque', %s, 'x', %s)", (f"fcoj:{emb}", pagina))
+    _admin(cliente, criar_pessoa, "admin.contra")
+    antes = _foto(conexao)
+    r = cliente.post(f"/laudos/contra-embarque/{pagina}/apagar", params={"com_analises": "true"})
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT count(*) FROM embarques WHERE id = %s", (emb,)).fetchone()[0] == 1
+    assert conexao.execute("SELECT count(*) FROM embarque_amostras WHERE embarque_id = %s", (emb,)).fetchone()[0] == amostras
+    assert conexao.execute("SELECT count(*) FROM compostas WHERE embarque_id = %s", (emb,)).fetchone()[0] == compostas
+    assert conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'contra-embarque' AND ref = %s", (f"fcoj:{emb}",)).fetchone()[0] is None  # só perdeu o lugar
+    item = cliente.get("/lixeira").json()["itens"][0]
+    assert cliente.post(f"/lixeira/{item['id']}/restaurar").status_code == 200
+    assert _foto(conexao) == antes
+
+
+def test_corrigir_pode_limpar_a_observacao_e_o_descarte_recalculado_vai_para_o_historico(cliente, logado, conexao):
+    uid = logado()
+    lote = conexao.execute(
+        "INSERT INTO app.lotes_meio (meio, lote, recebido_em, conservacao, ph, observacao, cadastrado_por) VALUES ('OSA', 'L-7', current_date, 'ok', '7', 'tampa', %s) RETURNING id", (uid,)
+    ).fetchone()[0]
+    r = cliente.post("/corrigir", json={"tipo": "lotes_meio", "id": lote, "campos": {"observacao": ""}})
+    assert r.status_code == 200, r.text  # antes dava 500
+    assert conexao.execute("SELECT observacao FROM app.lotes_meio WHERE id = %s", (lote,)).fetchone()[0] is None
+    assert cliente.post("/corrigir", json={"tipo": "lotes_meio", "id": lote, "campos": {"lote": ""}}).status_code == 422  # lote não pode ficar vazio
+    load = conexao.execute("SELECT id FROM loads ORDER BY id LIMIT 1").fetchone()[0]
+    arq = conexao.execute(
+        "INSERT INTO arquivo_recebimento (caixa, load_id, lotes, data_arquivada, data_descarte) VALUES (121, %s, '{1,2}', '2026-11-01', '2026-11-08') RETURNING id", (load,)
+    ).fetchone()[0]
+    assert cliente.post("/corrigir", json={"tipo": "arquivo_recebimento", "id": arq, "campos": {"data_arquivada": "2026-11-10"}}).status_code == 200
+    h = conexao.execute("SELECT antes, depois FROM historico_alteracoes WHERE tabela = 'public.arquivo_recebimento' AND registro_id = %s", (arq,)).fetchone()
+    assert h[0] == {"data_arquivada": "2026-11-01", "data_descarte": "2026-11-08"} and h[1] == {"data_arquivada": "2026-11-10", "data_descarte": "2026-11-17"}

@@ -51,7 +51,7 @@ BEGIN
             CONTINUE;   -- o dia da incubação não é um registro: só o lugar
         ELSIF r.tab = 'app.laudo_linhas' THEN
             FOR l IN SELECT ll.laudo, ll.ref FROM app.laudo_linhas ll WHERE ll.pagina_id = p_id LOOP
-                FOR x IN SELECT * FROM app.lixeira_laudo_linhas m WHERE l.laudo LIKE m.laudo_como LOOP
+                FOR x IN SELECT * FROM app.lixeira_laudo_linhas m WHERE l.laudo LIKE m.laudo_como AND m.laudo_como NOT LIKE 'contra-%' LOOP   -- lista fechada: os contra-* são do Arquivo/Embarque, ficam e só perdem o lugar
                     EXECUTE format('SELECT coalesce(array_agg(t.id), ''{}''::bigint[]) FROM %s t, (SELECT $1::text AS laudo, $2::text AS ref) l WHERE %s', x.tabela, x.condicao)
                         INTO v_ids USING l.laudo, l.ref;
                     SELECT tipo INTO v_tipo FROM app.lixeira_tipos WHERE tabela::regclass = x.tabela::regclass;
@@ -176,7 +176,7 @@ BEGIN
     IF p_tipo = 'lotes_meio' THEN
         FOREACH v_col IN ARRAY ARRAY['lote', 'conservacao', 'ph', 'observacao'] LOOP
             IF p_campos ? v_col THEN
-                p_campos := jsonb_set(p_campos, ARRAY[v_col], to_jsonb(nullif(btrim(p_campos ->> v_col), '')));
+                p_campos := jsonb_set(p_campos, ARRAY[v_col], coalesce(to_jsonb(nullif(btrim(p_campos ->> v_col), '')), 'null'::jsonb));
             END IF;
         END LOOP;
         IF p_campos ? 'recebido_em' AND (p_campos ->> 'recebido_em')::date > current_date THEN
@@ -192,6 +192,8 @@ BEGIN
     EXCEPTION
         WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN
             RAISE EXCEPTION 'Valor inválido: confira as datas e os números.';
+        WHEN not_null_violation THEN
+            RAISE EXCEPTION 'Esse campo não pode ficar vazio.';
         WHEN check_violation THEN
             RAISE EXCEPTION 'Valor fora do permitido (tamanho ou formato): confira os campos.';
         WHEN foreign_key_violation THEN
@@ -200,7 +202,8 @@ BEGIN
             RAISE EXCEPTION 'Já existe outro registro com esses valores.';
     END;
     EXECUTE format('SELECT to_jsonb(t) FROM %s t WHERE t.id = $1', v_tab) INTO v_depois USING p_id;
-    FOR v_chave IN SELECT jsonb_object_keys(p_campos) LOOP
+    FOR v_chave IN SELECT k FROM unnest(ARRAY(SELECT jsonb_object_keys(p_campos))
+                       || CASE WHEN p_tipo = 'arquivo_recebimento' AND p_campos ? 'data_arquivada' THEN ARRAY['data_descarte'] ELSE ARRAY[]::text[] END) k LOOP
         IF v_antes -> v_chave IS DISTINCT FROM v_depois -> v_chave THEN
             v_ant := v_ant || jsonb_build_object(v_chave, v_antes -> v_chave);
             v_dep := v_dep || jsonb_build_object(v_chave, v_depois -> v_chave);
