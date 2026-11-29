@@ -146,9 +146,10 @@ SEM_CACHE = {"Cache-Control": "no-cache"}  # muda só quando o app é reaberto, 
 def ver_marca(resposta: Response) -> Marca:
     m = marca()
     resposta.headers.update(SEM_CACHE)
-    return Marca(nome=m.nome, cor_principal=m.cor_principal, cor_secundaria=m.cor_secundaria, logo=m.logo is not None, estilo=m.estilo is not None,
+    janela = nome_da_janela()  # Lite sem marca.json: o nome da empresa (nome-janela.txt) vale no lugar de "LabFlow"
+    return Marca(nome=janela or m.nome, cor_principal=m.cor_principal, cor_secundaria=m.cor_secundaria, logo=m.logo is not None, estilo=m.estilo is not None,
                  logo_branco=m.logo_branco is not None,
-                 nome_janela=nome_da_janela())
+                 nome_janela=janela)
 
 
 @roteador.get("/logo.png")

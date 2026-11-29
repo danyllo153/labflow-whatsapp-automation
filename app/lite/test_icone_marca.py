@@ -67,3 +67,72 @@ def test_arquivo_acima_de_2_mb_cai_no_neutro(tmp_path):
     with open(tmp_path / "logo.png", "ab") as f:
         f.write(b"0" * (2 * 1024 * 1024 + 1))
     assert not lite.gerar_icone_da_logo(tmp_path)
+
+
+def _ico_da_empresa(pasta: Path) -> bytes:
+    """icone.ico FICTICIO da empresa (sem o selo do programa): 16, 48 e 128 px."""
+    im = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse((8, 8, 120, 120), fill=(200, 30, 30, 255))
+    im.save(pasta / "icone.ico", format="ICO", sizes=[(16, 16), (48, 48), (128, 128)])
+    return (pasta / "icone.ico").read_bytes()
+
+
+def test_ico_da_empresa_sem_logo_gera_os_png_e_nao_mexe_no_ico(tmp_path):
+    antes = _ico_da_empresa(tmp_path)
+    assert lite.gerar_icone_da_logo(tmp_path)
+    assert (tmp_path / "icone.ico").read_bytes() == antes and not (tmp_path / lite.SELO_ICONE_GERADO).exists()
+    for nome, lado in (("icone.png", 512), ("icone-512.png", 512), ("icone-180.png", 180), ("icone-192.png", 192)):
+        png = Image.open(tmp_path / nome)
+        assert png.size == (lado, lado) and png.getpixel((lado // 2, lado // 2)) == (200, 30, 30, 255)
+
+
+def test_ico_da_empresa_com_logo_ruim_tambem_usa_o_ico(tmp_path):
+    antes = _ico_da_empresa(tmp_path)
+    (tmp_path / "logo.png").write_bytes(b"nao e imagem")
+    assert lite.gerar_icone_da_logo(tmp_path)
+    assert (tmp_path / "icone.ico").read_bytes() == antes and (tmp_path / "icone.png").is_file()
+
+
+def test_servido_com_ico_da_empresa_nao_e_o_neutro(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+    from labflow_api.main import app
+
+    web, marca = tmp_path / "web", tmp_path / "marca"
+    web.mkdir(), marca.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>LabFlow</title>", encoding="utf-8")
+    (web / "icone.svg").write_text("<svg>neutro</svg>", encoding="utf-8")
+    (web / "favicon.ico").write_bytes(b"neutro")
+    ico = _ico_da_empresa(marca)
+    assert lite.gerar_icone_da_logo(marca)
+    monkeypatch.setenv("LABFLOW_WEB_DIR", str(web))
+    monkeypatch.setenv("LABFLOW_MARCA_DIR", str(marca))
+    c = TestClient(app)
+    assert c.get("/app/favicon.ico").content == ico
+    svg = c.get("/app/icone.svg")
+    assert "data:image/png;base64" in svg.text and "neutro" not in svg.text
+    assert c.get("/app/icone-192.png").status_code == 200
+
+
+def test_indice_da_lite_aponta_o_icone_para_o_png_da_marca_com_versao(tmp_path, monkeypatch):
+    """O navegador guarda o favicon por endereço: com marca, o endereço muda (?v=hash) e deixa de ser o /app/icone.svg neutro."""
+    from fastapi.testclient import TestClient
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+    monkeypatch.setenv("LABFLOW_BIND_HOST", "127.0.0.1")
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    from labflow_api.main import app
+
+    web, marca = tmp_path / "web", tmp_path / "marca"
+    web.mkdir(), marca.mkdir()
+    (web / "index.html").write_text('<!doctype html><title>LabFlow</title>\n<link rel="icon" href="/app/icone.svg" type="image/svg+xml" />\n', encoding="utf-8")
+    monkeypatch.setenv("LABFLOW_WEB_DIR", str(web))
+    monkeypatch.setenv("LABFLOW_MARCA_DIR", str(marca))
+    c = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5))
+    assert "/app/icone.svg" in c.get("/app/").text  # sem marca: o neutro de sempre
+    _ico_da_empresa(marca)
+    assert lite.gerar_icone_da_logo(marca)
+    html = c.get("/app/").text
+    assert "/app/icone.svg" not in html and "/app/icone-192.png?v=" in html
+    assert c.get("/app/icone-192.png?v=x").status_code == 200

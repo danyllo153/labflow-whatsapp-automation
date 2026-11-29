@@ -119,7 +119,7 @@ export async function carregarMarca(): Promise<void> {
     const r = await fetch("/marca", { credentials: "same-origin" });
     if (!r.ok) return;
     const m = (await r.json()) as Partial<Marca>;
-    aplicarMarca({ ...MARCA_PADRAO, ...m, nome: m.nome || MARCA_PADRAO.nome });
+    aplicarMarca({ ...MARCA_PADRAO, ...m, nome: m.nome_janela || m.nome || MARCA_PADRAO.nome });
   } catch {
     // sem a marca o app funciona igual
   }

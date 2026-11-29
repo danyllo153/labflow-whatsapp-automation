@@ -99,3 +99,22 @@ def test_logo_branca_errada_e_ignorada(pasta):
 def test_logo_branca_svg_grande_demais_e_ignorada(pasta):
     (pasta / "logo-branco.svg").write_bytes(SVG_MINIMO + b" " * marca.LOGO_BRANCO_SVG_MAXIMO)
     assert marca.carregar(pasta).logo_branco is None
+
+
+def test_so_nome_janela_na_lite_vira_o_nome_da_marca(pasta, monkeypatch):
+    """Sem marca.json, o nome-janela.txt vale em GET /marca (nome e nome_janela); sem ele, LabFlow."""
+    from fastapi.testclient import TestClient
+
+    from labflow_api import marca as modulo
+    from labflow_api.main import app
+
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    monkeypatch.setenv("LABFLOW_BIND_HOST", "127.0.0.1")
+    monkeypatch.setenv("LABFLOW_MARCA_DIR", str(pasta))
+    modulo.marca.cache_clear()
+    c = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5))
+    assert c.get("/marca").json()["nome"] == "LabFlow"
+    (pasta / "nome-janela.txt").write_text("Empresa X Lab", encoding="utf-8")
+    corpo = c.get("/marca").json()
+    assert corpo["nome"] == "Empresa X Lab" and corpo["nome_janela"] == "Empresa X Lab"
+    modulo.marca.cache_clear()

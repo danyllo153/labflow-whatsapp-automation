@@ -60,9 +60,9 @@ def test_icone_da_empresa_nao_e_sobrescrito_nem_apagado_pelo_gerador(tmp_path):
     assert lite.icone_do_usuario(tmp_path)
     assert lite.gerar_icone_da_logo(tmp_path)
     assert (tmp_path / "icone.ico").read_bytes() == meu and (tmp_path / "icone.png").exists()
-    (tmp_path / "logo.png").unlink()  # sem logo: apaga os gerados, mas o .ico da empresa fica
-    assert not lite.gerar_icone_da_logo(tmp_path)
-    assert (tmp_path / "icone.ico").read_bytes() == meu and not (tmp_path / "icone.png").exists()
+    (tmp_path / "logo.png").unlink()  # sem logo: os PNG saem do maior quadro do .ico da empresa, que fica intacto
+    assert lite.gerar_icone_da_logo(tmp_path)
+    assert (tmp_path / "icone.ico").read_bytes() == meu and (tmp_path / "icone.png").exists()
 
 
 def test_icone_gerado_pelo_programa_continua_sendo_regerado(tmp_path):

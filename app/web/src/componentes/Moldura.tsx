@@ -124,6 +124,7 @@ function Saudacao({ nome }: { nome?: string }) {
 function Marca({ noMenu = false }: { noMenu?: boolean }) {
   const marca = useMarca();
   const branca = noMenu && marca.logo_branco === true;
+  const nomeApp = nomeDoApp(marca); // nome-janela.txt da Lite vale sobre o nome padrão (sem marca.json)
   return (
     <div className={`marca${marca.logo && noMenu ? " marca-com-nome" : ""}`}>
       {marca.logo ? (
@@ -131,13 +132,13 @@ function Marca({ noMenu = false }: { noMenu?: boolean }) {
           <img
             className={`marca-logo marca-logo-imagem${branca ? " marca-logo-branca" : ""}`}
             src={branca ? "/marca/logo-branco" : "/marca/logo.png"}
-            alt={marca.nome}
-            title={marca.nome}
+            alt={nomeApp}
+            title={nomeApp}
           />
           {noMenu && (
             <span className="marca-app" aria-hidden="true">
-              <strong className="marca-app-nome">{marca.nome}</strong>
-              {nomeDoApp(marca) === "LabFlow" && <small className="marca-app-sub">LabFlow</small>}
+              <strong className="marca-app-nome">{nomeApp}</strong>
+              {nomeApp === "LabFlow" && <small className="marca-app-sub">LabFlow</small>}
               <span className="marca-traco" />
             </span>
           )}
@@ -149,7 +150,7 @@ function Marca({ noMenu = false }: { noMenu?: boolean }) {
             <path d="M9 3h6M10 3v6.5L4.6 18.2A1.8 1.8 0 0 0 6.1 21h11.8a1.8 1.8 0 0 0 1.5-2.8L14 9.5V3M7.5 15h9" />
           </svg>
           </span>
-          <span className="marca-nome">{marca.nome}</span>
+          <span className="marca-nome">{nomeApp}</span>
         </>
       )}
     </div>

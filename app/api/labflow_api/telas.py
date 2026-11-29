@@ -8,8 +8,10 @@ A pasta vem de LABFLOW_WEB_DIR (no container: /app/web); sem ela, /app/ responde
 """
 
 import base64
+import hashlib
 import html as _html
 import os
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -80,9 +82,25 @@ SO_NA_COMPLETA = {"manifest.webmanifest", "sw.js"}
 LINHAS_DE_APP_INSTALAVEL = ('rel="manifest"', 'rel="apple-touch-icon"')
 
 
+def _icone_com_versao(html: str) -> str:
+    """Com icone.png da marca, a aba e a janela (barra de tarefas) apontam para um PNG com ?v=<hash>: o navegador guarda o favicon
+    por endereço e, sem isso, seguia mostrando o neutro de antes da marca. O ícone neutro (sem marca) continua como sempre."""
+    pasta = os.environ.get("LABFLOW_MARCA_DIR", "").strip()
+    png = Path(pasta) / "icone.png" if pasta else None
+    try:
+        if png is None or not png.is_file() or png.stat().st_size > 1024 * 1024:
+            return html
+        versao = hashlib.sha256(png.read_bytes()).hexdigest()[:10]
+    except OSError:
+        return html
+    novo = f'<link rel="icon" type="image/png" sizes="192x192" href="/app/icone-192.png?v={versao}" />'
+    return re.sub(r'<link rel="icon"[^>]*href="/app/icone\.svg"[^>]*/?>', novo, html)
+
+
 def _indice_da_lite(indice: Path) -> Response:
     linhas = indice.read_text(encoding="utf-8").splitlines()
     html = "\n".join(l for l in linhas if not any(marca in l for marca in LINHAS_DE_APP_INSTALAVEL))
+    html = _icone_com_versao(html)
     nome = nome_da_janela()
     if nome:  # com marca, nada diz o nome do produto (nem o titulo antes de o app carregar)
         html = html.replace("<title>LabFlow</title>", f"<title>{_html.escape(nome)}</title>")

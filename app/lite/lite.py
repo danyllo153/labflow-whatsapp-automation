@@ -966,7 +966,7 @@ class Servidor:
         shutil.rmtree(destino, ignore_errors=True)
         destino.mkdir(parents=True, exist_ok=True)
         achados = []
-        for nome in ("marca.json", "logo.png", "logo-branco.svg", "logo-branco.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
+        for nome in ("marca.json", "logo.png", "logo-branco.svg", "logo-branco.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else (("icone.ico",) if icone_do_usuario(origem) else ()))):
             with contextlib.suppress(OSError):
                 if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)
@@ -1365,25 +1365,43 @@ def _recortar_simbolo(imagem):
     return quadro
 
 
+def _maior_quadro_do_ico(ico: Path):
+    """O maior quadro do icone.ico da empresa (até 2 MB), em RGBA. Serve para gerar icone.png e icone-180/192/512 sem tocar no .ico."""
+    from PIL import Image
+
+    if not ico.is_file() or ico.stat().st_size > 2 * 1024 * 1024:
+        raise OSError("sem icone.ico ou grande demais")
+    with Image.open(ico) as aberto:
+        tamanhos = aberto.info.get("sizes") or {aberto.size}
+        aberto.size = max(tamanhos, key=lambda t: t[0] * t[1])
+        aberto.load()
+        return aberto.convert("RGBA")
+
+
 def gerar_icone_da_logo(pasta: Path) -> bool:
     """Gera, da `logo.png` da pasta da marca, os icones da janela, da aba e da bandeja: so o SIMBOLO da logo (sem o nome), quadrado
     e centralizado, sem redesenhar. Saidas na mesma pasta (fora do Git): icone.ico (16, 32, 48, 256), icone.png (512) e
-    icone-180/192/512.png. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
+    icone-180/192/512.png. Com icone.ico da empresa e sem logo aproveitável, os PNG saem do maior quadro dele. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
     Um icone.ico posto pela empresa (sem o selo do programa) nunca e apagado nem sobrescrito."""
     do_usuario = icone_do_usuario(pasta)
     try:
         from PIL import Image
 
-        logo = pasta / "logo.png"
-        if not logo.is_file() or logo.stat().st_size > 2 * 1024 * 1024:  # o mesmo teto de 2 MB do LEIA-ME da marca
-            raise OSError("sem logo ou grande demais")
         Image.MAX_IMAGE_PIXELS = 40_000_000
-        with Image.open(logo) as aberta:
-            if aberta.width > 4000 or aberta.height > 4000:
-                raise OSError("logo grande demais")
-            aberta.load()
-            origem = aberta.convert("RGBA")
-        origem = _recortar_simbolo(origem)
+        try:
+            logo = pasta / "logo.png"
+            if not logo.is_file() or logo.stat().st_size > 2 * 1024 * 1024:  # o mesmo teto de 2 MB do LEIA-ME da marca
+                raise OSError("sem logo ou grande demais")
+            with Image.open(logo) as aberta:
+                if aberta.width > 4000 or aberta.height > 4000:
+                    raise OSError("logo grande demais")
+                aberta.load()
+                origem = aberta.convert("RGBA")
+            origem = _recortar_simbolo(origem)
+        except Exception:
+            if not do_usuario:
+                raise
+            origem = _maior_quadro_do_ico(pasta / "icone.ico")  # logo ausente ou ruim, mas a empresa pôs o icone.ico: vale ele
         largura, altura = origem.size
         fator = 512 / max(largura, altura)
         miolo = origem.resize((max(1, round(largura * fator)), max(1, round(altura * fator))), Image.LANCZOS)
@@ -1415,10 +1433,17 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
         import pystray
         from PIL import Image, ImageDraw
 
-        imagem = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        desenho = ImageDraw.Draw(imagem)
-        desenho.ellipse((2, 2, 62, 62), fill=(31, 59, 179))
-        desenho.polygon([(26, 13), (38, 13), (38, 28), (50, 50), (14, 50), (26, 28)], fill=(255, 255, 255))
+        imagem = None
+        png = srv.local / "marca" / "icone.png"  # com marca (logo ou icone.ico da empresa), a bandeja usa o mesmo ícone da janela
+        if png.is_file() and png.stat().st_size <= 1024 * 1024:
+            with contextlib.suppress(Exception):
+                with Image.open(png) as aberta:
+                    imagem = aberta.convert("RGBA").resize((64, 64), Image.LANCZOS)
+        if imagem is None:
+            imagem = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            desenho = ImageDraw.Draw(imagem)
+            desenho.ellipse((2, 2, 62, 62), fill=(31, 59, 179))
+            desenho.polygon([(26, 13), (38, 13), (38, 28), (50, 50), (14, 50), (26, 28)], fill=(255, 255, 255))
 
         def encerrar(icone, _item) -> None:
             # a pergunta roda em outra thread: dentro do menu do ícone a janelinha podia não responder ao "Sim" (27/11)

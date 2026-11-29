@@ -69,4 +69,15 @@ describe("topo com a marca da instalação", () => {
     expect(container.querySelector(".marca-nome")?.textContent).toBe("LabFlow");
     expect(container.querySelector("img.marca-logo-imagem")).toBeNull();
   });
+
+  it("só nome-janela.txt (sem marca.json): o menu azul e o alt mostram o nome da empresa, nunca LabFlow", async () => {
+    aplicarMarca({ ...MARCA_PADRAO, logo: true, logo_branco: true, nome_janela: "Empresa X Lab" }); // nome continua o padrão
+    servidorFalso({ "GET /me": () => ({ status: 200, corpo: ANA }) });
+    const { container } = abrir();
+    await screen.findByRole("heading", { level: 1, name: "Início" });
+    expect(container.querySelector(".menu-lateral .marca-app-nome")?.textContent).toBe("Empresa X Lab");
+    expect(container.querySelector(".menu-lateral .marca-app-sub")).toBeNull();
+    expect(container.querySelector(".menu-lateral img.marca-logo-branca")).toHaveAttribute("alt", "Empresa X Lab");
+    expect(container.textContent).not.toContain("LabFlow");
+  });
 });

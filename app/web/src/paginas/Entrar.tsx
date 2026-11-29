@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { lerJson } from "../api";
 import { FaixaDemonstracaoSozinha as FaixaDemonstracao } from "../componentes/FaixaDemonstracao";
-import { useMarca } from "../marca";
+import { nomeDoApp, useMarca } from "../marca";
 import { useSessao } from "../sessao";
 
 /**
@@ -18,7 +18,7 @@ function Cabecalho() {
   const marca = useMarca();
   return (
     <div className="marca marca-entrar">
-      {marca.logo ? <img className="marca-logo-entrar" src="/marca/logo.png" alt={marca.nome} title={marca.nome} /> : marca.nome}
+      {marca.logo ? <img className="marca-logo-entrar" src="/marca/logo.png" alt={nomeDoApp(marca)} title={nomeDoApp(marca)} /> : nomeDoApp(marca)}
       <span className="marca-subtitulo">Sistema do laboratório</span>
     </div>
   );
