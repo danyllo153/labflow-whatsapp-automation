@@ -102,7 +102,7 @@ describe("Laudo de esterilização (APP-035)", () => {
     });
     const doAdmin = await screen.findByRole("region", { name: "Laudo de esterilização" });
     await userEvent.click(within(doAdmin).getByRole("button", { name: "Apagar a página 1" }));
-    expect(within(doAdmin).getByRole("group", { name: "Confirmar: apagar a página 1" })).toHaveTextContent("sai do banco de vez");
+    expect(within(doAdmin).getByRole("group", { name: "Confirmar: apagar a página 1" })).toHaveTextContent("Vai para a Lixeira");
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(0);
     await userEvent.click(within(doAdmin).getByRole("button", { name: "Confirmar" }));
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(1);

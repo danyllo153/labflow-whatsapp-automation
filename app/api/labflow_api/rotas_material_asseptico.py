@@ -399,7 +399,7 @@ def apagar(
 ) -> Laudos:
     """Só o Admin (01/11, 082): a folha sai de vez; os dias dela ficam fora do laudo (continuam na tela)."""
     _da_pagina(con, pagina_id)
-    laudos.apagar(con, laudo.NOME_DO_MODELO, pagina_id)
+    laudos.apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, "Material asséptico", laudo.NOME_DO_MODELO)
     return _laudos(con, pessoa)
 
 

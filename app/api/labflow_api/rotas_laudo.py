@@ -215,6 +215,5 @@ def apagar(
     """Só o Admin (01/11, 082): a página sai de vez; as esterilizações dela ficam fora do laudo (continuam na tela)."""
     _existe(con, laudo_id)
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext('esterilizacao'))")
-    con.execute("UPDATE app.esterilizacoes SET laudo_id = NULL WHERE laudo_id = %s", (laudo_id,))
-    con.execute("DELETE FROM app.laudos_esterilizacao WHERE id = %s", (laudo_id,))
+    laudos.apagar_para_lixeira(con, pessoa.usuario_id, laudo_id, "Esterilização", None, "app.laudos_esterilizacao")
     return _laudos(con, pessoa)

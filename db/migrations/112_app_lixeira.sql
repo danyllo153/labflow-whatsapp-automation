@@ -347,6 +347,124 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
+-- 6c. apagar FOLHA de laudo (Apagar na lista de páginas): a folha vai para a Lixeira com as linhas que estavam nela (só o lugar; os
+--     registros das análises continuam como estão e ficam "fora do laudo", como sempre foi). Restaurar devolve a folha com o mesmo id,
+--     o estado de finalizada e os nomes do "quem vai no laudo", e põe as linhas de volta SE ainda estiverem sem folha.
+CREATE FUNCTION app.lixeira_apagar_folha(p_tabela text, p_id bigint, p_rotulo text, p_quem bigint) RETURNS bigint AS $$
+DECLARE
+    v_row    jsonb;
+    v_linhas jsonb := '[]'::jsonb;
+    v_ls     jsonb;
+    v_nomes  jsonb := '[]'::jsonb;
+    v_pk     text[];
+    v_n      integer := 0;
+    v_novo   bigint;
+    r        record;
+BEGIN
+    IF p_tabela NOT IN ('app.paginas_laudo', 'app.laudos_esterilizacao') THEN
+        RAISE EXCEPTION 'Tipo de folha desconhecido.';
+    END IF;
+    IF p_quem IS NULL OR NOT EXISTS (SELECT 1 FROM usuarios WHERE id = p_quem) THEN
+        RAISE EXCEPTION 'Pessoa não encontrada.';
+    END IF;
+    EXECUTE format('SELECT to_jsonb(t) FROM %s t WHERE t.id = $1 AND t.excluida_em IS NULL FOR UPDATE', p_tabela) INTO v_row USING p_id;
+    IF v_row IS NULL THEN
+        RAISE EXCEPTION 'Folha não encontrada.';
+    END IF;
+    -- a incubação não deixa mexer em linha de folha finalizada: reabre (a foto já guardou o estado de antes)
+    EXECUTE format('UPDATE %s SET impresso_por = NULL, impresso_em = NULL WHERE id = $1', p_tabela) USING p_id;
+    FOR r IN
+        SELECT app.lixeira_nome(k.conrelid) AS tab, a.attname AS col, k.conrelid
+        FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+        WHERE k.contype = 'f' AND k.confrelid = p_tabela::regclass
+    LOOP
+        SELECT array_agg(a.attname ORDER BY x.ord) INTO v_pk
+        FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY x(attnum, ord)
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = x.attnum
+        WHERE i.indrelid = r.conrelid AND i.indisprimary;
+        IF v_pk IS NULL THEN
+            RAISE EXCEPTION 'A tabela % não tem chave primária: não dá para guardar o lugar das linhas.', r.tab;
+        END IF;
+        EXECUTE format('SELECT coalesce(jsonb_agg(jsonb_build_object(%s)), %L::jsonb) FROM %s WHERE %I = $1',
+                       (SELECT string_agg(format('%L, %I', c, c), ', ') FROM unnest(v_pk) c), '[]', r.tab, r.col) INTO v_ls USING p_id;
+        IF jsonb_array_length(v_ls) > 0 THEN
+            v_linhas := v_linhas || jsonb_build_array(jsonb_build_object('tabela', r.tab, 'coluna', r.col, 'pks', v_ls));
+            v_n := v_n + jsonb_array_length(v_ls);
+            EXECUTE format('UPDATE %s SET %I = NULL WHERE %I = $1', r.tab, r.col, r.col) USING p_id;
+        END IF;
+    END LOOP;
+    IF p_tabela = 'app.paginas_laudo' THEN
+        SELECT coalesce(jsonb_agg(to_jsonb(n)), '[]'::jsonb) INTO v_nomes FROM app.nomes_no_laudo n WHERE n.pagina_id = p_id;
+        DELETE FROM app.nomes_no_laudo WHERE pagina_id = p_id;
+    END IF;
+    EXECUTE format('DELETE FROM %s WHERE id = $1', p_tabela) USING p_id;
+    INSERT INTO app.lixeira (tipo, tela, registro_id, rotulo, itens, dados, excluido_por)
+    VALUES (CASE p_tabela WHEN 'app.paginas_laudo' THEN 'folha_laudo' ELSE 'folha_esterilizacao' END, 'Laudos', p_id, p_rotulo, 1 + v_n,
+            jsonb_build_object('versao', 1, 'folha', jsonb_build_object('tabela', p_tabela, 'linha', v_row, 'linhas', v_linhas, 'nomes', v_nomes)), p_quem)
+    RETURNING id INTO v_novo;
+    INSERT INTO historico_alteracoes (tipo, tabela, registro_id, antes, depois, motivo, quem)
+    VALUES ('excluido', p_tabela, p_id, jsonb_build_object('rotulo', p_rotulo, 'lixeira_id', v_novo), NULL, 'lixeira', p_quem);
+    RETURN v_novo;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
+
+CREATE FUNCTION app.lixeira_restaurar_folha(p_id bigint, p_quem bigint) RETURNS jsonb AS $$
+DECLARE
+    v_reg    app.lixeira;
+    v_f      jsonb;
+    v_tabela text;
+    v_g      jsonb;
+    v_pk     jsonb;
+    v_onde   text;
+    v_fora   bigint;
+    v_row    jsonb;
+BEGIN
+    SELECT * INTO v_reg FROM app.lixeira WHERE id = p_id FOR UPDATE;
+    v_f := v_reg.dados -> 'folha';
+    v_tabela := v_f ->> 'tabela';
+    IF v_tabela NOT IN ('app.paginas_laudo', 'app.laudos_esterilizacao') THEN
+        RAISE EXCEPTION 'Formato da Lixeira desconhecido: não dá para restaurar este item.';
+    END IF;
+    v_row := v_f -> 'linha';
+    EXECUTE format('SELECT count(*) FROM %s WHERE id = $1', v_tabela) INTO v_fora USING (v_row ->> 'id')::bigint;
+    IF v_fora > 0 THEN
+        RAISE EXCEPTION 'Não dá para restaurar: a folha já existe.';
+    END IF;
+    -- as linhas que estavam nela têm de continuar sem folha (se alguma já foi para outra folha, nada muda)
+    FOR v_g IN SELECT jsonb_array_elements(v_f -> 'linhas') LOOP
+        FOR v_pk IN SELECT jsonb_array_elements(v_g -> 'pks') LOOP
+            SELECT string_agg(format('t.%I = r.%I', k, k), ' AND ') INTO v_onde FROM jsonb_object_keys(v_pk) k;
+            EXECUTE format('SELECT count(*) FROM %s t, jsonb_populate_record(NULL::%s, $1) r WHERE %s AND t.%I IS NOT NULL',
+                           v_g ->> 'tabela', v_g ->> 'tabela', v_onde, v_g ->> 'coluna') INTO v_fora USING v_pk;
+            IF v_fora > 0 THEN
+                RAISE EXCEPTION 'Não dá para restaurar: uma ou mais linhas desta folha já foram para outra folha. Tire-as de lá antes ou deixe como está.';
+            END IF;
+        END LOOP;
+    END LOOP;
+    -- a folha volta aberta (a incubação não deixa mexer nas linhas de folha finalizada); o estado de antes volta no fim
+    EXECUTE format('INSERT INTO %s OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(NULL::%s, $1)).*', v_tabela, v_tabela)
+        USING v_row || '{"impresso_em": null, "impresso_por": null}'::jsonb;
+    FOR v_g IN SELECT jsonb_array_elements(v_f -> 'linhas') LOOP
+        FOR v_pk IN SELECT jsonb_array_elements(v_g -> 'pks') LOOP
+            SELECT string_agg(format('t.%I = r.%I', k, k), ' AND ') INTO v_onde FROM jsonb_object_keys(v_pk) k;
+            EXECUTE format('UPDATE %s t SET %I = $2 FROM jsonb_populate_record(NULL::%s, $1) r WHERE %s AND t.%I IS NULL',
+                           v_g ->> 'tabela', v_g ->> 'coluna', v_g ->> 'tabela', v_onde, v_g ->> 'coluna') USING v_pk, (v_row ->> 'id')::bigint;
+        END LOOP;
+    END LOOP;
+    IF v_tabela = 'app.paginas_laudo' AND jsonb_array_length(v_f -> 'nomes') > 0 THEN
+        INSERT INTO app.nomes_no_laudo SELECT * FROM jsonb_populate_recordset(NULL::app.nomes_no_laudo, v_f -> 'nomes') ON CONFLICT DO NOTHING;
+    END IF;
+    IF v_row ->> 'impresso_em' IS NOT NULL THEN
+        EXECUTE format('UPDATE %s SET impresso_por = $2, impresso_em = $3 WHERE id = $1', v_tabela)
+            USING (v_row ->> 'id')::bigint, (v_row ->> 'impresso_por')::bigint, (v_row ->> 'impresso_em')::timestamptz;
+    END IF;
+    DELETE FROM app.lixeira WHERE id = p_id;
+    INSERT INTO historico_alteracoes (tipo, tabela, registro_id, antes, depois, motivo, quem)
+    VALUES ('recuperado', v_tabela, v_reg.registro_id, NULL, jsonb_build_object('rotulo', v_reg.rotulo), 'lixeira', p_quem);
+    RETURN jsonb_build_object('rotulo', v_reg.rotulo, 'tela', v_reg.tela, 'sem_folha', '[]'::jsonb, 'laudos', '[]'::jsonb);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
+
 -- 7. restaurar --------------------------------------------------------------------------------------------------------------------
 -- p_capacidades: {"nome do laudo": linhas por folha}, que a API monta dos laudos que ela conhece. Devolve o que a API ainda
 -- precisa acertar: as linhas que perderam a folha ("sem_folha") e o nome do que voltou.
@@ -377,6 +495,9 @@ BEGIN
     SELECT * INTO v_reg FROM app.lixeira WHERE id = p_id FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Esse item não está mais na Lixeira (já foi restaurado ou passou de 30 dias).';
+    END IF;
+    IF v_reg.tipo IN ('folha_laudo', 'folha_esterilizacao') THEN
+        RETURN app.lixeira_restaurar_folha(p_id, p_quem);
     END IF;
     IF (v_reg.dados ->> 'versao')::int <> 1 THEN
         RAISE EXCEPTION 'Formato da Lixeira desconhecido: não dá para restaurar este item.';
@@ -507,9 +628,11 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
 
 REVOKE ALL ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint) FROM PUBLIC;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint),
+    app.lixeira_apagar_folha(text, bigint, text, bigint), app.lixeira_restaurar_folha(bigint, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lixeira_nome(oid), app.lixeira_ocupacao(bigint), app.lixeira_excluir(text, bigint, bigint),
-    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint) TO labflow_app_web;
+    app.lixeira_restaurar(bigint, bigint, jsonb), app.lixeira_limpar(), app.lixeira_previa(text, bigint, bigint),
+    app.lixeira_apagar_folha(text, bigint, text, bigint) TO labflow_app_web;
 GRANT USAGE ON SCHEMA app TO labflow_app_web;
 
 COMMIT;

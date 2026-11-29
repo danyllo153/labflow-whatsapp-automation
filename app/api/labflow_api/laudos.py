@@ -804,6 +804,29 @@ def apagar(con: psycopg.Connection, nome: str, pagina_id: int) -> int:
     return linhas
 
 
+def apagar_para_lixeira(con: psycopg.Connection, quem: int, pagina_id: int, titulo: str, nome: str | None = None, tabela: str = "app.paginas_laudo") -> None:
+    """Apagar a folha pelo botão "Apagar" (29/11): vai para a Lixeira com as linhas que estavam nela (volta com o mesmo id, se as
+    linhas ainda estiverem sem folha). As linhas ficam "fora do laudo" e os registros das análises não mudam. O apagar das
+    vencidas (limpeza do prazo de guarda) continua apagando de vez."""
+    if tabela not in ("app.paginas_laudo", "app.laudos_esterilizacao"):
+        raise ValueError("tabela de folha desconhecida")
+    if nome:
+        con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (nome,))
+    onde = "laudo = %s AND excluida_em IS NULL" if nome else "excluida_em IS NULL"
+    achada = con.execute(
+        f"SELECT n, criado_em FROM (SELECT id, criado_em, row_number() OVER (ORDER BY id) AS n FROM {tabela} WHERE {onde}) x WHERE id = %s",  # noqa: S608 (tabela é de lista fixa)
+        ((nome, pagina_id) if nome else (pagina_id,)),
+    ).fetchone()
+    if achada is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Página do laudo não encontrada.")
+    rotulo = f"Folha {achada[0]} do laudo {titulo} ({achada[1].astimezone(FUSO).strftime('%d/%m/%Y')})"
+    try:
+        with con.transaction():
+            con.execute("SELECT app.lixeira_apagar_folha(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+    except psycopg.errors.RaiseException as erro:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+
+
 @roteador.post("/{nome}/apagar-vencidas", response_model=Laudos)
 def apagar_vencidas(
     nome: str, pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")), con: psycopg.Connection = Depends(obter_conexao)
@@ -825,10 +848,10 @@ def apagar_pagina(
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
-    """Só o Admin (01/11): a folha sai de vez; o que estava nela não volta para nenhuma folha."""
+    """Só o Admin (01/11): a folha vai para a Lixeira (29/11); o que estava nela fica fora do laudo, sem nenhuma folha."""
     laudo = _laudo(nome)
     _da_pagina(con, laudo, pagina_id)
-    apagar(con, laudo.nome, pagina_id)
+    apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, laudo.titulo, laudo.nome)
     return _listar(con, pessoa, laudo)
 
 

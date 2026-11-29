@@ -181,3 +181,54 @@ def test_prazo_de_guarda_escrito_no_rodape():
     assert laudos.guarda_do_texto("por um período mínimo de 1 mês.").texto == "1 mês"
     assert laudos.guarda_do_texto("período mínimo de dois\nanos").texto == "2 anos"
     assert laudos.guarda_do_texto("sem prazo") is None
+
+
+def _entrar_admin(cliente, criar_pessoa, usuario):
+    criar_pessoa(usuario=usuario, cargo="Admin")
+    cliente.cookies.clear()
+    assert cliente.post("/login", json={"usuario": usuario, "senha": SENHA}).status_code == 200
+
+
+def test_apagar_folha_vai_para_a_lixeira_e_restaurar_devolve_folha_e_linhas_iguais(cliente, logado, criar_pessoa, conexao):
+    """29/11: o Apagar da folha passa pela Lixeira. As linhas ficam sem folha; restaurar volta a folha (mesmo id, finalizada) e as linhas."""
+    alvo = cliente.get("/laudos/howard").json()["paginas"][0]
+    linhas = conexao.execute("SELECT laudo, ref, chave, dia, pagina_id, incluido_em FROM app.laudo_linhas WHERE pagina_id = %s ORDER BY ref", (alvo["id"],)).fetchall()
+    assert linhas
+    _entrar_admin(cliente, criar_pessoa, "admin.folha")
+    cliente.post(f"/laudos/howard/{alvo['id']}/finalizar")
+    folha = conexao.execute("SELECT id, laudo, criado_em, impresso_por, impresso_em FROM app.paginas_laudo WHERE id = %s", (alvo["id"],)).fetchone()
+    r = cliente.post(f"/laudos/howard/{alvo['id']}/apagar")
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT 1 FROM app.paginas_laudo WHERE id = %s", (alvo["id"],)).fetchone() is None
+    assert all(p is None for (p,) in conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE ref = ANY(%s) AND laudo = 'howard'", ([l[1] for l in linhas],)))
+    item = cliente.get("/lixeira").json()["itens"][0]
+    assert item["rotulo"].startswith("Folha ") and "do laudo" in item["rotulo"] and item["tela"] == "Laudos" and item["excluido_por"]
+
+    ok = cliente.post(f"/lixeira/{item['id']}/restaurar")
+    assert ok.status_code == 200, ok.text
+    assert conexao.execute("SELECT id, laudo, criado_em, impresso_por, impresso_em FROM app.paginas_laudo WHERE id = %s", (alvo["id"],)).fetchone() == folha
+    depois = conexao.execute("SELECT laudo, ref, chave, dia, pagina_id, incluido_em FROM app.laudo_linhas WHERE ref = ANY(%s) AND laudo = 'howard' ORDER BY ref", ([l[1] for l in linhas],)).fetchall()
+    assert depois == linhas
+    assert cliente.get("/lixeira").json()["itens"] == []
+
+
+def test_restaurar_folha_recusa_se_uma_linha_ja_foi_para_outra_folha_e_nada_muda(cliente, logado, criar_pessoa, conexao):
+    alvo = cliente.get("/laudos/howard").json()["paginas"][0]
+    _entrar_admin(cliente, criar_pessoa, "admin.folha2")
+    assert cliente.post(f"/laudos/howard/{alvo['id']}/apagar").status_code == 200
+    ref = conexao.execute("SELECT ref FROM app.laudo_linhas WHERE laudo = 'howard' AND pagina_id IS NULL ORDER BY ref LIMIT 1").fetchone()[0]
+    outra = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('howard') RETURNING id").fetchone()[0]
+    conexao.execute("UPDATE app.laudo_linhas SET pagina_id = %s WHERE laudo = 'howard' AND ref = %s", (outra, ref))
+    item = cliente.get("/lixeira").json()["itens"][0]
+    r = cliente.post(f"/lixeira/{item['id']}/restaurar")
+    assert r.status_code == 409 and "já foram para outra folha" in r.json()["detail"]
+    assert conexao.execute("SELECT 1 FROM app.paginas_laudo WHERE id = %s", (alvo["id"],)).fetchone() is None
+    assert conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (ref,)).fetchone()[0] == outra
+    assert len(cliente.get("/lixeira").json()["itens"]) == 1
+
+
+def test_apagar_vencidas_continua_apagando_de_vez(cliente, logado, criar_pessoa, conexao):
+    """A limpeza do prazo de guarda não vai para a Lixeira (decisão: é a rotina de descarte do papel vencido)."""
+    import inspect
+
+    assert "apagar(con, laudo.nome, pagina_id)" in inspect.getsource(laudos.apagar_vencidas)

@@ -307,7 +307,7 @@ function Confirmar({
     <div className="previa-app" role="group" aria-label={`Confirmar: ${{ excluir: "refazer", reabrir: "editar", apagar: "apagar" }[pedido.acao]} a página ${pedido.pagina.numero}`}>
       <p>
         {pedido.acao === "apagar"
-          ? `A página ${pedido.pagina.numero} sai do banco de vez e não volta. Os ${pedido.pagina.linhas} registros dela continuam nas telas de análise, mas ficam fora do laudo: não vão para nenhuma folha nova.`
+          ? `Apagar a folha ${pedido.pagina.numero} (${pedido.pagina.linhas} ${pedido.pagina.linhas === 1 ? "linha volta" : "linhas voltam"} a ficar sem folha)? Vai para a Lixeira e dá para restaurar por 30 dias. Os registros continuam nas telas de análise, só ficam fora do laudo.`
           : pedido.acao === "excluir"
           ? `A página ${pedido.pagina.numero} sai da lista e os ${pedido.pagina.linhas} registros dela vão para uma folha nova, para imprimir de novo. Nenhum registro se apaga: para apagar um, exclua-o na tela da análise (o registro ou a coleta).`
           : `A página ${pedido.pagina.numero} volta a "em preenchimento", sem o traço. Corrija os registros na tela da análise e finalize de novo.`}
