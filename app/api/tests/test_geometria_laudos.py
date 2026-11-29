@@ -54,3 +54,11 @@ def test_medidas_conferidas_com_os_modelos_reais():
     assert rotas_aguas.CAPACIDADE_AGUA == 21  # as linhas 22 e 23 caíam sobre a "Nota"
     assert rotas_agua_consumo.MAX_PONTOS[("TMG", "semanal")] == 8
     assert rotas_agua_consumo.SEMANAL[("micro", "TMG")]["colunas"][0] == 37.4  # a borda esquerda da tabela
+
+
+def test_agua_do_processo_encerrada_leva_o_traco_nas_linhas_vazias(conexao):
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('agua-processo') RETURNING id").fetchone()[0]
+    (x0, y0, x1, y1), = rotas_aguas._riscos_agua(conexao, pagina, None)
+    e = rotas_aguas.ESCALA_AGUA
+    assert abs(x0 - rotas_aguas.LINHAS_AGUA[21] * e) < 1e-6 and abs(x1 - rotas_aguas.LINHAS_AGUA[0] * e) < 1e-6  # bloco vazio inteiro
+    assert y0 > y1  # de baixo para cima na folha

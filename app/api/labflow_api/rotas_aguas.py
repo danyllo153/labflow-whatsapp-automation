@@ -600,6 +600,19 @@ def _gerar_agua(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -
     return laudos.preencher(modelo, _demo_agua, celulas, deitada={"escala": ESCALA_AGUA, "altura": ALTURA_AGUA})
 
 
+def _riscos_agua(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> list[tuple[float, float, float, float]]:
+    """A folha encerrada: o traço que fecha as linhas vazias, do canto de baixo à esquerda ao de cima à direita do bloco vazio
+    (em pontos da folha; a tabela está deitada, então as linhas vão da direita para a esquerda)."""
+    usadas = min(
+        CAPACIDADE_AGUA,
+        con.execute("SELECT count(*) FROM app.coletas_agua_processo WHERE pagina_id = %s AND excluida_em IS NULL", (pagina_id,)).fetchone()[0],
+    )
+    if usadas >= CAPACIDADE_AGUA:
+        return []
+    e = ESCALA_AGUA
+    return [(LINHAS_AGUA[CAPACIDADE_AGUA] * e, COLUNAS_AGUA[-1] * e, LINHAS_AGUA[usadas] * e, COLUNAS_AGUA[0] * e)]
+
+
 def _aceitar_agua(pdf: bytes) -> None:
     laudo_esterilizacao.modelo_valido(pdf)  # A4 de uma página (a digitalização vem em pé, com a tabela deitada)
 
@@ -609,7 +622,7 @@ laudos.registrar(
         nome="agua-processo", titulo="Análise microbiológica da água do processo", modelo="agua-processo",
         capacidade=CAPACIDADE_AGUA,
         contar_sql="SELECT count(*), min(coletada_em), max(coletada_em) FROM app.coletas_agua_processo WHERE pagina_id = %s AND excluida_em IS NULL",
-        gerar=_gerar_agua, aceitar_modelo=_aceitar_agua,
+        gerar=_gerar_agua, aceitar_modelo=_aceitar_agua, riscos=_riscos_agua,
     )
 )
 

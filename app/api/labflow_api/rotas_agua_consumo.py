@@ -762,10 +762,10 @@ def _gerar_semanal(qual: str, unidade: str) -> Callable[[psycopg.Connection, int
         for i, (y, tabela) in enumerate(blocos):
             c = coletas[i] if i < len(coletas) else None
             linhas = _do_bloco(qual, c) if c else []
-            if qual == "fq":  # o papel traz "-" nas observações de toda linha: na linha vazia, some
+            if qual == "fq":  # o papel traz "-" nas observações de toda linha: na linha vazia (ou com observação escrita), some
                 obs = (tabela.colunas[3] + 1.5, tabela.colunas[4] - 1.5)
                 brancos += [(obs[0], tabela.topo + n * tabela.altura + 1.2, obs[1], tabela.topo + (n + 1) * tabela.altura - 1.2)
-                            for n in range(len(linhas), tabela.linhas)]
+                            for n in range(tabela.linhas) if n >= len(linhas) or linhas[n].observacao]  # e na linha com observação: o texto não leva o "-" no meio
             if c is None:
                 continue
             analise = (c.fq_analisada_em, c.fq_analisada_por) if qual == "fq" else (c.micro_analisada_em, c.micro_analisada_por)
