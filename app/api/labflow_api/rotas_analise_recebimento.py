@@ -649,12 +649,12 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         """,
         (pagina_id,),
     ).fetchall()
-    caixas: dict[tuple[int, int], int] = {}  # (load, lote) -> caixa do arquivo de contra-amostra (ainda em uso)
-    for load_id, caixa, lotes in con.execute(
-        "SELECT load_id, caixa, lotes FROM arquivo_recebimento WHERE descartado_em IS NULL AND load_id = ANY(%s)",
+    caixas: dict[int, list[int]] = {}  # load -> caixas do arquivo de contra-amostra (ainda em uso), sai uma vez na Observação
+    for load_id, caixa in con.execute(
+        "SELECT load_id, caixa FROM arquivo_recebimento WHERE descartado_em IS NULL AND load_id = ANY(%s) ORDER BY caixa",
         ([l[0] for l in linhas],),
     ):
-        caixas.update({(load_id, n): caixa for n in lotes})
+        caixas.setdefault(load_id, []).append(caixa)
     celulas, anterior, analistas = [], (None, None), []
     for n, (load_id, load, fab, item, lote, recebido, leituras, todos, quem) in enumerate(linhas):
         primeira = load_id != anterior[0]
@@ -662,10 +662,13 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         faltam = lotes_que_faltam(todos or []) if primeira else []
         textos = [
             load if primeira else "", (fab or "") if primeira else "", item if primeira else "",
-            f"{lote} *CX:{caixas[(load_id, lote)]}" if (load_id, lote) in caixas else str(lote),  # *CX:123 = caixa do arquivo
+            str(lote),
             recebido.strftime("%d.%m.%y") if primeira or recebido != anterior[1] else "",
             *(_texto(leituras.get(cod)) or "" for cod in ANALISES),
-            ("* " + ", ".join(map(str, faltam))) if faltam else "",
+            " · ".join(t for t in (
+                ("CX: " + ", ".join(map(str, caixas[load_id]))) if primeira and load_id in caixas else "",  # caixa: uma vez por load
+                ("* " + ", ".join(map(str, faltam))) if faltam else "",  # * = lote faltante
+            ) if t),
         ]
         for i, texto in enumerate(textos):
             celulas.append(TABELA.celula(texto, n, i, centro=i != 8, tamanho=8.5))

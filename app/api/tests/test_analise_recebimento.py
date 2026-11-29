@@ -261,7 +261,7 @@ def test_registrar_sem_compostas_quando_o_analista_apaga(cliente, logado, hoje):
 
 def test_caixa_no_registro_liga_os_lotes_ao_arquivo_e_marca_o_laudo(cliente, logado, hoje, conexao):
     """O campo Caixa: os lotes do registro entram na caixa do arquivo de contra-amostra de recebimento (a mesma função do
-    Arquivo), com registrado_por = quem estava logado, e o laudo marca "*CX:n" na célula do lote."""
+    Arquivo), com registrado_por = quem estava logado, e o laudo traz "CX: n" uma vez, na Observação da linha do load (lote sem "*CX")."""
     import io
 
     from pypdf import PdfReader
@@ -279,7 +279,7 @@ def test_caixa_no_registro_liga_os_lotes_ao_arquivo_e_marca_o_laudo(cliente, log
     assert itens and all(i[0] == 121 for i in itens)  # aparece dentro da caixa no Arquivo (e vai para a contra-amostra)
     pagina = cliente.get("/laudos/recebimento-fcoj").json()["paginas"][0]
     texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/recebimento-fcoj/{pagina['id']}/pdf").content)).pages[0].extract_text()
-    assert "*CX:121" in texto
+    assert "CX: 121" in texto and texto.count("CX: 121") == 1 and "*CX" not in texto
 
 
 def test_caixa_inexistente_ou_lote_ja_arquivado_recusa_e_nao_grava(cliente, logado, hoje, conexao):
