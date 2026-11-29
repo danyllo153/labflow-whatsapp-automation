@@ -93,24 +93,42 @@ if ($prod) {
   $texto = $texto.Replace('LabFlowLite', $prod.nome_pasta).Replace('Title=LabFlow', 'Title=' + $titulo)
   [IO.File]::WriteAllText((Join-Path $inst 'produto.json'), ($prod | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 } elseif (Test-Path -LiteralPath (Join-Path $inst 'produto.json')) { Remove-Item -LiteralPath (Join-Path $inst 'produto.json') -Force }
+if ($prod) {
+  # o texto do SFX (-z) e um comentario que aparece para quem abre o .exe no WinRAR: sem as linhas de comentario (;) e sem "LabFlow"
+  $texto = (($texto -split "`r?`n") | Where-Object { $_.TrimStart() -notmatch '^;' }) -join "`r`n"
+  if ($texto.ToLowerInvariant().Contains("labflow")) { throw "O texto do SFX ainda cita LabFlow com produto: confira sfx.txt e produto.json" }
+}
 if ($Silencioso) { $texto = $texto -replace '(?m)^Silent=1', 'Silent=2' }
 [IO.File]::WriteAllText($sfx, $texto, [Text.Encoding]::ASCII)
 
-Write-Host "Gerando $Saida (versao $versao, pasta p-$hash)..."
-# -sfx: modulo padrao (janela de progresso, 64 bits, sem administrador); -ep1: guarda a partir de instalacao\; nunca leva dados\, logs, pgdata, dumps nem .env
-Push-Location $inst
-try {
-  & $Rar a -sfx -r -ep1 -m3 -idq -y "-z$sfx" "-iicon$ico" "-x*.log" "-x*.dump" "-x*\pgdata" "-x*\pgdata\*" "-x*\dados" "-x*\dados\*" "-x.env" $Saida "*"
-  if ($LASTEXITCODE -ne 0) { throw "Falhou: rar (codigo $LASTEXITCODE)" }
-} finally { Pop-Location }
-Remove-Item -Recurse -Force $tmp
-if ($prod -and $Rcedit -and (Test-Path -LiteralPath $Rcedit)) {
+# Modulo SFX: COPIA do Default.SFX do WinRAR (ao lado do Rar.exe), nunca o instalado. O rcedit regrava o PE e descarta o RAR anexado,
+# entao ele roda NA COPIA do modulo, ANTES do Rar juntar o pacote; o .exe final nunca passa pelo rcedit.
+$modulo = Join-Path (Split-Path -Parent $Rar) "Default.SFX"
+if (-not (Test-Path -LiteralPath $modulo)) { throw "Default.SFX nao encontrado ao lado do Rar.exe: $modulo" }
+$moduloCopia = Join-Path $tmp "Modulo.SFX"
+Copy-Item -LiteralPath $modulo -Destination $moduloCopia -Force
+if ($prod -and $Rcedit) {
+  if (-not (Test-Path -LiteralPath $Rcedit)) { throw "rcedit nao encontrado: $Rcedit" }
   $numerica = "1.0.0.0"
   if ($prod.versao_texto -match '^\d+(\.\d+){0,3}') { $numerica = $Matches[0] }
-  & $Rcedit $Saida --set-version-string "ProductName" $prod.nome_exibicao --set-version-string "FileDescription" $prod.nome_exibicao `
+  $versaoTxt = $prod.versao_texto
+  if (-not $versaoTxt) { $versaoTxt = $numerica }
+  & $Rcedit $moduloCopia --set-file-version $numerica --set-product-version $numerica --set-version-string "ProductName" $prod.nome_exibicao --set-version-string "FileDescription" $prod.nome_exibicao `
     --set-version-string "InternalName" $prod.nome_exibicao --set-version-string "OriginalFilename" $prod.nome_exe `
-    --set-version-string "CompanyName" $prod.nome_exibicao --set-version-string "LegalCopyright" $prod.nome_exibicao --set-version-string "ProductVersion" $prod.versao_texto --set-file-version $numerica --set-product-version $numerica
+    --set-version-string "CompanyName" $prod.nome_exibicao --set-version-string "LegalCopyright" $prod.nome_exibicao --set-version-string "ProductVersion" $versaoTxt --set-version-string "FileVersion" $numerica
   if ($LASTEXITCODE -ne 0) { throw "Falhou: rcedit (codigo $LASTEXITCODE): as propriedades do .exe nao foram gravadas" }
 } elseif ($prod) { Write-Host "Aviso: sem -Rcedit, as propriedades do .exe (descricao, versao) ficam as do modulo do WinRAR." }
+
+Write-Host "Gerando $Saida (versao $versao, pasta p-$hash)..."
+# -sfx<copia>: modulo padrao ja ajustado (janela de progresso, 64 bits, sem administrador); -ep1: guarda a partir de instalacao\; nunca leva dados\, logs, pgdata, dumps nem .env
+Push-Location $inst
+try {
+  & $Rar a "-sfx$moduloCopia" -r -ep1 -m3 -idq -y "-z$sfx" "-iicon$ico" "-x*.log" "-x*.dump" "-x*\pgdata" "-x*\pgdata\*" "-x*\dados" "-x*\dados\*" "-x.env" $Saida "*"
+  if ($LASTEXITCODE -ne 0) { throw "Falhou: rar (codigo $LASTEXITCODE)" }
+  # conferencia: o .exe tem que listar o pacote (sem isso, e um modulo vazio de ~450 KB)
+  $lista = & $Rar l $Saida
+  if ($LASTEXITCODE -ne 0) { throw "Falhou: o .exe gerado nao lista o pacote (Rar l codigo $LASTEXITCODE)" }
+  if (-not ($lista | Select-String -SimpleMatch "lite.py" -Quiet)) { throw "Falhou: o .exe gerado nao tem lite\lite.py dentro" }
+} finally { Pop-Location; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 $mb = [math]::Round((Get-Item -LiteralPath $Saida).Length / 1MB, 0)
 Write-Host "Pronto: $Saida ($mb MB). Copie para a pasta de rede do LabFlow (ao lado de dados\) e de dois cliques."

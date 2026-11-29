@@ -203,7 +203,11 @@ def test_produto_json_valida_cada_campo(tmp_path):
 def test_m_troca_o_nome_so_com_produto_ou_marca(monkeypatch):
     assert lite.m("Abrir o LabFlow") == "Abrir o LabFlow"
     monkeypatch.setattr(lite, "NOME", "Empresa X Lab")
-    assert lite.m("Encerrar o LabFlow? O LabFlow fecha.") == "Encerrar o Empresa X Lab? O Empresa X Lab fecha."
+    assert lite.m("Encerrar o LabFlow? O LabFlow fecha.") == "Encerrar Empresa X Lab? Empresa X Lab fecha."
+    assert lite.m("Abrir o LabFlow") == "Abrir Empresa X Lab"
+    assert lite.m("o ícone do LabFlow, no LabFlow") == "o ícone de Empresa X Lab, em Empresa X Lab".replace("o ícone", "o ícone")
+    assert lite.m("Do LabFlow") == "De Empresa X Lab"
+    assert "LabFlow" not in lite.m("Atualizando LabFlow... O LabFlow, pelo LabFlow e ao LabFlow")
 
 
 def test_nome_da_janela_cai_para_atalho_depois_produto(tmp_path, monkeypatch):

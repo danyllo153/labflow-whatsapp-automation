@@ -146,7 +146,14 @@ def prefixo_de(nome_pasta: str | None) -> str:
 
 def m(texto: str) -> str:
     """Troca "LabFlow" pelo nome do produto/da empresa nos textos que o usuário vê. Sem marca, igual."""
-    return texto.replace("LabFlow", NOME) if NOME != "LabFlow" else texto
+    if NOME == "LabFlow":
+        return texto
+    # nome de empresa/produto vai sem artigo: "Abrir o LabFlow" -> "Abrir Microbiologia TMG"; "do LabFlow" -> "de Microbiologia TMG"
+    texto = re.sub(r"\b(o|O) LabFlow(?![A-Za-z])", lambda x: NOME, texto)
+    texto = re.sub(r"\b(do|Do|ao|Ao|no|No|pelo|Pelo) LabFlow(?![A-Za-z])",
+                   lambda x: (lambda w: (w.capitalize() if x.group(1)[0].isupper() else w))(
+                       {"do": "de", "ao": "a", "no": "em", "pelo": "por"}[x.group(1).lower()]) + " " + NOME, texto)
+    return texto.replace("LabFlow", NOME)
 
 
 def log(msg: str) -> None:
