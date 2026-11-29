@@ -1002,7 +1002,7 @@ textarea:focus {
   border-color: var(--selecionado-borda) !important;
   color: #ffffff !important;
 }
-:root[data-tema="escuro"] .caixa-arquivo[aria-pressed="true"] {
+:root[data-tema="escuro"] .caixa-cartao[aria-pressed="true"] {
   outline-color: var(--selecionado-borda);
 }
 /* links de ação e botões desabilitados com contraste AA no escuro */

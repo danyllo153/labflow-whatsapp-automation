@@ -778,15 +778,55 @@ button.numero-app {
   .turno-topo .lista-equipe li { padding-right: 10px; }
 }
 /* Arquivo de contra-amostras (PB21): uma caixa por botão; vermelho = venceu, azul = em uso, cinza = livre */
-.grade-caixas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.caixa-arquivo { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; min-height: 72px; border: 1px solid var(--borda, #e5e7eb); border-left: 5px solid var(--borda-forte, #d5dbe4); border-radius: 8px; background: var(--cartao, #fff); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
-.caixa-arquivo strong { font-size: 1.2rem; line-height: 1.1; }
-.caixa-legenda, .caixa-data { font-size: 0.75rem; color: var(--texto-secundario); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.caixa-arquivo.caixa-em-uso { border-left-color: var(--acao, #2563eb); }
-.caixa-arquivo.caixa-vencida { border-left-color: var(--nao-ok, #dc2626); background: var(--nao-ok-fundo, #fee2e2); }
-.caixa-arquivo.caixa-vencida .caixa-data { color: var(--nao-ok-texto, #991b1b); font-weight: 700; }
-.caixa-arquivo.caixa-livre strong { color: var(--texto-secundario); }
-.caixa-arquivo[aria-pressed="true"] { outline: 2px solid var(--acao, #2563eb); outline-offset: 1px; }
+.grade-caixas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
+.caixa-cartao { width: 100%; height: 100%; min-height: 104px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 12px; border: 1px solid var(--borda, #e5e7eb); border-radius: 10px; background: var(--cartao, #fff); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
+.caixa-cartao:hover { border-color: var(--acao, #2563eb); }
+.caixa-cartao:focus-visible { outline: 2px solid var(--acao, #2563eb); outline-offset: 2px; }
+.caixa-topo { display: flex; align-items: center; gap: 8px; }
+.caixa-icone { flex: 0 0 auto; color: var(--acao, #2563eb); }
+.caixa-titulo { display: flex; flex-direction: column; min-width: 0; }
+.caixa-titulo strong { font-size: 1.3rem; line-height: 1.1; }
+.caixa-sobre { font-size: 0.7rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--texto-secundario); }
+.caixa-quantidade { font-size: 0.9rem; color: var(--texto); }
+.caixa-quantidade b { font-size: 1.15rem; }
+.caixa-rotulo { font-size: 0.8rem; color: var(--texto-secundario); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caixa-prazo { margin-top: auto; font-size: 0.78rem; font-weight: 600; color: var(--texto-secundario); }
+.caixa-livre-texto { margin-top: auto; font-size: 0.8rem; color: var(--texto-secundario); }
+/* ocupada: fundo levemente colorido */
+.caixa-cartao.caixa-ocupada { background: color-mix(in srgb, var(--acao, #2563eb) 9%, var(--cartao, #fff)); border-color: color-mix(in srgb, var(--acao, #2563eb) 32%, var(--borda, #e5e7eb)); }
+/* livre: apagada, borda tracejada */
+.caixa-cartao.caixa-livre { background: transparent; border: 1px dashed var(--borda-forte, var(--texto-secundario)); opacity: 0.72; }
+.caixa-cartao.caixa-livre strong { color: var(--texto-secundario); font-weight: 600; }
+/* perto de descartar (3 dias ou menos): laranja */
+.caixa-cartao.caixa-perto { background: color-mix(in srgb, var(--laranja, #e8892b) 14%, var(--cartao, #fff)); border-color: var(--laranja, #e8892b); }
+.caixa-cartao.caixa-perto .caixa-icone { color: var(--laranja, #e8892b); }
+.prazo-perto { color: color-mix(in srgb, var(--laranja, #e8892b) 62%, var(--texto, #1e2a4a)); }
+/* vencida: vermelho */
+.caixa-cartao.caixa-vencida { background: var(--nao-ok-fundo, #fee2e2); border-color: var(--nao-ok, #dc2626); }
+.caixa-cartao.caixa-vencida .caixa-icone { color: var(--nao-ok, #dc2626); }
+.prazo-vencido { color: var(--nao-ok-texto, #991b1b); }
+/* descartada (só nas bags, com "mostrar descartadas") */
+.caixa-cartao.caixa-descartada { background: transparent; border-style: dashed; opacity: 0.6; }
+.caixa-cartao.caixa-descartada .caixa-icone { color: var(--texto-secundario); }
+.caixa-cartao[aria-pressed="true"] { outline: 2px solid var(--acao, #2563eb); outline-offset: 1px; }
+/* a legenda do topo da grade */
+.legenda-caixas { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; color: var(--texto-secundario); }
+.legenda-caixas li { display: inline-flex; align-items: center; gap: 6px; }
+.legenda-caixas strong { color: var(--texto); font-size: 1rem; }
+.legenda-amostra { width: 16px; height: 12px; border-radius: 3px; border: 1px solid var(--borda, #e5e7eb); background: var(--cartao, #fff); }
+.legenda-livre .legenda-amostra { border: 1px dashed var(--borda-forte, var(--texto-secundario)); background: transparent; }
+.legenda-ocupada .legenda-amostra { background: color-mix(in srgb, var(--acao, #2563eb) 25%, var(--cartao, #fff)); border-color: var(--acao, #2563eb); }
+.legenda-perto .legenda-amostra { background: color-mix(in srgb, var(--laranja, #e8892b) 40%, var(--cartao, #fff)); border-color: var(--laranja, #e8892b); }
+.legenda-vencida .legenda-amostra { background: var(--nao-ok-fundo, #fee2e2); border-color: var(--nao-ok, #dc2626); }
+/* uma faixa de navio e um tanque terra: título da seção e as caixas dela */
+.secao-caixas { margin-top: 18px; }
+.secao-caixas > h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: 1.05rem; }
+.secao-caixas > h3 small { font-weight: 400; font-size: 0.82rem; color: var(--texto-secundario); }
+.secao-caixas .grade-caixas { margin-top: 8px; }
+.secao-vazia { margin: 6px 0 0; font-size: 0.85rem; color: var(--texto-secundario); }
+.faixas-config .tabela-arquivo input { width: 90px; }
+.faixas-config .tabela-arquivo input.nome-faixa { width: 140px; }
+.confirmar-em-linha { margin-top: 10px; }
 .conteudo-caixa h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tabela-arquivo { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .tabela-arquivo th, .tabela-arquivo td { padding: 6px 8px; border-bottom: 1px solid var(--borda, #e5e7eb); text-align: left; }
@@ -798,7 +838,7 @@ button.numero-app {
 .campos-linha .campo { flex: 1 1 140px; }
 .campos-linha .campo-hora { flex: 0 1 130px; }
 @media print {
-  .pagina-arquivo .numeros-app, .pagina-arquivo .dias-material, .pagina-arquivo .grade-caixas, .pagina-arquivo .arquivar-recebimento, .acoes-caixa { display: none; }
+  .pagina-arquivo .numeros-app, .pagina-arquivo .dias-material, .pagina-arquivo .grade-caixas, .pagina-arquivo .legenda-caixas, .pagina-arquivo .arquivar-recebimento, .acoes-caixa { display: none; }
 }
 .acoes-caixa > * { flex: 0 0 auto; }
 /* Esterilização (25/10): cada material com o seu ícone e a sua cor (as mesmas do gráfico, --g4-0 a --g4-5) */
@@ -850,3 +890,9 @@ button.numero-app {
   .coluna-estufas .estufa-linha { grid-template-columns: minmax(0, 1fr) 84px 84px; padding: 4px 6px; }
   .coluna-estufas .estufa-nome .texto-secundario { display: none; }
 }
+/* a ficha do detalhe de uma caixa ou bag */
+.ficha-caixa { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 8px 0 12px; }
+.ficha-caixa > div { display: flex; flex-direction: column; min-width: 120px; }
+.ficha-caixa dt { font-size: 0.72rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--texto-secundario); }
+.ficha-caixa dd { margin: 0; font-weight: 600; }
+.acoes-descarte { margin-top: 10px; }

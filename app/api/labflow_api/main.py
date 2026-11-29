@@ -15,6 +15,7 @@ from labflow_api.rotas_analise_recebimento import roteador as roteador_analise_r
 from labflow_api.rotas_apps_analise import roteador as roteador_apps_analise
 from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
+from labflow_api.rotas_arquivo_caixas import roteador as roteador_arquivo_caixas
 from labflow_api.rotas_atividades import roteador as roteador_atividades
 from labflow_api.rotas_estufas import roteador as roteador_estufas
 from labflow_api.rotas_busca import roteador as roteador_busca
@@ -100,6 +101,7 @@ app.include_router(roteador_paginas_mais)
 app.include_router(roteador_graficos)
 app.include_router(roteador_navios_tanques)
 app.include_router(roteador_pendencias)
+app.include_router(roteador_arquivo_caixas)  # antes do arquivo: /arquivo/faixas, /arquivo/bags (o /{tipo}/{numero} não os pega)
 app.include_router(roteador_arquivo)
 app.include_router(roteador_relatorio_dia)
 app.include_router(rotas_relatorio_diario.roteador)

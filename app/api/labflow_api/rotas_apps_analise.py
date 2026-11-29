@@ -35,6 +35,16 @@ def _resposta(r: dict, previa: bool, texto: str | None = None) -> Gravacao:
     return Gravacao(ok=r.get("ok", True), previa=r.get("previa", previa), texto=texto or r.get("texto", ""), dados=r)
 
 
+def _com_caixa_do_arquivo(con: psycopg.Connection, g: Gravacao, navio: str) -> Gravacao:
+    """Acrescenta à resposta de um registro de navio a caixa do arquivo (a próxima livre da faixa do navio) ou o aviso claro de
+    faixa cheia / navio sem faixa (migration 115). O registro nunca é impedido: o aviso só diz o que fazer."""
+    info = con.execute("SELECT arquivo_caixa_do_navio(%s)", (navio,)).fetchone()[0]
+    if info.get("texto"):
+        g.texto = f"{g.texto} {info['texto']}".strip()
+        g.dados = {**g.dados, "caixa_arquivo": info}
+    return g
+
+
 def _tanques(texto: str) -> list[str]:
     """"1C, 2P 3S" -> ["1C", "2P", "3S"]."""
     tanques = [t.upper() for t in re.split(r"[,;\s]+", texto.strip()) if t]
@@ -69,7 +79,8 @@ def registrar_coleta(
         con, "SELECT registrar_coleta(%s, %s, %s, %s, %s, %s, %s)",
         (pessoa.usuario_id, pedido.origem, pedido.navio, _tanques(pedido.tanques), pedido.data, pedido.coletado_por or None, pedido.previa),
     )
-    return _resposta(r, pedido.previa)
+    g = _resposta(r, pedido.previa)
+    return _com_caixa_do_arquivo(con, g, pedido.navio) if pedido.origem == "navio" and pedido.navio.strip() else g
 
 
 class AnaliseDeTanque(BaseModel):
@@ -496,7 +507,7 @@ def registrar_embarque(
         (pessoa.usuario_id, pedido.navio, pedido.linha, pedido.fase, _varios(pedido.load), _varios(pedido.item), _lotes(pedido.amostras),
          pedido.data, pedido.previa),
     )
-    return _resposta(r, pedido.previa)
+    return _com_caixa_do_arquivo(con, _resposta(r, pedido.previa), pedido.navio)
 
 
 class CompostasDoEmbarque(BaseModel):

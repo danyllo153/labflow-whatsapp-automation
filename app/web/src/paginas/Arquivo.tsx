@@ -6,6 +6,8 @@ import { AVISO_FOLHA_FINALIZADA, LinhaDeCorrecao } from "../componentes/BotaoCor
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../componentes/BotaoExcluir";
 import { useSessao } from "../sessao";
 import { dm } from "../componentes/SeletorDeDias";
+import { CartaoDeCaixa, LegendaDeCaixas, type DadosDoCartao } from "../componentes/CartaoDeCaixa";
+import { AcoesDeDescarte, BagsDosTanques, ConfigurarFaixas } from "./ArquivoCaixas";
 import { hojeEmSaoPaulo, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
 import LaudoEsterilizacao, { IconeAcao } from "./LaudoEsterilizacao";
 
@@ -76,13 +78,14 @@ interface Item {
 // o que cada item da caixa é na Lixeira (o laudo de FCOJ do navio nasce do embarque, que não se exclui por aqui)
 const TIPO_NA_LIXEIRA: Record<string, string> = { bag: "arquivo_amostras", pote: "arquivo_amostras", recebimento: "arquivo_recebimento", carga: "arquivo_navios" };
 
-type Aba = "vencidas" | Tipo | "laudo";
+type Aba = "vencidas" | Tipo | "faixas" | "laudo";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "vencidas", rotulo: "Para descartar" },
   { aba: "navio", rotulo: "Navios" },
   { aba: "recebimento", rotulo: "Recebimento" },
   { aba: "tanque", rotulo: "Tanques terra" },
+  { aba: "faixas", rotulo: "Faixas" },
   { aba: "laudo", rotulo: "Laudo" },
 ];
 
@@ -90,10 +93,58 @@ const NOME_DO_TIPO: Record<Tipo, string> = { navio: "Navio", recebimento: "Receb
 
 const dataBr = (d: string | null) => (d ? `${dm(d)}/${d.slice(0, 4)}` : "-");
 
-function legenda(c: Caixa): string {
-  if (c.tipo === "navio") return c.navio ? `${c.navio} ${c.viagem ?? ""}`.trim() : c.familia ?? "livre";
-  if (c.situacao === "Disponível") return "livre";
-  return `${c.itens} ${c.tipo === "tanque" ? (c.itens === 1 ? "bag" : "bags") : c.itens === 1 ? "load" : "loads"}`;
+const estadoDaCaixa = (c: Caixa): DadosDoCartao["estado"] => (c.situacao === "Disponível" ? "livre" : c.situacao === "Vencida" ? "vencida" : "ocupada");
+
+/** O que o cartão de uma caixa mostra: o número, a quantidade em destaque, o embarque (navio e viagem) e o prazo. */
+function dadosDoCartao(c: Caixa, comTipo: boolean): DadosDoCartao {
+  const base: DadosDoCartao = { estado: estadoDaCaixa(c), titulo: String(c.numero), sobre: comTipo ? NOME_DO_TIPO[c.tipo] : undefined, descarte: c.descarte_em };
+  if (c.tipo === "navio") {
+    return { ...base, rotulo: c.navio ? `${c.navio} ${c.viagem ?? ""}`.trim() : undefined, quantidade: c.amostras > 0 ? c.amostras : null, unidade: c.amostras === 1 ? "amostra" : "amostras" };
+  }
+  if (c.tipo === "tanque") return { ...base, quantidade: c.itens, unidade: c.itens === 1 ? "bag" : "bags" };
+  return { ...base, quantidade: c.itens, unidade: c.itens === 1 ? "load" : "loads" };
+}
+
+function GradeDeCaixas({ caixas, escolhida, aoEscolher, comTipo }: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void; comTipo?: boolean }) {
+  return (
+    <ul className="grade-caixas" aria-label="Caixas">
+      {caixas.map((c) => (
+        <li key={`${c.tipo}-${c.numero}`}>
+          <CartaoDeCaixa
+            dados={dadosDoCartao(c, !!comTipo)}
+            pressionado={escolhida?.tipo === c.tipo && escolhida.numero === c.numero}
+            rotuloAcessivel={`Caixa ${c.numero}, ${NOME_DO_TIPO[c.tipo]}, ${c.situacao}`}
+            aoClicar={() => aoEscolher(c)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Navios: uma seção por faixa (família), com o título da faixa e as caixas dela. */
+function SecoesDeNavios({ caixas, escolhida, aoEscolher }: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void }) {
+  const faixas = new Map<string, Caixa[]>();
+  for (const c of caixas) faixas.set(c.familia ?? "Sem faixa", [...(faixas.get(c.familia ?? "Sem faixa") ?? []), c]);
+  return (
+    <>
+      {[...faixas.entries()].map(([nome, lista]) => {
+        const numeros = lista.map((c) => c.numero);
+        const ocupadas = lista.filter((c) => c.situacao !== "Disponível").length;
+        return (
+          <section key={nome} className="secao-caixas" aria-label={`Faixa de ${nome}`}>
+            <h3>
+              {nome}{" "}
+              <small>
+                caixas {Math.min(...numeros)} a {Math.max(...numeros)} · {ocupadas} ocupada(s), {lista.length - ocupadas} livre(s)
+              </small>
+            </h3>
+            <GradeDeCaixas caixas={lista} escolhida={escolhida} aoEscolher={aoEscolher} />
+          </section>
+        );
+      })}
+    </>
+  );
 }
 
 export default function ArquivoDeContraAmostras() {
@@ -102,7 +153,6 @@ export default function ArquivoDeContraAmostras() {
   const [erro, setErro] = useState("");
   const [aba, setAba] = useState<Aba>("vencidas");
   const [escolhida, setEscolhida] = useState<Caixa | null>(null);
-  const [familia, setFamilia] = useState(""); // na aba Navios, uma família de navio (01/11), como as fábricas
 
   const carregar = useCallback(async () => {
     try {
@@ -120,16 +170,12 @@ export default function ArquivoDeContraAmostras() {
   }, [carregar]);
 
   const vencidas = dados?.caixas.filter((c) => c.situacao === "Vencida") ?? [];
-  const daAba = (aba === "vencidas" ? vencidas : (dados?.caixas.filter((c) => c.tipo === aba) ?? [])).filter(
-    (c) => aba !== "navio" || !familia || c.familia === familia,
-  );
-  const familias = [...new Set((dados?.caixas ?? []).filter((c) => c.tipo === "navio" && c.familia).map((c) => c.familia as string))];
+  const daAba = aba === "vencidas" ? vencidas : (dados?.caixas.filter((c) => c.tipo === aba) ?? []);
   // a busca (load ou navio) abre a caixa achada na aba dela
   const abrir = (tipo: Tipo, numero: number) => {
     const c = dados?.caixas.find((x) => x.tipo === tipo && x.numero === numero);
     if (!c) return;
     setAba(tipo);
-    setFamilia("");
     setEscolhida(c);
   };
   const pode = !!dados?.pode_gravar && !!pessoa?.pode.includes("registrar_analise");
@@ -160,7 +206,7 @@ export default function ArquivoDeContraAmostras() {
           <BuscaDeLoad aoAbrir={abrir} />
           <AbasDaPagina
             titulo="Arquivo"
-            abas={ABAS.filter((a) => a.aba !== "laudo" || pode).map((a) => ({ ...a, contador: a.aba === "vencidas" ? vencidas.length : undefined }))}
+            abas={ABAS.filter((a) => (a.aba !== "laudo" || pode) && (a.aba !== "faixas" || !!pessoa?.pode.includes("configurar_turnos"))).map((a) => ({ ...a, contador: a.aba === "vencidas" ? vencidas.length : undefined }))}
             aba={aba}
             irPara={(a) => {
               setAba(a as Aba);
@@ -178,38 +224,20 @@ export default function ArquivoDeContraAmostras() {
               <LaudoEsterilizacao versao={0} config={LAUDO_CONTRA_EMBARQUE} />
             </>
           )}
-          {aba === "navio" && familias.length > 1 && (
-            <div className="seletor-de-tabela pilulas-fabrica" role="group" aria-label="Família do navio">
-              {["", ...familias].map((f) => (
-                <button key={f || "todas"} type="button" aria-pressed={familia === f} onClick={() => setFamilia(f)}>
-                  {f || "Todas"}
-                </button>
-              ))}
-            </div>
-          )}
           {escolhida && <ConteudoDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
-          {aba === "laudo" ? null : daAba.length === 0 ? (
-            <p className="texto-secundario">{aba === "vencidas" ? "Nada vencido: nenhuma caixa para descartar." : "Nenhuma caixa cadastrada."}</p>
-          ) : (
-            <ul className="grade-caixas" aria-label="Caixas">
-              {daAba.map((c) => (
-                <li key={`${c.tipo}-${c.numero}`}>
-                  <button
-                    type="button"
-                    className={`caixa-arquivo caixa-${c.situacao === "Vencida" ? "vencida" : c.situacao === "Em uso" ? "em-uso" : "livre"}`}
-                    aria-pressed={escolhida?.tipo === c.tipo && escolhida.numero === c.numero}
-                    aria-label={`Caixa ${c.numero}, ${NOME_DO_TIPO[c.tipo]}, ${c.situacao}`}
-                    onClick={() => setEscolhida(c)}
-                  >
-                    <strong>{c.numero}</strong>
-                    <span className="caixa-legenda">{legenda(c)}</span>
-                    <span className="caixa-data">
-                      {c.situacao === "Vencida" ? "venceu" : c.descarte_em ? `até ${dm(c.descarte_em)}` : aba === "vencidas" ? NOME_DO_TIPO[c.tipo] : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {aba === "faixas" && <ConfigurarFaixas aoMudar={() => void carregar()} />}
+          {aba === "tanque" && <BagsDosTanques pode={pode} aoMudar={() => void carregar()} />}
+          {aba !== "laudo" && aba !== "faixas" && aba !== "tanque" && (
+            <>
+              {daAba.length > 0 && <LegendaDeCaixas itens={daAba.map((c) => ({ estado: estadoDaCaixa(c), descarte: c.descarte_em }))} />}
+              {daAba.length === 0 ? (
+                <p className="texto-secundario">{aba === "vencidas" ? "Nada vencido: nenhuma caixa para descartar." : "Nenhuma caixa cadastrada."}</p>
+              ) : aba === "navio" ? (
+                <SecoesDeNavios caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} />
+              ) : (
+                <GradeDeCaixas caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} comTipo={aba === "vencidas"} />
+              )}
+            </>
           )}
         </>
       )}
@@ -271,6 +299,22 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
             ? "Cada load vence 7 dias depois de arquivado; descartar tira só o que venceu."
             : "Cada bag vence 1 ano depois da coleta; descartar tira só o que venceu."}
       </p>
+      <dl className="ficha-caixa">
+        {caixa.tipo === "navio" && (
+          <div>
+            <dt>Embarque</dt>
+            <dd>{caixa.navio ? `${caixa.navio} ${caixa.viagem ?? ""}`.trim() : "caixa livre"}</dd>
+          </div>
+        )}
+        <div>
+          <dt>{caixa.tipo === "recebimento" ? "Loads" : caixa.tipo === "tanque" ? "Bags" : "Amostras"}</dt>
+          <dd>{caixa.tipo === "navio" ? caixa.amostras : caixa.itens}</dd>
+        </div>
+        <div>
+          <dt>{caixa.tipo === "navio" ? "Descarte da caixa" : "Próximo descarte"}</dt>
+          <dd>{dataBr(caixa.descarte_em)}</dd>
+        </div>
+      </dl>
       {caixa.tipo === "navio" && caixa.navio && <DataInicialDoNavio caixa={caixa} pode={pode} aoMudar={aoMudar} />}
       {erro && <p className="mensagem-erro">{erro}</p>}
       {!itens && !erro && <p className="carregando">Carregando...</p>}
@@ -378,6 +422,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
         </button>
       </div>
       <PreviaDaGravacao g={g} titulo="Descartar" />
+      {caixa.tipo !== "tanque" && <AcoesDeDescarte tipo={caixa.tipo} numero={caixa.numero} ocupada={caixa.situacao !== "Disponível"} pode={pode} aoMudar={recarregarCaixa} />}
     </article>
   );
 }

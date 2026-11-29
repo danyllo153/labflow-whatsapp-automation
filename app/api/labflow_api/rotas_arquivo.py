@@ -75,7 +75,9 @@ def _caixa(t, n, f, nv, v, i, a, d, s, iv, ua, ini, fixado, planilha, pdf) -> Ca
 
 @roteador.get("", response_model=Arquivo)
 def arquivo(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> Arquivo:
-    """Todas as caixas, com a situação de cada uma (as vencidas primeiro na tela)."""
+    """Todas as caixas, com a situação de cada uma (as vencidas primeiro na tela). Antes, libera as caixas cujo prazo de
+    descarte chegou, nos tipos em que a liberação sozinha está ligada (migration 115)."""
+    con.execute("SELECT arquivo_liberar_vencidas()")
     caixas = [
         _caixa(*linha)
         for linha in con.execute(
