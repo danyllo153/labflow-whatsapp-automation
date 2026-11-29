@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState, type FormEvent } from "reac
 
 import { AbasDaPagina, CabecalhoDaPagina } from "../componentes/CabecalhoDaPagina";
 import { enviarArquivo, lerJson } from "../api";
+import { AVISO_FOLHA_FINALIZADA, LinhaDeCorrecao } from "../componentes/BotaoCorrigir";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../componentes/BotaoExcluir";
 import { useSessao } from "../sessao";
 import { dm } from "../componentes/SeletorDeDias";
@@ -222,6 +223,8 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
   const [erro, setErro] = useState("");
   const g = useGravacao("/arquivo/descartar", () => aoMudar());
   const exclusao = useExclusaoEmLinha();
+  const [corrigindo, setCorrigindo] = useState<number | null>(null);
+  const [avisoDaFolha, setAvisoDaFolha] = useState("");
   const [versao, setVersao] = useState(0);
   const recarregarCaixa = () => (setVersao((v) => v + 1), aoMudar());
 
@@ -271,6 +274,11 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
       {caixa.tipo === "navio" && caixa.navio && <DataInicialDoNavio caixa={caixa} pode={pode} aoMudar={aoMudar} />}
       {erro && <p className="mensagem-erro">{erro}</p>}
       {!itens && !erro && <p className="carregando">Carregando...</p>}
+      {avisoDaFolha && (
+        <p className="texto-secundario aviso-folha-finalizada" role="status">
+          {avisoDaFolha}
+        </p>
+      )}
       {itens && itens.length === 0 && <p className="texto-secundario">Caixa vazia.</p>}
       {itens && itens.length > 0 && (
         <div className="tabela-rolavel">
@@ -298,10 +306,29 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
                   <td>{i.situacao === "Descartado" && i.descartado_em ? `Descartado em ${i.descartado_em}` : i.situacao}</td>
                   {pode && (
                     <td className="acoes-celula">
+                      {i.item === "recebimento" && i.ref_id !== null && (
+                        <button type="button" className="link-botao link-excluir" aria-label={`Corrigir o item ${i.descricao}`} onClick={() => (setAvisoDaFolha(""), setCorrigindo(n))}>
+                          Corrigir
+                        </button>
+                      )}
                       {TIPO_NA_LIXEIRA[i.item] && i.ref_id !== null && <BotaoDaLinha oQue={`o item ${i.descricao}`} aoClicar={() => exclusao.abrir(n)} />}
                     </td>
                   )}
                 </tr>
+                {corrigindo === n && i.item === "recebimento" && i.ref_id !== null && (
+                  <LinhaDeCorrecao
+                    colunas={7}
+                    tipo="arquivo_recebimento"
+                    id={i.ref_id}
+                    oQue={`o item ${i.descricao}`}
+                    campos={[
+                      { chave: "caixa", rotulo: "Caixa (121 a 153)", valor: String(caixa.numero), tipo: "number" },
+                      { chave: "data_arquivada", rotulo: "Arquivado em", valor: i.data_ref ?? "", tipo: "date" },
+                    ]}
+                    aoCorrigir={(r) => (setCorrigindo(null), setAvisoDaFolha(r.folha_finalizada ? AVISO_FOLHA_FINALIZADA : ""), void recarregarCaixa())}
+                    aoCancelar={() => setCorrigindo(null)}
+                  />
+                )}
                 {exclusao.aberta(n) && TIPO_NA_LIXEIRA[i.item] && i.ref_id !== null && (
                   <LinhaDeConfirmacao
                     colunas={7}

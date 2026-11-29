@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../api";
+import BotaoCorrigir from "../componentes/BotaoCorrigir";
 import BotaoExcluir from "../componentes/BotaoExcluir";
 
 /**
@@ -121,7 +122,16 @@ export default function RegistrosDoTurnoCartao() {
               <span className="texto-secundario quem-registro">{r.quem}</span>
               <span className="hora-registro">{r.quando}</span>
               {r.pode_excluir && r.id !== null && (
-                <BotaoExcluir tipo="registros_turno" id={r.id} oQue={`a anotação "${r.texto}"`} aoExcluir={() => void carregar()} />
+                <>
+                  <BotaoCorrigir
+                    tipo="registros_turno"
+                    id={r.id}
+                    oQue={`a anotação "${r.texto}"`}
+                    campos={[{ chave: "texto", rotulo: "O que foi feito", valor: r.texto, maxLength: 200 }]}
+                    aoCorrigir={() => void carregar()}
+                  />
+                  <BotaoExcluir tipo="registros_turno" id={r.id} oQue={`a anotação "${r.texto}"`} aoExcluir={() => void carregar()} />
+                </>
               )}
             </li>
           ))}

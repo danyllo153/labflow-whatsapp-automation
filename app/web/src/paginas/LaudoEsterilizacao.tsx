@@ -40,6 +40,8 @@ function dm(data: string | null): string {
   return `${d}/${mes}`;
 }
 
+const POR_PAGINA_DO_ARQUIVO = 10;
+
 interface ConfigDoLaudo {
   base: string; // ex.: "/esterilizacao/laudos"
   titulo: string;
@@ -81,13 +83,13 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   // para uma folha nova; 01/11: "Excluir" confundia, parecia apagar as coletas)
   const [confirmar, setConfirmar] = useState<{ acao: Acao; pagina: PaginaDoLaudo } | null>(null);
 
-  async function acao(id: number, qual: "finalizar" | Acao) {
+  async function acao(id: number, qual: "finalizar" | Acao, comAnalises = false) {
     setErro("");
     try {
       setDados(
         qual === "excluir"
           ? await enviarJson<DadosLaudos>(`${config.base}/${id}`, undefined, "DELETE")
-          : await enviarJson<DadosLaudos>(`${config.base}/${id}/${qual}`, undefined),
+          : await enviarJson<DadosLaudos>(`${config.base}/${id}/${qual}${qual === "apagar" && comAnalises ? "?com_analises=true" : ""}`, undefined),
       );
       setConfirmar(null);
     } catch (e) {
@@ -96,6 +98,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   }
 
   const [apagandoVencidas, setApagandoVencidas] = useState(false);
+  const [paginaDoArquivo, setPaginaDoArquivo] = useState(1);
 
   async function apagarVencidas() {
     setErro("");
@@ -123,6 +126,10 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   if (!dados) return null;
   const pendentes = dados.paginas.filter((p) => !p.impresso);
   const arquivo = dados.paginas.filter((p) => p.impresso);
+  // Arquivo (29/11): a API só manda as finalizadas dos últimos 30 dias; aqui, 10 por página
+  const totalPaginas = Math.max(1, Math.ceil(arquivo.length / POR_PAGINA_DO_ARQUIVO));
+  const paginaAtual = Math.min(paginaDoArquivo, totalPaginas);
+  const doArquivo = arquivo.slice((paginaAtual - 1) * POR_PAGINA_DO_ARQUIVO, paginaAtual * POR_PAGINA_DO_ARQUIVO);
 
   return (
     <section className="cartao laudo-esterilizacao" aria-label={config.rotulo}>
@@ -182,7 +189,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
                 </span>
               </div>
               {config.nomes && nomesAbertos === p.id && <NomesNoLaudo laudo={config.nomes} paginaId={p.id} />}
-              {confirmar?.pagina.id === p.id && <Confirmar pedido={confirmar} aoConfirmar={() => void acao(p.id, confirmar.acao)} aoVoltar={() => setConfirmar(null)} />}
+              {confirmar?.pagina.id === p.id && <Confirmar pedido={confirmar} base={config.base} aoConfirmar={(comAnalises) => void acao(p.id, confirmar.acao, comAnalises)} aoVoltar={() => setConfirmar(null)} />}
             </li>
           ))}
         </ul>
@@ -190,10 +197,10 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
       {arquivo.length > 0 && (
         <details className="recolhivel">
           <summary>
-            Arquivo ({arquivo.length} {arquivo.length === 1 ? "página finalizada" : "páginas finalizadas"}){dados.guarda && ` · guardar por no mínimo ${dados.guarda}`}
+            Arquivo ({arquivo.length} {arquivo.length === 1 ? "página finalizada" : "páginas finalizadas"} nos últimos 30 dias){dados.guarda && ` · guardar por no mínimo ${dados.guarda}`}
           </summary>
           <ul className="lista-simples">
-            {arquivo.map((p) => (
+            {doArquivo.map((p) => (
               <li key={p.id}>
                 <div className="linha-turno">
                   <span>
@@ -215,10 +222,23 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
                     {podeApagar && <BotaoApagar pagina={p} aoClicar={() => setConfirmar({ acao: "apagar", pagina: p })} />}
                   </span>
                 </div>
-                {confirmar?.pagina.id === p.id && <Confirmar pedido={confirmar} aoConfirmar={() => void acao(p.id, confirmar.acao)} aoVoltar={() => setConfirmar(null)} />}
+                {confirmar?.pagina.id === p.id && <Confirmar pedido={confirmar} base={config.base} aoConfirmar={(comAnalises) => void acao(p.id, confirmar.acao, comAnalises)} aoVoltar={() => setConfirmar(null)} />}
               </li>
             ))}
           </ul>
+          {totalPaginas > 1 && (
+            <nav className="paginacao-arquivo" aria-label="Páginas do Arquivo">
+              <button type="button" className="botao botao-simples" disabled={paginaAtual <= 1} onClick={() => setPaginaDoArquivo(paginaAtual - 1)}>
+                Anterior
+              </button>
+              <span>
+                Página {paginaAtual} de {totalPaginas}
+              </span>
+              <button type="button" className="botao botao-simples" disabled={paginaAtual >= totalPaginas} onClick={() => setPaginaDoArquivo(paginaAtual + 1)}>
+                Próxima
+              </button>
+            </nav>
+          )}
         </details>
       )}
       {(dados.vencidas ?? 0) > 0 && (
@@ -296,26 +316,71 @@ export function IconeAcao({ nome }: { nome: keyof typeof ICONES }) {
 
 function Confirmar({
   pedido,
+  base,
   aoConfirmar,
   aoVoltar,
 }: {
   pedido: { acao: Acao; pagina: PaginaDoLaudo };
-  aoConfirmar: () => void;
+  base: string;
+  aoConfirmar: (comAnalises: boolean) => void;
   aoVoltar: () => void;
 }) {
+  const [junto, setJunto] = useState<{ o_que: string; quantidade: number }[] | null>(null); // "folha e análises": o que sai junto
+  const [analises, setAnalises] = useState(false);
+  const [recusa, setRecusa] = useState("");
+  const n = pedido.pagina.linhas;
+
+  async function escolherAnalises() {
+    setAnalises(true);
+    setRecusa("");
+    setJunto(null);
+    try {
+      setJunto((await lerJson<{ junto: { o_que: string; quantidade: number }[] }>(`${base}/${pedido.pagina.id}/apagar-previa`)).junto);
+    } catch (e) {
+      setRecusa(e instanceof Error ? e.message : "Não foi possível conferir o que sai junto.");
+    }
+  }
+
+  const apagar = pedido.acao === "apagar";
   return (
     <div className="previa-app" role="group" aria-label={`Confirmar: ${{ excluir: "refazer", reabrir: "editar", apagar: "apagar" }[pedido.acao]} a página ${pedido.pagina.numero}`}>
       <p>
-        {pedido.acao === "apagar"
-          ? `Apagar a folha ${pedido.pagina.numero} (${pedido.pagina.linhas} ${pedido.pagina.linhas === 1 ? "linha volta" : "linhas voltam"} a ficar sem folha)? Vai para a Lixeira e dá para restaurar por 30 dias. Os registros continuam nas telas de análise, só ficam fora do laudo.`
+        {apagar
+          ? analises
+            ? recusa
+              ? ""
+              : `Apagar a folha ${pedido.pagina.numero} e as análises dela${junto === null ? "…" : junto.length > 0 ? `: saem junto ${junto.map((j) => `${j.quantidade} ${j.o_que}`).join(", ")}` : ""}? Os registros saem das telas de análise e dos painéis. Vai tudo para a Lixeira, e dá para restaurar por 30 dias.`
+            : `Apagar a folha ${pedido.pagina.numero} (${n} ${n === 1 ? "linha volta" : "linhas voltam"} a ficar sem folha)? Vai para a Lixeira e dá para restaurar por 30 dias. Os registros continuam nas telas de análise, só ficam fora do laudo.`
           : pedido.acao === "excluir"
           ? `A página ${pedido.pagina.numero} sai da lista e os ${pedido.pagina.linhas} registros dela vão para uma folha nova, para imprimir de novo. Nenhum registro se apaga: para apagar um, exclua-o na tela da análise (o registro ou a coleta).`
           : `A página ${pedido.pagina.numero} volta a "em preenchimento", sem o traço. Corrija os registros na tela da análise e finalize de novo.`}
       </p>
+      {recusa && (
+        <p className="mensagem-erro" role="alert">
+          {recusa}
+        </p>
+      )}
       <div className="botoes-lado">
-        <button type="button" className="botao botao-principal" onClick={aoConfirmar}>
-          Confirmar
-        </button>
+        {!apagar && (
+          <button type="button" className="botao botao-principal" onClick={() => aoConfirmar(false)}>
+            Confirmar
+          </button>
+        )}
+        {apagar && !analises && (
+          <>
+            <button type="button" className="botao botao-principal" onClick={() => aoConfirmar(false)}>
+              Apagar só a folha
+            </button>
+            <button type="button" className="botao botao-perigo" onClick={() => void escolherAnalises()}>
+              Apagar a folha e as análises dela
+            </button>
+          </>
+        )}
+        {apagar && analises && (
+          <button type="button" className="botao botao-perigo" disabled={junto === null || !!recusa} onClick={() => aoConfirmar(true)}>
+            Apagar a folha e as análises
+          </button>
+        )}
         <button type="button" className="botao botao-simples" onClick={aoVoltar}>
           Voltar
         </button>

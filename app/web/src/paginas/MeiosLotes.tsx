@@ -1,3 +1,4 @@
+import BotaoCorrigir from "../componentes/BotaoCorrigir";
 import BotaoExcluir from "../componentes/BotaoExcluir";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
@@ -288,6 +289,19 @@ function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; po
                         Usar este
                       </button>
                     )}
+                    <BotaoCorrigir
+                      tipo="lotes_meio"
+                      id={l.id}
+                      oQue={`o lote ${l.lote}`}
+                      aoCorrigir={aoExcluir}
+                      campos={[
+                        { chave: "lote", rotulo: "Lote", valor: l.lote, maxLength: 30 },
+                        { chave: "recebido_em", rotulo: "Recebido em", valor: l.recebido_em, tipo: "date" },
+                        { chave: "conservacao", rotulo: "Conservação", valor: l.conservacao, maxLength: 20 },
+                        { chave: "ph", rotulo: "pH", valor: l.ph, maxLength: 20 },
+                        { chave: "observacao", rotulo: "Observação", valor: l.observacao ?? "", maxLength: 200 },
+                      ]}
+                    />
                     <BotaoExcluir tipo="lotes_meio" id={l.id} oQue={`o lote ${l.lote}`} aoExcluir={aoExcluir} />
                   </span>
                 )}

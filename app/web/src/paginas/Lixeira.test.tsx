@@ -95,3 +95,50 @@ describe("Confirmação de exclusão", () => {
     expect(within(grupo2).getByRole("button", { name: "Excluir" })).toBeDisabled();
   });
 });
+
+describe("Corrigir registro", () => {
+  it("abre os campos ali mesmo, manda só o que mudou e avisa quando a folha já foi finalizada", async () => {
+    const { default: BotaoCorrigir } = await import("../componentes/BotaoCorrigir");
+    let corrigidos = 0;
+    const api = servidorFalso({
+      "POST /corrigir": () => ({ status: 200, corpo: { rotulo: "Lote de meio OSA · L-1", folha_finalizada: true } }),
+    });
+    render(
+      <BotaoCorrigir
+        tipo="lotes_meio"
+        id={5}
+        oQue="o lote L-1"
+        aoCorrigir={() => corrigidos++}
+        campos={[
+          { chave: "lote", rotulo: "Lote", valor: "L-1" },
+          { chave: "ph", rotulo: "pH", valor: "7,0" },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Corrigir o lote L-1" }));
+    const form = screen.getByRole("form", { name: "Corrigir o lote L-1" });
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Nada mudou"); // não chama a API sem mudança
+    expect(api.vezes("POST /corrigir")).toBe(0);
+    await userEvent.clear(within(form).getByLabelText("pH"));
+    await userEvent.type(within(form).getByLabelText("pH"), "7,2");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /corrigir")?.corpo).toEqual({ tipo: "lotes_meio", id: 5, campos: { ph: "7,2" } });
+    expect(corrigidos).toBe(1);
+    expect(await screen.findByText("Esta folha já foi finalizada: reimprima para sair com o valor novo.")).toBeInTheDocument();
+  });
+
+  it("mostra a recusa de validação do servidor e deixa Cancelar fechar", async () => {
+    const { default: BotaoCorrigir } = await import("../componentes/BotaoCorrigir");
+    servidorFalso({ "POST /corrigir": () => ({ status: 422, corpo: { detail: "As caixas do recebimento vão de 121 a 153." } }) });
+    render(<BotaoCorrigir tipo="arquivo_recebimento" id={1} oQue="o item" aoCorrigir={() => undefined} campos={[{ chave: "caixa", rotulo: "Caixa", valor: "130", tipo: "number" }]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Corrigir o item" }));
+    const form = screen.getByRole("form", { name: "Corrigir o item" });
+    await userEvent.clear(within(form).getByLabelText("Caixa"));
+    await userEvent.type(within(form).getByLabelText("Caixa"), "120");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("121 a 153");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  });
+});

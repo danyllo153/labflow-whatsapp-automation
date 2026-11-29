@@ -907,3 +907,36 @@ textarea:focus {
   margin: 8px 0;
 }
 
+
+/* Corrigir (29/11) e o Arquivo paginado */
+.corrigir-registro {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root li:has(> .corrigir-registro) {
+  flex-wrap: wrap !important;
+  grid-column: 1 / -1;
+}
+:root .tabela-rolavel .corrigir-registro {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: min(720px, calc(100vw - 72px));
+}
+.aviso-folha-finalizada {
+  flex: 0 0 100%;
+  margin: 4px 0 0;
+}
+.paginacao-arquivo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+}
