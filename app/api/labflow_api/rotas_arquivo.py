@@ -99,6 +99,7 @@ class Item(BaseModel):
     data_descarte: date | None
     situacao: str  # Arquivado / Vencido / Descartado
     descartado_em: str | None
+    ref_id: int | None = None  # o registro do item (para a Lixeira: bag e pote = arquivo_amostras, recebimento, carga = a caixa do navio)
 
 
 class ConteudoDaCaixa(BaseModel):
@@ -123,11 +124,11 @@ def caixa(
     # caixa de navio: só os itens do navio e viagem que ocupa a caixa agora (a mesma conta da view das caixas)
     itens = [
         Item(item=it, descricao=de, navio=na, viagem=vi, tanque=ta, load=lo, lotes=lt, quantidade=q, data_ref=dr,
-             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None)
-        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em in con.execute(
+             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None, ref_id=rid)
+        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em, rid in con.execute(
             """
             SELECT i.item, i.descricao, i.navio, i.viagem, i.tanque, i.load, i.lotes, i.quantidade, i.data_ref, i.data_descarte,
-                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo'
+                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo', i.ref_id
             FROM vw_arquivo_itens i
             WHERE i.caixa_tipo = %(t)s AND i.caixa = %(n)s AND (%(todos)s OR i.situacao <> 'Descartado')
               AND (%(t)s <> 'navio' OR i.situacao = 'Descartado' OR %(navio)s::text IS NULL

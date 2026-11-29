@@ -41,6 +41,7 @@ class Uso(BaseModel):
 
 
 class Registro(Uso):
+    id: int | None = None  # para a Lixeira (excluir o dia)
     ct: str | None  # nulo = resultado pendente
     bl: str | None
     quem: str
@@ -98,7 +99,7 @@ def _sugestao(con: psycopg.Connection, dia: date) -> Uso:
 
 
 REGISTRO_SQL = """
-SELECT m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario), m.preenchido_em
+SELECT m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario), m.preenchido_em, m.id
 FROM app.material_asseptico m JOIN usuarios u ON u.id = coalesce(m.responsavel_id, m.preenchido_por)
 LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(m.responsavel_id, m.preenchido_por)
 WHERE m.dia = %s AND m.excluido_em IS NULL
@@ -109,9 +110,9 @@ def _dia(con: psycopg.Connection, pessoa: PessoaLogada, dia: date) -> DiaDoMater
     linha = con.execute(REGISTRO_SQL, (dia,)).fetchone()
     registro = None
     if linha:
-        p, a, pl, m, ct, bl, quem, quando = linha
+        p, a, pl, m, ct, bl, quem, quando, registro_id = linha
         registro = Registro(
-            ponteiras=p, agua_diluicao=a, placas=pl, meios=m, ct=ct, bl=bl, quem=quem,
+            id=registro_id, ponteiras=p, agua_diluicao=a, placas=pl, meios=m, ct=ct, bl=bl, quem=quem,
             quando=quando.astimezone(FUSO).strftime("%d/%m %H:%M"),
         )
     recentes = [d for (d,) in con.execute("SELECT dia FROM app.material_asseptico WHERE excluido_em IS NULL ORDER BY dia DESC LIMIT 10")]

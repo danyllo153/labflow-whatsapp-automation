@@ -41,6 +41,7 @@ class Valores(BaseModel):
 
 
 class Registro(Valores):
+    id: int | None = None  # para a Lixeira (excluir o dia)
     quem: str
     quando: str
 
@@ -112,6 +113,18 @@ def preencher_sozinho(con: psycopg.Connection, quem: int) -> int:
     ).fetchone()
     inicio = max(hoje - timedelta(days=JANELA), primeiro or hoje - timedelta(days=7), (finalizado + timedelta(days=1)) if finalizado else hoje - timedelta(days=JANELA))
     feitos = {d for (d,) in con.execute("SELECT dia FROM app.fluxo_laminar WHERE dia BETWEEN %s AND %s", (inicio, hoje))}
+    # o dia que a pessoa mandou para a Lixeira (112) não volta sozinho: só some do preenchimento quando passa dos 30 dias
+    feitos |= {
+        d
+        for (d,) in con.execute(
+            """
+            SELECT (j.linha ->> 'dia')::date FROM app.lixeira l
+            CROSS JOIN LATERAL jsonb_array_elements(l.dados -> 'tabelas') t(tab)
+            CROSS JOIN LATERAL jsonb_array_elements(t.tab -> 'linhas') j(linha)
+            WHERE l.tipo = 'fluxo_laminar' AND t.tab ->> 'tabela' = 'app.fluxo_laminar'
+            """
+        )
+    }
     preenchidos = 0
     dia = inicio
     while dia < hoje:  # do mais antigo para o mais novo: as linhas do laudo ficam na ordem dos dias; hoje fica para amanhã
@@ -133,7 +146,7 @@ def preencher_sozinho(con: psycopg.Connection, quem: int) -> int:
 def _dia(con: psycopg.Connection, pessoa: PessoaLogada, dia: date) -> DiaDoFluxo:
     linha = con.execute(
         """
-        SELECT f.capela_ct, f.capela_bl, f.osa, f.pda, f.wort, f.pca, coalesce(u.nome, c.usuario), f.preenchido_em
+        SELECT f.capela_ct, f.capela_bl, f.osa, f.pda, f.wort, f.pca, coalesce(u.nome, c.usuario), f.preenchido_em, f.id
         FROM app.fluxo_laminar f JOIN usuarios u ON u.id = coalesce(f.responsavel_id, f.preenchido_por)
         LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(f.responsavel_id, f.preenchido_por)
         WHERE f.dia = %s
@@ -142,7 +155,7 @@ def _dia(con: psycopg.Connection, pessoa: PessoaLogada, dia: date) -> DiaDoFluxo
     ).fetchone()
     registro = None
     if linha:
-        registro = Registro(**dict(zip(CAMPOS, linha[:6])), quem=linha[6], quando=linha[7].astimezone(FUSO).strftime("%d/%m %H:%M"))
+        registro = Registro(**dict(zip(CAMPOS, linha[:6])), quem=linha[6], quando=linha[7].astimezone(FUSO).strftime("%d/%m %H:%M"), id=linha[8])
     sugestao, mw, mp = _sugestao(con, dia)
     recentes = [d for (d,) in con.execute("SELECT dia FROM app.fluxo_laminar ORDER BY dia DESC LIMIT 10")]
     return DiaDoFluxo(

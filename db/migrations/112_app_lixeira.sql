@@ -81,8 +81,6 @@ INSERT INTO app.lixeira_tipos (tipo, tabela, tela, rotulo) VALUES
   $r$'Esterilização ' || t.tipo || ' · ciclo ' || t.ciclo || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('registros_turno', 'app.registros_turno', 'Turno',
   $r$'Registro do turno: ' || left(t.texto, 60)$r$),
- ('entradas_turno', 'app.entradas_turno', 'Turno',
-  $r$'Entrada no turno de ' || coalesce((SELECT u.nome FROM public.usuarios u WHERE u.id = t.usuario_id), '?') || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('leituras_estufa', 'app.leituras_estufa', 'Estufas',
   $r$'Leitura de estufa #' || t.id || ' · ' || to_char(t.dia, 'DD/MM/YYYY')$r$),
  ('material_asseptico', 'app.material_asseptico', 'Material asséptico',

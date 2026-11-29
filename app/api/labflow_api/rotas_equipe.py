@@ -271,7 +271,7 @@ def _registros(con: psycopg.Connection, pessoa: PessoaLogada) -> RegistrosDoTurn
     itens = [
         Registro(
             tipo=tipo, texto=texto, quem=quem, quando=rotas_turno._hhmm(quando), id=id_,
-            pode_excluir=id_ is not None and (autor == pessoa.usuario_id or pessoa.cargo == "Admin"),
+            pode_excluir=id_ is not None and pode(pessoa.cargo, "usar_lixeira"),  # qualquer pessoa exclui (Lixeira, 29/11); `autor` fica na linha para o histórico
         )
         for tipo, texto, quem, quando, id_, autor in linhas
     ]
