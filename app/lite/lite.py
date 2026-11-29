@@ -288,16 +288,22 @@ def identidade_da_instancia(dono: str) -> str:
     return hashlib.sha256(("labflow-instancia:" + dono).encode("utf-8")).hexdigest()[:16]
 
 
-def e_a_instancia(porta: int, dono: str | None) -> bool:
-    """Quem responde na porta é a API DESTA instalação (a que gravou este `dono` no servidor.json)? Outra instância no mesmo PC
-    (pasta LOCAL e banco diferentes, ex.: de teste) ou outro programa na porta não conta: sem o resumo certo em /saude, não é a nossa."""
+def instancia_na_porta(porta: int, dono: str | None) -> str:
+    """O que há na porta, de forma CONSERVADORA (derrubar um servidor vivo perde dados): "livre" (a porta não abre) ou "outra"
+    (/saude responde 200 com um resumo de instância DIFERENTE do esperado: é outra instalação neste PC) ou "viva". Sem resposta,
+    lenta, estranha ou de versão antiga sem o campo "instancia" = "viva": a regra do batimento recente continua valendo."""
+    if not conecta("127.0.0.1", porta, 1):
+        return "livre"
     if not dono:
-        return False
+        return "viva"
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{porta}/saude", timeout=3) as r:
-            return r.status == 200 and json.loads(r.read(4096).decode("utf-8")).get("instancia") == identidade_da_instancia(dono)
+            corpo = json.loads(r.read(4096).decode("utf-8"))
+            if r.status == 200 and isinstance(corpo, dict) and corpo.get("instancia") and corpo["instancia"] != identidade_da_instancia(dono):
+                return "outra"
     except Exception:
-        return False
+        pass
+    return "viva"
 
 
 def api_viva(porta: int) -> bool:
@@ -1176,7 +1182,7 @@ class Servidor:
         except FileExistsError:
             idade = dados.idade_do_servidor()
             anterior = dados.ler_json(dados.servidor) or {}
-            meu_e_morto = not anterior.get("iniciando") and anterior.get("pc") == socket.gethostname() and not e_a_instancia(int(anterior.get("porta") or 0) or 1, anterior.get("dono"))
+            meu_e_morto = not anterior.get("iniciando") and anterior.get("pc") == socket.gethostname() and instancia_na_porta(int(anterior.get("porta") or 0) or 1, anterior.get("dono")) in ("livre", "outra")
             if idade is not None and idade < VENCE_S and not meu_e_morto:
                 return -1  # já existe servidor vivo: o chamador vira cliente
             log("O servidor anterior não respondeu mais (caiu ou foi desligado). Este PC assume.")
@@ -1291,7 +1297,7 @@ def modo_cliente(dados: Dados, args: argparse.Namespace) -> int:
         time.sleep(2)
         info = dados.ler_json(dados.servidor) or {}
     porta = int(info.get("porta") or PORTA_PADRAO)
-    if info.get("pc") == socket.gethostname() and e_a_instancia(porta, info.get("dono")):  # já aberto NESTE PC (e é esta instalação): só traz a janela
+    if info.get("pc") == socket.gethostname() and instancia_na_porta(porta, info.get("dono")) == "viva":  # já aberto NESTE PC (não é outra instalação): só traz a janela
         endereco = f"http://127.0.0.1:{porta}/app/"
         log(f"O LabFlow já está aberto neste PC. Abrindo {endereco}")
         marcar_que_abriu()

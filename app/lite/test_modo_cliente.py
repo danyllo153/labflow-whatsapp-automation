@@ -30,50 +30,70 @@ def test_aberto_em_outro_pc_avisa_e_nao_conecta(tmp_path, monkeypatch):
 
 def test_aberto_neste_pc_so_traz_a_janela(tmp_path, monkeypatch):
     dados, chamadas, linhas, janelas = preparar(tmp_path, monkeypatch, lite.socket.gethostname())
-    monkeypatch.setattr(lite, "e_a_instancia", lambda porta, dono: chamadas.append((porta, dono)) or True)
+    monkeypatch.setattr(lite, "instancia_na_porta", lambda porta, dono: chamadas.append((porta, dono)) or "viva")
     assert lite.modo_cliente(dados, argparse.Namespace(sem_navegador=False)) == 0
     assert chamadas == [(8000, None)]
     assert janelas == ["http://127.0.0.1:8000/app/"]
 
 
-def _servidor_falso(instancia: str | None):
-    """Uma 'API' de teste em 127.0.0.1 que responde /saude (com ou sem o resumo da instância). Devolve (servidor, porta)."""
+def _servidor_falso(instancia: str | None, demora: float = 0.0):
+    """Uma 'API' de teste em 127.0.0.1 que responde /saude (com ou sem o resumo da instância, com ou sem demora)."""
     import http.server
     import json
     import threading
+    import time
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            time.sleep(demora)
             corpo = json.dumps({"status": "ok", **({"instancia": instancia} if instancia else {})}).encode()
-            self.send_response(200)
-            self.send_header("content-type", "application/json")
-            self.end_headers()
-            self.wfile.write(corpo)
+            try:
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.end_headers()
+                self.wfile.write(corpo)
+            except OSError:
+                pass
 
         def log_message(self, *a):
             pass
 
-    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, srv.server_address[1]
 
 
-def test_so_reaproveita_a_instancia_da_propria_instalacao():
-    """Duas instalações no mesmo PC (pastas LOCAL diferentes, cada uma com o seu token): a porta de uma não vale para a outra."""
+def test_so_e_morto_se_a_porta_nao_abre_ou_a_instancia_for_outra():
+    """Derrubar um servidor VIVO perde dados: /saude antigo (sem o campo), lento ou estranho conta como vivo."""
     token_a, token_b = "aaaa1111", "bbbb2222"
     minha, porta = _servidor_falso(lite.identidade_da_instancia(token_a))
     try:
-        assert lite.e_a_instancia(porta, token_a) is True
-        assert lite.e_a_instancia(porta, token_b) is False  # a outra instalação (token diferente) não pode usar esta porta
-        assert lite.e_a_instancia(porta, None) is False
+        assert lite.instancia_na_porta(porta, token_a) == "viva"
+        assert lite.instancia_na_porta(porta, token_b) == "outra"  # resumo diferente: é outra instalação neste PC
+        assert lite.instancia_na_porta(porta, None) == "viva"  # sem dono no aviso não dá para provar nada: viva
     finally:
         minha.shutdown()
-    sem_resumo, porta2 = _servidor_falso(None)  # instância antiga ou outro programa: não prova nada
+    antigo, porta2 = _servidor_falso(None)  # versão antiga: /saude sem "instancia"
     try:
-        assert lite.e_a_instancia(porta2, token_a) is False
+        assert lite.instancia_na_porta(porta2, token_a) == "viva"
     finally:
-        sem_resumo.shutdown()
-    assert lite.e_a_instancia(1, token_a) is False  # nada na porta
+        antigo.shutdown()
+    lento, porta3 = _servidor_falso(lite.identidade_da_instancia(token_b), demora=4.5)  # passa dos 3 s: não prova que é outra
+    try:
+        assert lite.instancia_na_porta(porta3, token_a) == "viva"
+    finally:
+        lento.shutdown()
+    assert lite.instancia_na_porta(1, token_a) == "livre"  # a porta não abre: aí sim, morto
+
+
+def test_servidor_antigo_vivo_nao_e_tratado_como_morto_no_rodar(tmp_path, monkeypatch):
+    """O `meu_e_morto` do rodar usa a mesma regra: porta aberta sem resposta clara = vivo (o batimento recente vale)."""
+    antigo, porta = _servidor_falso(None)
+    try:
+        assert lite.instancia_na_porta(porta, "dono-qualquer") not in ("livre", "outra")
+    finally:
+        antigo.shutdown()
 
 
 def test_aberto_neste_pc_mas_a_porta_e_de_outra_instalacao_nao_reaproveita(tmp_path, monkeypatch):
