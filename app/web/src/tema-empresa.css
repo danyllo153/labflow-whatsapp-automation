@@ -843,8 +843,14 @@ textarea:focus {
   flex-wrap: wrap;
 }
 
-/* Recebimento FCOJ > Registrar: o campo Caixa ao lado de Compostas, curto */
-:root .conteudo .campo-caixa {
-  flex: 0 1 110px;
-  min-width: 90px;
+/* Recebimento FCOJ > Registrar: Lotes | Recebido em | Compostas | Caixa na mesma linha (o Caixa é curto) */
+@media (min-width: 900px) {
+  :root .conteudo .linha-formulario.linha-recebimento {
+    grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr) minmax(140px, 1fr) minmax(100px, 0.6fr);
+    max-width: 900px;
+  }
+
+  :root .conteudo .linha-formulario.linha-recebimento > .campo-largo {
+    grid-column: auto;
+  }
 }

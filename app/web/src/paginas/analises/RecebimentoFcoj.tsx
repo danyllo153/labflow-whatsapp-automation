@@ -471,7 +471,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
           </select>
         </label>
       </div>
-      <div className="linha-formulario">
+      <div className="linha-formulario linha-recebimento">
         <label className="campo campo-largo">
           Lotes
           <input required maxLength={200} value={campos.lotes} onChange={mudar("lotes")} placeholder="1-14 ou 1-5, 7, 9-10" />
