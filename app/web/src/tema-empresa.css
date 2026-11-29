@@ -665,3 +665,157 @@ textarea:focus {
   border-color: var(--link);
   color: var(--link);
 }
+
+/* ======================= Auditoria de cliques (28/11): só visual, sem mudar comportamento ======================= */
+
+/* 2. o dia escolhido (Hoje) do seletor de dias: texto legível sobre o fundo de destaque, nos dois temas */
+:root[data-tema] .dias-material .botao-secundario[aria-pressed="true"] {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: #ffffff;
+}
+
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"] {
+  color: #0b1724;
+}
+
+/* 3. Meios e lotes: o "Já passa a ser o lote em uso" tem folga em cima do botão Cadastrar lote */
+:root .conteudo .lote-em-uso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 16px;
+  white-space: nowrap;
+}
+
+/* 4. tabelas de Resultados (e qualquer cartão com tabela larga): rolam dentro do cartão, não a página inteira */
+:root .conteudo .cartao:has(table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 5. Drops > Para concluir: uma coluna, o nome do navio quebra em vez de cortar, "Todos" fora da grade */
+:root .conteudo .lista-marcavel.lista-drops {
+  grid-template-columns: 1fr;
+}
+
+:root .conteudo .lista-marcavel.lista-drops label {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+:root .conteudo .lista-marcavel.lista-drops label > span:first-of-type,
+:root .conteudo .lista-marcavel.lista-drops label > .texto-secundario {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+:root .conteudo .lista-marcavel.lista-drops li {
+  height: auto;
+}
+
+/* 6. Início: os cartões da mesma linha não se esticam para encher o vazio do vizinho */
+:root .conteudo .inicio-linha-star {
+  align-items: start;
+}
+
+/* 7. popover da conta: altura do conteúdo, sem vazio embaixo, um pouco mais afastado do avatar */
+:root .menu-conta {
+  height: auto;
+  min-height: 0;
+  top: calc(100% + 8px);
+}
+
+:root .botao-avatar:focus-visible {
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* 8. "Salvar (n)" no escuro: texto escuro sobre o verde claro (contraste acima de 4,5:1) */
+:root[data-tema="escuro"] .botao.botao-registrar {
+  color: #06210f;
+}
+
+/* 9. menu lateral: rótulo longo com reticências (o nome inteiro está no title); a rolagem do menu fica visível */
+:root .menu-navegacao .item-rotulo {
+  min-width: 0;
+}
+
+:root .menu-navegacao .item-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .menu-navegacao {
+  scrollbar-width: thin;
+}
+
+/* 10. Meios e lotes: o nome do meio centralizado no botão; PDA mais escuro no tema claro */
+:root .conteudo .cartao-meio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-tema="claro"] .meio-pda .nome-do-meio {
+  color: #8a5f00;
+}
+
+/* 11. contador das abas e ícone de ação no escuro: texto escuro sobre o fundo claro */
+:root[data-tema="escuro"] .abas-contador {
+  color: #1a0b0b;
+}
+
+:root[data-tema="escuro"] .botao-icone,
+:root[data-tema="escuro"] .botao-icone svg {
+  color: var(--texto);
+}
+
+/* 12. botão desabilitado no escuro com borda e texto legíveis; observação do Não ok com largura útil */
+:root[data-tema="escuro"] .botao:disabled {
+  opacity: 1;
+  border: 1px solid var(--borda);
+  color: var(--texto-secundario);
+}
+
+:root .conteudo .nao-ok-obs {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+/* 6b. cartão azul-marinho "Concluído na semana" (Início): no tema claro a regra geral do cartão deixava o fundo branco com texto branco */
+:root .cartao.cartao-azul,
+:root[data-tema] .cartao.cartao-azul {
+  background: var(--acao-marinho);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* 11b. contador da aba ativa e avatar claro no escuro: texto escuro sobre o fundo claro (contraste acima de 4,5:1) */
+:root[data-tema="escuro"] .abas-app button[aria-current="page"] .abas-contador,
+:root[data-tema="escuro"] .abas-app button .abas-contador {
+  color: #1a0b0b;
+}
+
+:root[data-tema="escuro"] .avatar.avatar-claro {
+  background: var(--acao);
+  color: var(--acao-texto);
+}
+
+/* 7b. popover da conta: "Trocar de pessoa" / "Sair" saía branco sobre o cartão branco (o "vazio" embaixo de "Minha conta") */
+:root .moldura .topo-icones .menu-conta button {
+  background: transparent;
+  color: var(--texto);
+}
+
+:root .moldura .topo-icones .menu-conta button:hover {
+  background: var(--acao-fundo);
+}
+
+/* 6c. gráfico da semana (Início): sem o vazio no meio do cartão */
+:root .grafico-semana .linha-da-semana {
+  flex: 0 0 96px;
+  min-height: 96px;
+}

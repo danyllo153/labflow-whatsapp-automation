@@ -127,11 +127,11 @@ export default function MenuNavegacao() {
         return (
           <div key={g.grupo} className={`menu-grupo${g.grupo === grupoDaTela ? " com-ativo" : ""}`}>
             <button type="button" className="item-menu menu-grupo-botao" aria-expanded={aberto} aria-controls={id} onClick={() => alternar(g.grupo)}>
-              <span className="item-rotulo" title={g.titulo}>
+              <span className="item-rotulo" title={NOME_NO_MENU[g.grupo] ?? g.titulo}>
                 <span className="icone" aria-hidden="true">
                   <IconeApp nome={ICONE_DO_GRUPO[g.grupo]} />
                 </span>
-                {NOME_NO_MENU[g.grupo] ?? g.titulo}
+                <span className="item-texto">{NOME_NO_MENU[g.grupo] ?? g.titulo}</span>
               </span>
               {!aberto && atrasadosDo(g.apps) > 0 && <span className="menu-contador" title="Atrasados">{atrasadosDo(g.apps)}</span>}
               <svg className="menu-seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">

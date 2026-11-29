@@ -226,7 +226,7 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
         Observação (opcional)
         <input maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
       </label>
-      <label className="marcar-feito">
+      <label className="marcar-feito lote-em-uso">
         <input type="checkbox" checked={usar} onChange={(e) => setUsar(e.target.checked)} /> Já passa a ser o lote em uso
       </label>
       {erro && (
@@ -361,10 +361,8 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
 
   return (
     <div className="cartao modelo-laudo" aria-label="Importar histórico">
-      <h2>Histórico em papel (Admin)</h2>
-      <p className="texto-secundario">
-        Uma vez só: um CSV com <code>meio;lote;recebido_em;conservacao;ph;observacao;em_uso</code>. Lotes já cadastrados não se repetem.
-      </p>
+      <h2>Importar histórico de lotes (planilha CSV)</h2>
+      <p className="texto-secundario">Uma vez só: escolha a planilha do histórico em papel. Lotes já cadastrados não se repetem.</p>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
@@ -372,7 +370,7 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
       )}
       {resultado && <p role="status">{resultado}</p>}
       <label className="botao-secundario botao-arquivo">
-        Importar CSV
+        Escolher a planilha
         <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={enviar} />
       </label>
     </div>
