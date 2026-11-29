@@ -191,6 +191,17 @@ def test_o_que_cada_composta_pede_recebimento_pela_regra_e_navio_pelo_que_foi_ma
 # --- E7 NFC recebido ------------------------------------------------------------------------------------------------
 
 
+def test_nfc_lote_repetido_no_pedido_da_422_e_nao_500(cliente, logado, hoje):
+    """A função do banco usa ON CONFLICT e não aceita a mesma linha duas vezes no pedido (CardinalityViolation): agora volta 422."""
+    logado()
+    pedido = {"load": "98725", "fabrica": "UCH", "data": str(hoje), "previa": True,
+              "lotes": [{"lote": 7, "amostra": "fresh", "diluicao": 1}, {"lote": 7, "amostra": "fresh", "diluicao": 2}]}
+    r = cliente.post("/analises/recebimento-nfc/registrar", json=pedido)
+    assert r.status_code == 422 and "7 fresh" in r.json()["detail"]
+    pedido["lotes"][1]["amostra"] = "past"  # mesma lote, amostra diferente: vale
+    assert cliente.post("/analises/recebimento-nfc/registrar", json=pedido).status_code == 200
+
+
 def test_nfc_registrar_e_lancar(cliente, logado, hoje):
     logado()
     pedido = {"load": "98722", "fabrica": "ucH", "data": str(hoje - timedelta(days=3)),

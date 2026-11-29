@@ -794,6 +794,9 @@ def registrar_nfc(
 ) -> Gravacao:
     if pedido.data > _hoje(con):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data do recebimento não pode ser depois de hoje.")
+    repetidos = sorted({f"{l.lote} {l.amostra}" for i, l in enumerate(pedido.lotes) if any(o.lote == l.lote and o.amostra == l.amostra for o in pedido.lotes[:i])})
+    if repetidos:  # a função do banco (ON CONFLICT) não aceita a mesma linha duas vezes no pedido: era erro 500 na tela
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Lote repetido no pedido: " + ", ".join(repetidos) + ". Cada lote e amostra entra uma vez.")
     blocos = [{
         "load": pedido.load.strip(), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
         "itens": [{**l.model_dump(), "data": pedido.data.strftime("%d/%m/%Y")} for l in pedido.lotes],
