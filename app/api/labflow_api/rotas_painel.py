@@ -4,7 +4,8 @@ Spec: 07-app-pwa.md (v1.0), §3 Início e "Visual repaginado". Só leitura, pela
 
 - Semana: o que foi CONCLUÍDO em cada um dos últimos 7 dias (hoje incluído), por tipo: TAB e Coliformes (resultado),
   NFC (leituras de tanque e drops concluídos) e C.T/B.L (leituras de recebimento, embarque e NFC recebido).
-- Turnos (26/10): a média de análises e de esterilizações por turno (Manhã, Tarde, Madrugada) nos últimos 30 dias, e o
+- Turnos (26/10): a média, por dia com registro, de análises e de esterilizações por turno (Manhã, Tarde, Madrugada) nos últimos 30 dias
+  (hoje incluído; 13/11: antes dividia por 30 dias corridos sem contar hoje e dava 0), e o
   que o turno de hoje já fez. Análise é o que tem a hora gravada: leitura de C.T/B.L (recebimento, embarque e NFC
   recebido), leitura de tanque, drop concluído e TAB/Coliformes espalhado. Cada uma vai para o turno da hora em que foi
   gravada (o horário padrão de app.turnos); a esterilização já guarda o turno.
@@ -81,7 +82,7 @@ class MediaDoTurno(BaseModel):
     turno: str
     inicio: str  # HH:MM
     fim: str
-    analises: float  # média por turno nos últimos 30 dias (sem contar hoje)
+    analises: float  # média por dia com registro, nos últimos 30 dias (hoje incluído)
     esterilizacoes: float
     hoje_analises: int  # o turno de hoje (ou o de agora, se ainda está correndo)
     hoje_esterilizacoes: int
@@ -90,6 +91,7 @@ class MediaDoTurno(BaseModel):
 
 class MediasPorTurno(BaseModel):
     dias: int
+    dias_com_registro: int  # quantos dos últimos 30 dias tiveram análise ou esterilização (o divisor da média)
     turnos: list[MediaDoTurno]
 
 
@@ -102,29 +104,41 @@ def medias_por_turno(
     turno_de_agora, dia_de_agora = rotas_turno.turno_agora(turnos, agora)
     hoje = agora.astimezone(FUSO).date()
     de = datetime.combine(hoje - timedelta(days=DIAS_DA_MEDIA), time(0), FUSO)
-    passado = {t.id: 0 for t in turnos}
+    total_a = {t.id: 0 for t in turnos}
+    total_e = {t.id: 0 for t in turnos}
     do_dia = {t.id: 0 for t in turnos}
+    est_do_dia = {t.id: 0 for t in turnos}
+    dias_com_registro: set[date] = set()
     for (quando,) in con.execute(ANALISES_COM_HORA_SQL, {"de": de}):
         turno, dia = rotas_turno.turno_agora(turnos, quando)
+        if dia > hoje:
+            continue
+        total_a[turno.id] += 1
+        dias_com_registro.add(dia)
         if dia == hoje or (turno.id == turno_de_agora.id and dia == dia_de_agora):
             do_dia[turno.id] += 1
-        elif dia < hoje:
-            passado[turno.id] += 1
-    est_passado = {t.id: 0 for t in turnos}
-    est_do_dia = {t.id: 0 for t in turnos}
     for turno_id, dia, n in con.execute(ESTERILIZACOES_SQL, {"de": de}):
-        if turno_id not in passado:
+        if turno_id not in total_e or dia > hoje:
             continue
+        total_e[turno_id] += n
+        dias_com_registro.add(dia)
         if dia == hoje or (turno_id == turno_de_agora.id and dia == dia_de_agora):
             est_do_dia[turno_id] += n
-        elif dia < hoje:
-            est_passado[turno_id] += n
+    # Média por dia COM registro (os dias sem nada, como feriado ou lab parado, não puxam a média para 0; hoje conta).
+    divisor = max(1, len(dias_com_registro))
+
+    def media(total: int) -> float:
+        if total == 0:
+            return 0.0
+        return max(0.1, round(total / divisor, 1))  # nunca 0 quando existe registro
+
     return MediasPorTurno(
         dias=DIAS_DA_MEDIA,
+        dias_com_registro=len(dias_com_registro),
         turnos=[
             MediaDoTurno(
                 turno=t.nome, inicio=t.inicio.strftime("%H:%M"), fim=t.fim.strftime("%H:%M"),
-                analises=round(passado[t.id] / DIAS_DA_MEDIA, 1), esterilizacoes=round(est_passado[t.id] / DIAS_DA_MEDIA, 1),
+                analises=media(total_a[t.id]), esterilizacoes=media(total_e[t.id]),
                 hoje_analises=do_dia[t.id], hoje_esterilizacoes=est_do_dia[t.id], agora=t.id == turno_de_agora.id,
             )
             for t in turnos
