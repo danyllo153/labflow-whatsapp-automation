@@ -22,6 +22,7 @@ from labflow_api.rotas_coletas import roteador as roteador_coletas
 from labflow_api.rotas_equipe import roteador as roteador_equipe
 from labflow_api.rotas_esterilizacao import roteador as roteador_esterilizacao
 from labflow_api.rotas_laudo import roteador as roteador_laudo
+from labflow_api import rotas_lixeira
 from labflow_api.rotas_login import roteador as roteador_login
 from labflow_api.rotas_entrar_por_nome import roteador as roteador_entrar_por_nome
 from labflow_api.nomes_laudo import roteador as roteador_nomes_laudo
@@ -54,6 +55,7 @@ seguranca_http.exigir_loopback_no_modo_lite()  # Lite: recusa subir fora do 127.
 
 @asynccontextmanager
 async def _vida_do_app(_: FastAPI):
+    rotas_lixeira.ao_iniciar()  # o que passou de 30 dias na Lixeira some de vez (nunca impede abrir)
     modelos_do_pacote.ao_iniciar()  # Lite: os PDFs de dados\modelos entram no banco (só os que faltam); nunca impede abrir
     yield
 
@@ -115,6 +117,7 @@ app.include_router(roteador_analise_recebimento)
 app.include_router(roteador_instrucoes)  # antes dos apps: /analises/instrucoes
 app.include_router(roteador_apps_analise)
 app.include_router(roteador_material_asseptico)
+app.include_router(rotas_lixeira.roteador)
 app.include_router(roteador_laudo)  # antes da esterilização: /esterilizacao/laudos
 app.include_router(roteador_esterilizacao)
 app.include_router(roteador_relatorio_turno)  # antes do turno: /turno/relatorio

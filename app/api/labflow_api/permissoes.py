@@ -23,6 +23,7 @@ ACOES: dict[str, frozenset[str]] = {
     "registrar_analise": frozenset({"Admin", "Analista"}),  # análises, resultados, desvios, estufas, esterilização
     "corrigir_registro": frozenset({"Admin", "Analista", "Coletor"}),  # Coletor: só a própria coleta
     "excluir_registro": frozenset({"Admin", "Analista", "Coletor"}),  # Coletor: só a própria coleta
+    "usar_lixeira": frozenset({"Admin", "Analista", "Consultor", "Coletor"}),  # excluir e restaurar (Lixeira, 112): qualquer pessoa
     "usar_assistente": frozenset({"Admin", "Analista", "Consultor", "Coletor"}),  # Consultor: consultas; Coletor: coletas
     "gerenciar_pessoas": frozenset({"Admin"}),  # nova pessoa, senha provisória, cargo, bloquear acesso
     "configurar_turnos": frozenset({"Admin"}),  # horários padrão, atividades fixas, estufas, reabrir turno

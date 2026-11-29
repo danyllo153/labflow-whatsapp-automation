@@ -13,13 +13,13 @@ SENHA = "Senha-de-teste-1"
 # Tabela de permissões do 07 (v1.0), escrita de novo aqui de propósito: se alguém mudar o código, o teste pega.
 ESPERADO = {
     "Admin": {"ver_paginas", "ver_turno", "imprimir_exportar", "entrar_no_turno", "encerrar_turno", "registrar_coleta",
-              "registrar_analise", "corrigir_registro", "excluir_registro", "usar_assistente",
+              "registrar_analise", "corrigir_registro", "excluir_registro", "usar_assistente", "usar_lixeira",
               "gerenciar_pessoas", "configurar_turnos"},
     "Analista": {"ver_paginas", "ver_turno", "imprimir_exportar", "entrar_no_turno", "encerrar_turno", "registrar_coleta",
-                 "registrar_analise", "corrigir_registro", "excluir_registro", "usar_assistente"},
-    "Consultor": {"ver_paginas", "ver_turno", "imprimir_exportar", "usar_assistente"},
+                 "registrar_analise", "corrigir_registro", "excluir_registro", "usar_assistente", "usar_lixeira"},
+    "Consultor": {"ver_paginas", "ver_turno", "imprimir_exportar", "usar_assistente", "usar_lixeira"},
     "Coletor": {"ver_paginas", "ver_turno", "imprimir_exportar", "entrar_no_turno", "registrar_coleta", "corrigir_registro",
-                "excluir_registro", "usar_assistente"},
+                "excluir_registro", "usar_assistente", "usar_lixeira"},
 }
 
 
