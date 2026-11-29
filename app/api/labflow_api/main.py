@@ -69,8 +69,10 @@ seguranca_http.ligar(app)  # Lite: Host e Origin só localhost/127.0.0.1 (Comple
 
 @app.get("/saude", tags=["sistema"])
 def saude() -> dict[str, str]:
-    """Responde se a API está no ar. Não toca no banco."""
-    return {"status": "ok"}
+    """Responde se a API está no ar. Não toca no banco. Na Lite mostra também o resumo da instância (LABFLOW_INSTANCIA), para o
+    programa conferir que a porta é desta instalação e não de outra no mesmo PC."""
+    instancia = os.environ.get("LABFLOW_INSTANCIA", "")
+    return {"status": "ok", **({"instancia": instancia} if instancia else {})}
 
 
 @app.get("/ambiente", tags=["sistema"])
