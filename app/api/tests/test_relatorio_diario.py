@@ -162,7 +162,7 @@ def test_exige_login(cliente):
 
 
 def test_rota_com_o_molde_na_pasta_dos_modelos_sai_no_molde_da_empresa(cliente, logado, monkeypatch, tmp_path):
-    """Instalação nova: dados\modelos\relatorio-diario.xlsx presente na primeira abertura (o banco novo não muda nada)."""
+    r"""Instalação nova: dados\modelos\relatorio-diario.xlsx presente na primeira abertura (o banco novo não muda nada)."""
     _molde_ficticio(tmp_path)
     monkeypatch.setenv("LABFLOW_MODELOS_DIR", str(tmp_path))
     r = cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-05"})
