@@ -159,3 +159,14 @@ def test_nome_do_arquivo_com_e_sem_marca(monkeypatch):
 
 def test_exige_login(cliente):
     assert cliente.get("/relatorio-diario/excel").status_code == 401
+
+
+def test_rota_com_o_molde_na_pasta_dos_modelos_sai_no_molde_da_empresa(cliente, logado, monkeypatch, tmp_path):
+    """Instalação nova: dados\modelos\relatorio-diario.xlsx presente na primeira abertura (o banco novo não muda nada)."""
+    _molde_ficticio(tmp_path)
+    monkeypatch.setenv("LABFLOW_MODELOS_DIR", str(tmp_path))
+    r = cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-05"})
+    assert r.status_code == 200
+    aba = load_workbook(io.BytesIO(r.content))["05.10.26"]
+    assert aba["C4"].value == "C.T 48h (molde)"  # só o molde da empresa tem este texto; o layout por código escreve "C.T 48h"
+    assert {k: round(v.width, 2) for k, v in aba.column_dimensions.items() if k in rd.LARGURAS} == {k: round(v + 1, 2) for k, v in rd.LARGURAS.items()}

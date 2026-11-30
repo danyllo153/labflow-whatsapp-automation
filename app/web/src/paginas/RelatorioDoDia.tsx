@@ -175,8 +175,9 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
             <button type="button" className="botao botao-principal" onClick={copiar} disabled={!rel.total}>
               {copiado ? "Copiado" : "Copiar o relatório"}
             </button>
-            {/* 01/11: as leituras do dia em Excel, uma aba por bloco e uma linha por leitura */}
-            <a className="botao-secundario" href={`/relatorio-do-dia/excel?dia=${rel.dia}`} download aria-label="Exportar as leituras do dia para o Excel">
+            {/* 01/11: as leituras do dia em Excel, uma aba por bloco e uma linha por leitura. Na Lite (30/11) o Excel do dia é o do
+                modelo da empresa (dados\modelos\relatorio-diario.xlsx): a mesma rota do Turno, não a planilha genérica. */}
+            <a className="botao-secundario" href={lite ? `/relatorio-diario/excel?dia=${rel.dia}` : `/relatorio-do-dia/excel?dia=${rel.dia}`} download aria-label="Exportar as leituras do dia para o Excel">
               Exportar Excel
             </a>
             {!lite && (

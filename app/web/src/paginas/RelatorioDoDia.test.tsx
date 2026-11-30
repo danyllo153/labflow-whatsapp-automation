@@ -36,9 +36,10 @@ const REL: Relatorio = {
   ],
 };
 
-function abrir() {
+function abrir(lite = false) {
   const api = servidorFalso({
     "GET /me": () => ({ status: 200, corpo: ANA }),
+    ...(lite ? { "GET /ambiente": () => ({ status: 200, corpo: { demonstracao: false, lite: true } }) } : {}),
     "GET /relatorio-do-dia": () => ({ status: 200, corpo: REL }),
     "GET /relatorio-do-dia?completo=true": () => ({ status: 200, corpo: { ...REL, completo: true } }),
     "GET /relatorio-do-dia?dia=2026-10-24&completo=true": () => ({ status: 200, corpo: { ...REL, dia: "2026-10-24", completo: true } }),
@@ -70,6 +71,14 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
     expect(screen.getByRole("link", { name: "Enviar no WhatsApp" }).getAttribute("href")).toContain(encodeURIComponent("FCOJ — Recebimento"));
     expect(screen.getByRole("link", { name: "Exportar as leituras do dia para o Excel" }).getAttribute("href")).toMatch(/^\/relatorio-do-dia\/excel\?dia=\d{4}-\d{2}-\d{2}$/);
     expect(document.querySelector(".relatorio-do-dia")?.textContent ?? "").not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("na Lite o Excel do dia sai pelo modelo da empresa (rota do relatório diário), não pela planilha genérica", async () => {
+    abrir(true);
+    await screen.findByRole("article", { name: "FCOJ — Recebimento" });
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Exportar as leituras do dia para o Excel" }).getAttribute("href")).toMatch(/^\/relatorio-diario\/excel\?dia=\d{4}-\d{2}-\d{2}$/),
+    );
   });
 
   it("Só o lido pede o relatório completo e outro dia pede aquele dia", async () => {
