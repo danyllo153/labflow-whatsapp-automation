@@ -44,7 +44,7 @@ export default function RegistrosDiarios() {
         Os laudos de rastreio se preenchem com o que é registrado no dia e saem no modelo oficial, prontos para imprimir e
         assinar. O laudo de ciclos fica na <Link to="/esterilizacao">Esterilização</Link>.
       </p>
-      <div className="grade-paginas">
+      <div className="grade-paginas grade-laudos">
         {LAUDOS.map((l) =>
           l.caminho ? (
             <Link key={l.titulo} to={l.caminho} className="cartao cartao-pagina">

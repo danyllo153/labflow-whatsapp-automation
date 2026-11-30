@@ -96,6 +96,8 @@ export function ConferenciaEstufas({
 }) {
   const [dados, setDados] = useState<DadosEstufas | null>(lidos ?? null);
   const [erro, setErro] = useState("");
+  // só um formulário "Não ok" aberto por vez: abrir outro fecha o anterior
+  const [aberto, setAberto] = useState<{ estufa: number; leitura: NomeLeitura } | null>(null);
 
   const mudar = useCallback(
     (d: DadosEstufas) => {
@@ -159,7 +161,7 @@ export function ConferenciaEstufas({
                     <span>Field</span>
                   </div>
                   {coluna.map((e) => (
-                    <LinhaDaEstufa key={e.id} estufa={e} pode={dados.pode_registrar} aoMudar={mudar} />
+                    <LinhaDaEstufa key={e.id} estufa={e} pode={dados.pode_registrar} aoMudar={mudar} aberto={aberto?.estufa === e.id ? aberto.leitura : null} aoAbrir={setAberto} />
                   ))}
                 </div>
               ))}
@@ -234,7 +236,21 @@ function TodasOk({ dados, aoMudar }: { dados: DadosEstufas; aoMudar: (d: DadosEs
   );
 }
 
-function LinhaDaEstufa({ estufa: e, pode, aoMudar }: { estufa: EstufaDoTurno; pode: boolean; aoMudar: (d: DadosEstufas) => void }) {
+type Aberto = { estufa: number; leitura: NomeLeitura } | null;
+
+function LinhaDaEstufa({
+  estufa: e,
+  pode,
+  aoMudar,
+  aberto,
+  aoAbrir,
+}: {
+  estufa: EstufaDoTurno;
+  pode: boolean;
+  aoMudar: (d: DadosEstufas) => void;
+  aberto: NomeLeitura | null;
+  aoAbrir: (a: Aberto) => void;
+}) {
   const faixa = e.auxiliar ? "auxiliar" : e.faixa ? `${graus(e.faixa.minimo)} a ${graus(e.faixa.maximo)}` : "sem faixa";
   return (
     <section className={`estufa-linha estufa-${e.status === "Ok" ? "ok" : e.status === "Não ok" ? "nao-ok" : "pendente"}`} aria-label={nomeDaEstufa(e.id)}>
@@ -242,8 +258,28 @@ function LinhaDaEstufa({ estufa: e, pode, aoMudar }: { estufa: EstufaDoTurno; po
         <strong>{nomeDaEstufa(e.id)}</strong>
         <span className="texto-secundario">{faixa}</span>
       </div>
-      <Leitura estufa={e} nome="Supervisório" leitura={e.supervisorio} pode={pode} aoMudar={aoMudar} />
-      <Leitura estufa={e} nome="Field chart" leitura={e.field_chart} pode={pode} aoMudar={aoMudar} />
+      <Leitura estufa={e} nome="Supervisório" leitura={e.supervisorio} pode={pode} aoMudar={aoMudar} naoOk={aberto === "Supervisório"} aoAbrir={aoAbrir} />
+      <Leitura estufa={e} nome="Field chart" leitura={e.field_chart} pode={pode} aoMudar={aoMudar} naoOk={aberto === "Field chart"} aoAbrir={aoAbrir} />
+      {([["Sup.", e.supervisorio], ["Field", e.field_chart]] as const).map(
+        ([rotulo, l]) =>
+          l && !l.ok && l.observacao && (
+            <p key={rotulo} className="texto-secundario estufa-observacao" title={l.observacao}>
+              {rotulo}: {l.observacao}
+            </p>
+          ),
+      )}
+      {aberto && (
+        <FormularioNaoOk
+          key={aberto}
+          estufa={e}
+          nome={aberto}
+          aoMudar={(d) => {
+            aoMudar(d);
+            aoAbrir(null);
+          }}
+          aoCancelar={() => aoAbrir(null)}
+        />
+      )}
       {e.diferenca !== null && (
         <p className="texto-secundario estufa-diferenca">Diferença (field chart − supervisório): {Number(e.diferenca).toFixed(1).replace(".", ",")} °C</p>
       )}
@@ -257,37 +293,24 @@ function Leitura(props: {
   leitura: LeituraDaEstufa | null;
   pode: boolean;
   aoMudar: (d: DadosEstufas) => void;
+  naoOk: boolean; // o formulário desta leitura está aberto (um só por vez, na linha da estufa)
+  aoAbrir: (a: Aberto) => void;
 }) {
-  const { estufa, nome, leitura } = props;
-  const [naoOk, setNaoOk] = useState(false);
-  const [temperatura, setTemperatura] = useState("");
-  const [observacao, setObservacao] = useState("");
+  const { estufa, nome, leitura, naoOk } = props;
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
 
-  async function gravar(corpo: { ok: boolean; temperatura?: number; observacao?: string }) {
+  async function gravarOk() {
     setEnviando(true);
     setErro("");
     try {
-      props.aoMudar(await enviarJson<DadosEstufas>(`/estufas/${estufa.id}`, { leitura: nome, ...corpo }, "PUT"));
-      setNaoOk(false);
-      setTemperatura("");
-      setObservacao("");
+      props.aoMudar(await enviarJson<DadosEstufas>(`/estufas/${estufa.id}`, { leitura: nome, ok: true }, "PUT"));
+      props.aoAbrir(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
     } finally {
       setEnviando(false);
     }
-  }
-
-  function gravarNaoOk(evento: FormEvent) {
-    evento.preventDefault();
-    const numero = Number(temperatura.replace(",", "."));
-    if (!temperatura.trim() || Number.isNaN(numero)) {
-      setErro("Digite a temperatura que a leitura está marcando.");
-      return;
-    }
-    void gravar({ ok: false, temperatura: numero, observacao });
   }
 
   const quem = leitura ? `${leitura.quem} às ${leitura.quando}${leitura.observacao ? ` · ${leitura.observacao}` : ""}` : "";
@@ -297,10 +320,10 @@ function Leitura(props: {
       <span className="leitura-nome" aria-hidden="true">{nome === "Supervisório" ? "Sup." : "Field"}</span>
       {props.pode ? (
         <span className="botoes-estufa">
-          <button type="button" className="botao-icone-ok" aria-label="Ok" title="Ok" aria-pressed={leitura?.ok === true} disabled={enviando} onClick={() => void gravar({ ok: true })}>
+          <button type="button" className="botao-icone-ok" aria-label="Ok" title="Ok" aria-pressed={leitura?.ok === true} disabled={enviando} onClick={() => void gravarOk()}>
             <IconeOk ok apagado={leitura?.ok !== true} />
           </button>
-          <button type="button" className="botao-icone-ok" aria-label="Não ok" title="Não ok" aria-pressed={leitura?.ok === false || naoOk} disabled={enviando} onClick={() => setNaoOk(true)}>
+          <button type="button" className="botao-icone-ok" aria-label="Não ok" title="Não ok" aria-pressed={leitura?.ok === false || naoOk} disabled={enviando} onClick={() => props.aoAbrir({ estufa: estufa.id, leitura: nome })}>
             <IconeOk ok={false} apagado={!(leitura?.ok === false || naoOk)} />
           </button>
           {leitura && !leitura.ok && <span className="temperatura-estufa">{graus(leitura.temperatura)}</span>}
@@ -313,32 +336,73 @@ function Leitura(props: {
       ) : (
         <span className="etiqueta etiqueta-pendente">Pendente</span>
       )}
-      {leitura && !leitura.ok && leitura.observacao && <span className="texto-secundario leitura-obs">{leitura.observacao}</span>}
-      {naoOk && (
-        <form className="nao-ok-estufa" onSubmit={gravarNaoOk} aria-label={`Não ok: ${nome} da ${nomeDaEstufa(estufa.id)}`}>
-          <label className="campo campo-hora">
-            Temperatura (°C)
-            <input inputMode="decimal" value={temperatura} onChange={(e) => setTemperatura(e.target.value)} autoFocus />
-          </label>
-          <label className="campo">
-            Observação (opcional)
-            <input maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
-          </label>
-          <div className="botoes-lado">
-            <button type="submit" className="botao botao-principal" disabled={enviando}>
-              Salvar
-            </button>
-            <button type="button" className="botao botao-simples" onClick={() => setNaoOk(false)}>
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
       )}
     </div>
+  );
+}
+
+/** O formulário do Não ok: uma linha própria abaixo da estufa, na largura da tabela (Temperatura | Observação | Salvar | Cancelar). */
+function FormularioNaoOk({
+  estufa,
+  nome,
+  aoMudar,
+  aoCancelar,
+}: {
+  estufa: EstufaDoTurno;
+  nome: NomeLeitura;
+  aoMudar: (d: DadosEstufas) => void;
+  aoCancelar: () => void;
+}) {
+  const [temperatura, setTemperatura] = useState("");
+  const [observacao, setObservacao] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function gravarNaoOk(evento: FormEvent) {
+    evento.preventDefault();
+    const numero = Number(temperatura.replace(",", "."));
+    if (!temperatura.trim() || Number.isNaN(numero)) {
+      setErro("Digite a temperatura que a leitura está marcando.");
+      return;
+    }
+    setEnviando(true);
+    setErro("");
+    try {
+      aoMudar(await enviarJson<DadosEstufas>(`/estufas/${estufa.id}`, { leitura: nome, ok: false, temperatura: numero, observacao }, "PUT"));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form className="nao-ok-estufa" onSubmit={(e) => void gravarNaoOk(e)} aria-label={`Não ok: ${nome} da ${nomeDaEstufa(estufa.id)}`}>
+      <strong className="nao-ok-quem">{nome === "Supervisório" ? "Sup." : "Field"} não ok</strong>
+      <label className="campo campo-hora">
+        Temperatura (°C)
+        <input inputMode="decimal" value={temperatura} onChange={(e) => setTemperatura(e.target.value)} autoFocus />
+      </label>
+      <label className="campo nao-ok-obs">
+        Observação (opcional)
+        <input maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+      </label>
+      <div className="botoes-lado">
+        <button type="submit" className="botao botao-principal" disabled={enviando}>
+          Salvar
+        </button>
+        <button type="button" className="botao botao-simples" onClick={aoCancelar}>
+          Cancelar
+        </button>
+      </div>
+      {erro && (
+        <p className="mensagem-erro nao-ok-erro" role="alert">
+          {erro}
+        </p>
+      )}
+    </form>
   );
 }
