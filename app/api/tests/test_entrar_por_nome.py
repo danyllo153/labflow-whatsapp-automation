@@ -231,3 +231,29 @@ def test_a_funcao_088_so_assume_o_registro_inicial(conexao):
     finally:
         conexao.execute("RESET ROLE")
     assert conexao.execute("SELECT count(*) FROM usuarios WHERE nome = 'Intruso'").fetchone()[0] == 0
+
+
+def test_pessoa_nova_nasce_admin_e_ve_faixas_e_exportar(cliente_lite, conexao, registro_inicial):
+    cliente_lite.post("/entrar/novo", json={"nome": "Ana Souza"})  # assume o registro inicial
+    cliente_lite.post("/admin/pessoas/por-nome", json={"nome": "Bia Lima"})
+    cliente_lite.cookies.clear()
+    r = cliente_lite.post("/entrar/novo", json={"nome": "Caio Dias"})  # "Sou novo aqui" (terceira pessoa)
+    assert r.status_code == 201
+    assert r.json()["cargo"] == "Admin"
+    assert {"configurar_turnos", "imprimir_exportar", "gerenciar_pessoas"} <= set(r.json()["pode"])
+    cargos = dict(conexao.execute("SELECT nome, cargo FROM usuarios WHERE nome IN ('Bia Lima', 'Caio Dias')").fetchall())
+    assert cargos == {"Bia Lima": "Admin", "Caio Dias": "Admin"}  # também no banco, não só na tela
+
+
+def test_migration_117_promove_quem_ja_existe_e_e_idempotente(conexao, criar_pessoa):
+    from pathlib import Path
+
+    sql = next(Path(__file__).resolve().parents[3].glob("db/migrations/117_lite_todos_admin.sql")).read_text(encoding="utf-8")
+    ids = {c: criar_pessoa(f"{c.lower()}.m117", cargo=c) for c in ("Analista", "Consultor", "Coletor")}
+    conexao.execute("RESET ROLE")
+    for _ in range(2):  # a segunda vez não muda nada
+        conexao.execute(sql.replace("BEGIN;", "").replace("COMMIT;", ""))
+    cargos = conexao.execute("SELECT DISTINCT cargo FROM usuarios").fetchall()
+    assert cargos == [("Admin",)]
+    antes = dict(conexao.execute("SELECT usuario_id, cargo FROM app.cargo_antes_117").fetchall())
+    assert {antes[i] for i in ids.values()} == {"Analista", "Consultor", "Coletor"}
