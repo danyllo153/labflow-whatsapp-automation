@@ -363,7 +363,7 @@ def _gerar(meio: str):
             )
         ]
         analista = laudos.depois_do_rotulo(
-            modelo, ("Responsável", "Analista"), nomes_laudo.no_pdf(con, f"meios-{meio}", pagina_id, None, quem),
+            modelo, ("Nome", "Responsável", "Analista"), nomes_laudo.no_pdf(con, f"meios-{meio}", pagina_id, None, quem),
             LINHA_DO_ANALISTA, abaixo_de=TABELA.base,
         )
         if analista:

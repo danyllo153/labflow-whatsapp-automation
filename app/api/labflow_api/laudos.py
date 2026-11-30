@@ -386,7 +386,7 @@ def depois_do_rotulo(
     abaixo_de: float = 0.0, tamanho: float = 10.0,
 ) -> Celula | None:
     """Célula logo depois de um rótulo do modelo enviado (o "Nome" do rodapé da incubação, o "Analista / Responsável" dos
-    meios; 086, 27/11): a primeira linha abaixo de `abaixo_de` com um dos rótulos; o texto vai até o próximo rótulo da
+    meios; 086, 27/11): o primeiro rótulo da lista que houver abaixo de `abaixo_de`; o texto vai até o próximo rótulo da
     linha (ex.: "Visto"). Sem modelo, ou sem o rótulo nele, vai em `padrao` (x0, x1, topo, base)."""
     if not texto:
         return None
@@ -396,10 +396,12 @@ def depois_do_rotulo(
             linhas = letras_do_modelo(modelo)
         except Exception:
             linhas = []
-    for linha in linhas:
-        if not linha or linha[0].y < abaixo_de:
-            continue
-        for rotulo in rotulos:
+    # `rotulos` em ordem de preferência: o primeiro rótulo que existir em qualquer linha abaixo de `abaixo_de` vale (nos meios,
+    # "Nome" da caixa do Analista vem antes do título "Analista" da caixa, que fica uma linha acima: 30/11)
+    for rotulo in rotulos:
+        for linha in linhas:
+            if not linha or linha[0].y < abaixo_de:
+                continue
             achado = achar(linha, rotulo)
             if achado is None:
                 continue
