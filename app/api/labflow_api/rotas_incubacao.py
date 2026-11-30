@@ -21,7 +21,8 @@ Regras (PB10 e o padrão de escrita do Danyllo, 24/10):
 - meios: C.T. em OSA (suco, NFC, tanques e água do processo); B.L. em PDA (todos); PCA só com baia ou linha (a água do
   processo NÃO usa PCA neste laudo); Wort só com tanque (terra ou navio). Meio sem amostra sai "-", e a leitura também;
 - leituras: OSA/PCA 48 h (+2 dias), PDA 72 h (+3) e 120 h (+5), Wort 240 h (+10); o lote é o que estava em uso NAQUELE dia;
-- o dia entra na folha quando fecha (no dia seguinte), na ordem; o conteúdo é lido na hora de gerar o PDF. Texto que não
+- o dia entra na folha desde o dia do plaqueamento (30/11: não espera fechar nem terminar a leitura), na ordem; as datas
+  de leitura que ainda não chegaram saem em branco e o dia/folha fica "em andamento"; o conteúdo é lido na hora de gerar o PDF. Texto que não
   cabe nas 4 linhas continua no bloco de baixo, com a mesma data, os mesmos lotes e as mesmas leituras (o bloco nunca
   ganha linha a mais). O Nome do responsável é quem foi escolhido para a folha ("Quem vai no laudo", 086); sem
   escolha, em branco. O Visto é à mão.
@@ -62,6 +63,8 @@ class DiaDeIncubacao(BaseModel):
     meios: dict[str, str | None]  # meio -> lote em uso no dia ("-" quando o meio não foi usado; None = sem lote marcado)
     leituras: dict[str, date | None]  # "48h", "72h", "120h", "240h" -> dia da leitura (None = "-")
     na_folha: bool  # o dia já tem lugar numa folha do laudo
+    parcial: bool = False  # ainda falta chegar o dia de alguma leitura (o dia entra na folha desde o plaqueamento)
+    pendentes: list[str] = []  # as leituras ("48h"...) cujo dia ainda não chegou: ficam em branco no PDF
 
 
 def _hoje(con: psycopg.Connection) -> date:
@@ -222,7 +225,11 @@ def montar_dia(con: psycopg.Connection, dia: date, na_folha: bool | None = None)
     leituras = {rotulo: (dia + timedelta(days=d) if any(m in usados for m in quais) else None) for rotulo, d, quais in LEITURAS}
     if na_folha is None:
         na_folha = con.execute("SELECT 1 FROM app.incubacao_dias WHERE dia = %s", (dia,)).fetchone() is not None
-    return DiaDeIncubacao(dia=dia, amostras=_linhas(texto), meios=meios, leituras=leituras, na_folha=na_folha)
+    hoje = _hoje(con)
+    pendentes = [r for r, d in leituras.items() if d is not None and d > hoje]
+    return DiaDeIncubacao(
+        dia=dia, amostras=_linhas(texto), meios=meios, leituras=leituras, na_folha=na_folha, parcial=bool(pendentes), pendentes=pendentes
+    )
 
 
 def _blocos(con: psycopg.Connection, dia: date) -> int:
@@ -247,7 +254,7 @@ def distribuir(con: psycopg.Connection) -> None:
                 UNION SELECT (coletada_em AT TIME ZONE 'America/Sao_Paulo')::date FROM app.coletas_agua_processo WHERE excluida_em IS NULL
                 UNION SELECT analisada_em FROM app.coletas_superficie WHERE excluida_em IS NULL
             ) d
-            WHERE dia >= %(inicio)s AND dia < %(hoje)s AND dia NOT IN (SELECT dia FROM app.incubacao_dias)
+            WHERE dia >= %(inicio)s AND dia <= %(hoje)s AND dia NOT IN (SELECT dia FROM app.incubacao_dias)
             ORDER BY dia
             """,
             {"inicio": inicio, "hoje": hoje},
@@ -317,7 +324,8 @@ def _celulas_do_dia(dia: DiaDeIncubacao, bloco: int, blocos: int) -> list[laudos
     textos = [
         *(dia.meios[m] or "" for m in MEIOS),
         dia.dia.strftime("%d/%m/%y"),
-        *(d.strftime("%d/%m") if d else "-" for d in dia.leituras.values()),
+        # leitura que ainda não chegou fica em branco (a folha vai se completando); sem amostra no meio, "-"
+        *("" if r in dia.pendentes else (d.strftime("%d/%m") if d else "-") for r, d in dia.leituras.items()),
     ]
     for b in range(bloco, bloco + blocos):
         topo = TABELA.topo + b * LINHAS_POR_BLOCO * TABELA.altura
@@ -373,9 +381,15 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
     return laudos.preencher(modelo, DEMONSTRACAO, celulas, riscos=riscos)
 
 
+def _parcial(con: psycopg.Connection, pagina_id: int) -> bool:
+    return any(
+        montar_dia(con, dia, True).parcial for (dia,) in con.execute("SELECT dia FROM app.incubacao_dias WHERE pagina_id = %s", (pagina_id,))
+    )
+
+
 laudos.registrar(
     laudos.Laudo(
-        nome=NOME, titulo="Controle de incubação e leitura", modelo="incubacao", capacidade=BLOCOS_POR_FOLHA,
+        nome=NOME, parcial=_parcial, titulo="Controle de incubação e leitura", modelo="incubacao", capacidade=BLOCOS_POR_FOLHA,
         contar_sql="SELECT coalesce(sum(blocos), 0), min(dia), max(dia) FROM app.incubacao_dias WHERE pagina_id = %s",
         gerar=_gerar, preparar=distribuir,  # o encerramento é do próprio laudo (blocos com traço e "-", 01/11)
     )

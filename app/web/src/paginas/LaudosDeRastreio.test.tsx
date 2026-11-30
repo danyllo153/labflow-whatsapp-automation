@@ -274,8 +274,13 @@ describe("Incubação e leitura (APP-040)", () => {
     const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
     expect(within(cartao).getByText("Baias 08, 10")).toBeInTheDocument();
     expect(within(cartao).queryByText("1000002")).not.toBeInTheDocument(); // os lotes saíram da tela (25/10); o laudo usa o lote em uso
-    expect(within(cartao).getByText("Entra na folha amanhã")).toBeInTheDocument();
+    expect(within(cartao).getByText("Entra na folha ao abrir o laudo")).toBeInTheDocument();
     expect(within(cartao).getByText(/Ler em: .*27\/10/)).toBeInTheDocument();
     expect(within(cartao).getByRole("link", { name: "Meios e lotes" })).toHaveAttribute("href", "/meios-lotes");
+  });
+  it("dia já na folha com leitura por vir mostra o selo Em andamento", async () => {
+    abrir("/incubacao", { "GET /incubacao": () => ({ status: 200, corpo: { ...INCUBACAO, na_folha: true, parcial: true } }) });
+    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
+    expect(within(cartao).getByText("Na folha · Em andamento")).toBeInTheDocument();
   });
 });
