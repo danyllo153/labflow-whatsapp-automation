@@ -203,3 +203,31 @@ def test_recebimento_de_hoje_aparece_na_folha_sem_leitura_e_vai_se_completando(c
     assert cliente.get("/laudos/incubacao").json()["paginas"][0]["parcial"] is False
     t = texto_pdf()
     assert all(d in t for d in ("14/03", "15/03", "17/03", "20/03"))
+
+
+def test_tabela_encaixa_nas_linhas_do_modelo_e_sem_modelo_fica_a_medida():
+    """30/11: modelo com a tabela mais abaixo (y=181 a 663,4): descrição e datas caem na linha certa; sem modelo, a medida fixa."""
+    import io as _io
+    from reportlab.pdfgen import canvas
+
+    from labflow_api import laudos, rotas_incubacao as ri
+
+    buf = _io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595.32, 841.92))
+    passo = (663.4 - 181.0) / 28
+    for k in range(0, 29, 4):  # como no papel: só as linhas entre os blocos cruzam a folha toda
+        c.line(ri.COLUNAS[0], 841.92 - (181.0 + k * passo), ri.COLUNAS[-1], 841.92 - (181.0 + k * passo))
+    c.showPage()
+    c.save()
+    modelo = buf.getvalue()
+    tabela = ri.tabela_do_modelo(modelo)
+    assert abs(tabela.topo - 181.0) < 0.6 and abs(tabela.base - 663.4) < 0.6
+    assert ri.tabela_do_modelo(None) is ri.TABELA
+    dia = ri.DiaDeIncubacao(
+        dia=DIA, amostras=["TQ: 38 (N)."], meios={"OSA": "A", "PDA": "B", "PCA": "-", "Wort": "-"},
+        leituras={"48h": None, "72h": None, "120h": None, "240h": None}, na_folha=True,
+    )
+    celulas = ri._celulas_do_dia(dia, 1, 1, tabela)
+    descricao = next(x for x in celulas if x.texto == "TQ: 38 (N).")
+    assert abs(descricao.topo - (181.0 + 4 * passo)) < 0.6  # primeira linha do 2º bloco
+    assert abs(next(x for x in celulas if x.texto == "A").topo - (181.0 + 4 * passo)) < 0.6
