@@ -363,7 +363,7 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
             analistas.append(nome)
     # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou as amostras
     if texto := nomes_laudo.no_pdf(con, "embarque-fcoj", pagina_id, None, analistas):
-        celulas.append(laudos.Celula(texto, 140.0, 560.0, 436.0, 452.0, centro=False))
+        celulas.append(laudos.Celula(texto, 140.0, 560.0, 436.0, 452.0, centro=False, tamanho=12, fixo=True))  # 12 = a letra do rótulo
     return laudos.preencher(modelo, DEMO_EMB, celulas)
 
 

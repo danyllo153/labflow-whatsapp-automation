@@ -193,7 +193,7 @@ def test_meios_o_nome_vai_na_caixa_nome_do_analista_e_nao_ao_lado_do_titulo_anal
     monkeypatch.setenv("LABFLOW_LITE", "1")
     saida = io.BytesIO()
     c = canvas.Canvas(saida, pagesize=A4)
-    c.setFont("Times-Roman", 11)
+    c.setFont("Times-Roman", 12)
     c.drawString(165, A4[1] - 674, "Analista")
     c.drawString(379, A4[1] - 674, "Resp.pela Correta Aplicação")
     for x, t in ((45, "Nome:"), (186, "Visto:"), (314, "Nome:"), (449, "Visto:")):
@@ -207,8 +207,10 @@ def test_meios_o_nome_vai_na_caixa_nome_do_analista_e_nao_ao_lado_do_titulo_anal
     )
     pdf = laudos.LAUDOS[laudo].gerar(conexao, pagina, saida.getvalue())
     pecas: list[tuple[str, float, float]] = []
+    tamanhos: dict[str, float] = {}
     for p in PdfReader(io.BytesIO(pdf)).pages:
-        p.extract_text(visitor_text=lambda t, cm, tm, fd, fs: pecas.append((t.strip(), tm[4], tm[5])) if t.strip() else None)
+        p.extract_text(visitor_text=lambda t, cm, tm, fd, fs: (pecas.append((t.strip(), tm[4], tm[5])), tamanhos.update({t.strip(): fs * abs(tm[0])})) if t.strip() else None)
+    assert abs(tamanhos["ana.teste"] - tamanhos["Nome:"]) < 0.3, tamanhos  # 01/12: o nome sai do tamanho da letra do rótulo "Nome:"
     nome = [(x, y) for t, x, y in pecas if t == "ana.teste"]
     assert len(nome) == 1, pecas
     (nx, ny), = nome

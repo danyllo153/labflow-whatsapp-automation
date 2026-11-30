@@ -409,8 +409,9 @@ def depois_do_rotulo(
             depois = [le for le in linha if le.x0 > ultima.x1 + 6 and not le.letra.isspace() and le.letra not in ":_./"]
             x0 = ultima.x1 + 2
             x1 = max(depois[0].x0 - 4 if depois else 565.0, x0 + 60)
+            tamanho = min(max(ultima.tamanho, 9.0), 12.5)  # a letra do próprio rótulo ("Nome:"), medida no PDF; 01/12: o nome sai do mesmo tamanho
             meio = ultima.y - tamanho / 3  # o _desenhar põe a linha de base em meio + tamanho/3: a mesma do rótulo
-            return Celula(texto, x0, x1, meio - 6, meio + 6, centro=False, tamanho=tamanho, fixo=True)
+            return Celula(texto, x0, x1, meio - tamanho / 2 - 1, meio + tamanho / 2 + 1, centro=False, tamanho=tamanho, fixo=True)
     x0, x1, topo, base = padrao
     return Celula(texto, x0, x1, topo, base, centro=False, tamanho=tamanho, fixo=True)
 

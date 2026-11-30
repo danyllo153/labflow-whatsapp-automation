@@ -735,7 +735,7 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
     # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou
     if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
-        celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
+        celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=12, fixo=True))  # 12 = a letra do rótulo "Analista Responsável:"
     return laudos.preencher(modelo, _demonstracao, celulas)
 
 
@@ -815,7 +815,7 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
             analistas.append(nome)
     if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO_NFC, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
-        celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
+        celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=12, fixo=True))  # 12 = a letra do rótulo "Analista Responsável:"
     return laudos.preencher(modelo, _demonstracao, celulas)
 
 
