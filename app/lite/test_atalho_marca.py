@@ -60,9 +60,9 @@ def test_icone_da_empresa_nao_e_sobrescrito_nem_apagado_pelo_gerador(tmp_path):
     assert lite.icone_do_usuario(tmp_path)
     assert lite.gerar_icone_da_logo(tmp_path)
     assert (tmp_path / "icone.ico").read_bytes() == meu and (tmp_path / "icone.png").exists()
-    (tmp_path / "logo.png").unlink()  # sem logo: apaga os gerados, mas o .ico da empresa fica
-    assert not lite.gerar_icone_da_logo(tmp_path)
-    assert (tmp_path / "icone.ico").read_bytes() == meu and not (tmp_path / "icone.png").exists()
+    (tmp_path / "logo.png").unlink()  # sem logo: os PNG saem do maior quadro do .ico da empresa, que fica intacto
+    assert lite.gerar_icone_da_logo(tmp_path)
+    assert (tmp_path / "icone.ico").read_bytes() == meu and (tmp_path / "icone.png").exists()
 
 
 def test_icone_gerado_pelo_programa_continua_sendo_regerado(tmp_path):
@@ -184,3 +184,108 @@ def test_nome_da_janela_da_dica_do_icone(tmp_path):
     assert lite.nome_da_janela(tmp_path) == "Empresa X Lab"
     (tmp_path / "nome-janela.txt").write_text("a/b", encoding="utf-8")
     assert lite.nome_da_janela(tmp_path) == "LabFlow"
+
+
+# ---- produto da montagem (produto.json, fora do Git), troca de nome nos textos e migração da pasta ----------------------
+def test_produto_json_valida_cada_campo(tmp_path):
+    assert lite.carregar_produto(tmp_path) == {}
+    (tmp_path / "produto.json").write_text(
+        '{"nome_exibicao":"Produto Y","nome_pasta":"ProdutoY","nome_exe":"Abrir Produto Y.exe","versao_texto":"1.2"}', encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {"nome_exibicao": "Produto Y", "nome_pasta": "ProdutoY", "nome_exe": "Abrir Produto Y.exe",
+                                               "versao_texto": "1.2"}
+    (tmp_path / "produto.json").write_text('{"nome_exibicao":"a/b","nome_pasta":"..\\x","nome_exe":"sem-extensao","versao_texto":5}',
+                                           encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {}  # tudo inválido: ignorado, vale o padrão
+    (tmp_path / "produto.json").write_text("[1]", encoding="utf-8")
+    assert lite.carregar_produto(tmp_path) == {}
+
+
+def test_m_troca_o_nome_so_com_produto_ou_marca(monkeypatch):
+    assert lite.m("Abrir o LabFlow") == "Abrir o LabFlow"
+    monkeypatch.setattr(lite, "NOME", "Empresa X Lab")
+    assert lite.m("Encerrar o LabFlow? O LabFlow fecha.") == "Encerrar Empresa X Lab? Empresa X Lab fecha."
+    assert lite.m("Abrir o LabFlow") == "Abrir Empresa X Lab"
+    assert lite.m("o ícone do LabFlow, no LabFlow") == "o ícone de Empresa X Lab, em Empresa X Lab".replace("o ícone", "o ícone")
+    assert lite.m("Do LabFlow") == "De Empresa X Lab"
+    assert "LabFlow" not in lite.m("Atualizando LabFlow... O LabFlow, pelo LabFlow e ao LabFlow")
+
+
+def test_nome_da_janela_cai_para_atalho_depois_produto(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "NOME_ATALHO_PADRAO", "Produto Y")
+    assert lite.nome_da_janela(tmp_path) == "Produto Y"
+    (tmp_path / "nome-atalho.txt").write_text("Empresa X", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "Empresa X"
+    (tmp_path / "nome-janela.txt").write_text("Empresa X Lab", encoding="utf-8")
+    assert lite.nome_da_janela(tmp_path) == "Empresa X Lab"
+    lite.definir_nome(tmp_path)
+    try:
+        assert lite.NOME == "Empresa X Lab"
+    finally:
+        monkeypatch.setattr(lite, "NOME", "LabFlow")
+
+
+def test_migracao_traz_o_banco_local_e_limpa_a_pasta_antiga(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "log", lambda *a, **k: None)
+    monkeypatch.setattr(lite, "postgres_vivo_do_data", lambda d: None)
+    monkeypatch.setattr(lite, "postgres_vivo_duvidoso", lambda d: False)
+    antiga, nova = tmp_path / "LabFlowLite", tmp_path / "ProdutoY"  # LOCALAPPDATA temporário: o real nunca é tocado
+    (antiga / "data").mkdir(parents=True), (antiga / "p-abc1234" / "python").mkdir(parents=True), (antiga / "marca").mkdir()
+    (antiga / "data" / "PG_VERSION").write_text("17")
+    (antiga / "estado.json").write_text("{}")
+    (antiga / "instalado.json").write_text("{}")
+    (antiga / "lite.log").write_text("x")
+    nova.mkdir()
+    assert lite.migrar_pasta_antiga(antiga, nova)
+    assert (nova / "data" / "PG_VERSION").read_text() == "17" and (nova / "estado.json").exists() and (nova / "marca").is_dir()
+    assert not (nova / "instalado.json").exists() and not (nova / "p-abc1234").exists()  # programa e registro antigos não vêm
+    assert not lite.migrar_pasta_antiga(antiga, nova)  # já migrado: não repete
+    lite.limpar_pasta_antiga(antiga)
+    assert not antiga.exists()  # sobrou só o que era descartável: a pasta antiga sai
+    assert (nova / "data").exists()
+
+
+def test_migracao_nao_mexe_se_o_postgres_antigo_esta_vivo(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "log", lambda *a, **k: None)
+    monkeypatch.setattr(lite, "postgres_vivo_do_data", lambda d: (123, tmp_path))
+    antiga, nova = tmp_path / "LabFlowLite", tmp_path / "ProdutoY"
+    (antiga / "data").mkdir(parents=True), nova.mkdir()
+    assert not lite.migrar_pasta_antiga(antiga, nova)
+    assert (antiga / "data").exists() and not (nova / "data").exists()
+
+
+def test_limpeza_da_pasta_antiga_nao_apaga_dados_nem_pasta_nao_vazia(tmp_path):
+    antiga = tmp_path / "LabFlowLite"
+    (antiga / "data").mkdir(parents=True)  # banco ainda lá (migração não aconteceu): nada de apagar
+    (antiga / "lite.log").write_text("x")
+    lite.limpar_pasta_antiga(antiga)
+    assert (antiga / "data").exists()
+
+
+@pytest.fixture(autouse=True)
+def _nome_global_limpo():
+    antes = (lite.NOME, lite.NOME_ATALHO_PADRAO)
+    yield
+    lite.NOME, lite.NOME_ATALHO_PADRAO = antes
+
+
+def test_prefixo_dos_arquivos_de_dados():
+    assert lite.prefixo_de(None) == "labflow" and lite.prefixo_de("Produto Y") == "produto-y" and lite.prefixo_de("..") == "labflow"
+
+
+def test_com_produto_so_os_backups_novos_mudam_de_nome(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "PREFIXO_DADOS", "produto-y")
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    (dados / "labflow.dump").write_bytes(b"d")
+    d = lite.Dados(tmp_path)
+    assert d.dump.name == "labflow.dump" and d.info.name == "labflow.info.json" and (dados / "labflow.dump").exists()  # nada é renomeado
+    srv = lite.Servidor.__new__(lite.Servidor)
+    srv.dados = d
+    d.backup.mkdir()
+    for n in ("labflow-2026-01-01.dump", "produto-y-2026-01-02.dump"):
+        (d.backup / n).write_bytes(b"b")
+    monkeypatch.setattr(lite, "MANTER_BACKUPS", 2)
+    srv.backup_do_dia()
+    nomes = sorted(p.name for p in d.backup.iterdir())
+    assert len(nomes) == 2 and "labflow-2026-01-01.dump" not in nomes  # a limpeza lê os dois padrões; o mais velho (nome antigo) saiu
+    assert any(n.startswith("produto-y-") for n in nomes)

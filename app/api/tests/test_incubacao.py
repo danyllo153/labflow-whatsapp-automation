@@ -96,7 +96,7 @@ def test_tanques_por_sequencia_de_frasco_e_navio(cliente, dados, conexao):
     assert _tanques({"44": {"N"}, "45": {"N"}, "46": {"ST"}}) == "44, 45 (N), 46 (ST)"
     assert _tanques({"1C": {"N"}, "2P": {"N"}, "8C": {"N"}}) == "1C, 2P, 8C (N)"
     assert _tanques({"38": {"N", "ST"}, "40": {"ST"}}) == "38 (N,ST), 40 (ST)"
-    assert _navio("O.SKY 123") == "O.SKY-123"
+    assert _navio("NAVIO TESTE 1 123") == "NAVIO TESTE 1-123"
 
 
 def test_tab_e_coliformes_nao_entram(cliente, logado, conexao):

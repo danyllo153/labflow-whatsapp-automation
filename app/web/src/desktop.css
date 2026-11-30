@@ -614,6 +614,12 @@
     margin-bottom: 0;
   }
 
+  /* TAB e Coliformes: "Por situação" em cima, com a largura toda, e o gráfico embaixo (antes o cartão ficava só na coluna da
+     esquerda e sobrava um vazio grande embaixo dele) */
+  :root .conteudo .resultados-topo.resultados-topo-positivos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* só um dos dois (sem dados no gráfico, ou sem situação): ocupa a linha toda */
   :root .conteudo .resultados-topo > :only-child {
     grid-column: 1 / -1;
@@ -1056,6 +1062,43 @@
   .nao-ok-estufa .nao-ok-obs {
     flex: 1 1 100%;
   }
+}
+
+/* faixa da estufa: o formulário abre dentro do cartão estreito da grade; 2 colunas (mínimo e máximo), data e Salvar na largura toda */
+:root .admin-turnos .estufa-admin .corrigir-horario {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+:root .admin-turnos .estufa-admin .linha-formulario {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e2, 8px);
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 var(--e2, 8px);
+}
+
+:root .admin-turnos .estufa-admin .linha-formulario > .campo {
+  min-width: 0;
+  margin: 0;
+}
+
+:root .admin-turnos .estufa-admin .linha-formulario > .campo:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+:root .admin-turnos .estufa-admin .linha-formulario input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+:root .admin-turnos .estufa-admin .corrigir-horario > .botao {
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* administração das estufas: "Número da nova estufa" + Auxiliar + Adicionar, numa linha alinhada pela base */

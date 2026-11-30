@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
 import {
@@ -63,7 +64,7 @@ export function LeituraDosTanques({ origem, navio, buscaInicial = "" }: { origem
           { rotulo: "Vencem hoje", valor: (dados ?? []).length - atrasadas, tom: "hoje" },
         ]}
       />
-      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar tanque ou navio" dica="Tanque ou navio (ex.: 44, O.SKY)" />
+      <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar tanque ou navio" dica="Tanque ou navio (ex.: 44, NAVIO TESTE 1)" />
       <Leituras leituras={dados} erro={lista.erro} pode={pode} aoGravar={lista.recarregar} />
     </>
   );
@@ -228,6 +229,14 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                     onChange={(e) => setPlacas({ ...placas, [l.chave]: e.target.value })}
                   />
                 )}
+                {pode && l.itens.length === 1 && (
+                  <BotaoExcluir
+                    tipo="analises"
+                    id={l.itens[0].analise_id}
+                    oQue={`a análise ${l.frasco} (${l.rotulo}) do tanque ${l.tanque}`}
+                    aoExcluir={aoGravar}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -268,7 +277,7 @@ function CamposDeTanque({
         {campos.origem === "navio" && (
           <label className="campo">
             Navio e viagem
-            <input required maxLength={40} value={campos.navio} placeholder="ex.: O.SKY 189" onChange={(e) => mudar({ navio: e.target.value })} />
+            <input required maxLength={40} value={campos.navio} placeholder="ex.: NAVIO TESTE 1" onChange={(e) => mudar({ navio: e.target.value })} />
           </label>
         )}
         {extra}

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_analise_recebimento import _chamar, _lotes
 from labflow_api.rotas_apps_analise import Gravacao, _resposta
@@ -75,7 +75,9 @@ def _caixa(t, n, f, nv, v, i, a, d, s, iv, ua, ini, fixado, planilha, pdf) -> Ca
 
 @roteador.get("", response_model=Arquivo)
 def arquivo(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> Arquivo:
-    """Todas as caixas, com a situação de cada uma (as vencidas primeiro na tela)."""
+    """Todas as caixas, com a situação de cada uma (as vencidas primeiro na tela). Antes, libera as caixas cujo prazo de
+    descarte chegou, nos tipos em que a liberação sozinha está ligada (migration 115)."""
+    con.execute("SELECT arquivo_liberar_vencidas()")
     caixas = [
         _caixa(*linha)
         for linha in con.execute(
@@ -99,6 +101,7 @@ class Item(BaseModel):
     data_descarte: date | None
     situacao: str  # Arquivado / Vencido / Descartado
     descartado_em: str | None
+    ref_id: int | None = None  # o registro do item (para a Lixeira: bag e pote = arquivo_amostras, recebimento, carga = a caixa do navio)
 
 
 class ConteudoDaCaixa(BaseModel):
@@ -123,11 +126,11 @@ def caixa(
     # caixa de navio: só os itens do navio e viagem que ocupa a caixa agora (a mesma conta da view das caixas)
     itens = [
         Item(item=it, descricao=de, navio=na, viagem=vi, tanque=ta, load=lo, lotes=lt, quantidade=q, data_ref=dr,
-             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None)
-        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em in con.execute(
+             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None, ref_id=rid)
+        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em, rid in con.execute(
             """
             SELECT i.item, i.descricao, i.navio, i.viagem, i.tanque, i.load, i.lotes, i.quantidade, i.data_ref, i.data_descarte,
-                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo'
+                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo', i.ref_id
             FROM vw_arquivo_itens i
             WHERE i.caixa_tipo = %(t)s AND i.caixa = %(n)s AND (%(todos)s OR i.situacao <> 'Descartado')
               AND (%(t)s <> 'navio' OR i.situacao = 'Descartado' OR %(navio)s::text IS NULL
@@ -145,7 +148,7 @@ class Achado(BaseModel):
     tipo: str
     caixa: int
     load: str
-    navio: str | None = None  # na busca por navio (01/11): "O.WAVE 223"
+    navio: str | None = None  # na busca por navio (01/11): "NAVIO TESTE 1"
     lotes: str | None
     data_ref: date | None
     data_descarte: date | None
@@ -159,7 +162,7 @@ def buscar_load(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> list[Achado]:
     """Em qual caixa está um load (o que ainda não foi descartado; recebimento e embarque) ou, com letras, um navio
-    ("O.WAVE 223", "owave 223" ou só "O.WAVE"): a caixa de cada viagem (01/11)."""
+    ("NAVIO TESTE 1", "navio teste 1" ou só "NAVIO TESTE"): a caixa de cada viagem (01/11)."""
     if any(ch.isalpha() for ch in load):
         termo = "".join(ch for ch in load.upper() if ch.isalnum())
         return [
@@ -354,6 +357,6 @@ def baixar_laudo_pdf(
     if not linha:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"A caixa {numero} ainda não tem o PDF do laudo.")
     return Response(
-        content=bytes(linha[0]), media_type="application/pdf",
+        content=metadados_pdf(bytes(linha[0])), media_type="application/pdf",
         headers={"Content-Disposition": disposicao(f"laudo-caixa-{numero}", f"laudo caixa {numero}", "pdf", "inline")},
     )

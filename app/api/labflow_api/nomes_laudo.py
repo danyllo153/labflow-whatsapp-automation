@@ -1,12 +1,14 @@
 """Quem vai no laudo, escolhido por folha ou por data (pedido do Danyllo de 27/11; migration 086).
 
-Na Lite (entrada pelo nome, sem senha), o NOME do analista sai em branco nos laudos. Aqui quem lança escolhe quem vai:
+O NOME do analista do laudo sai, sem escolha, com quem marcou o registro no app (na Lite e na Completa). Quem quiser corrigir escolhe aqui quem vai:
 - folha inteira (dia vazio): o "Analista Responsável" do recebimento FCOJ, do NFC e do embarque, o Nome do rodapé da
   incubação e o "Analista / Responsável" de cada folha dos meios de cultura;
 - cada data da folha: o responsável do branco do dia (fluxo laminar), o analista do material asséptico e o dos ciclos de
   esterilização.
-Várias pessoas podem dividir o mesmo turno: cabe mais de um nome. A tela sugere quem marcou entrada no turno nesses dias.
-Fora da Lite (a Completa, com senha), sem escolha fica o nome de quem lançou, como sempre foi.
+Campo de ASSINATURA ("Visto") nunca é preenchido pelo app: fica em branco para assinar à mão. Só o campo de NOME recebe nome.
+Quantas pessoas cabem: ver PESSOAS_POR_LAUDO (campo de nome único = uma pessoa; a escolha vira única na tela, a API recusa mais de
+uma e o automático usa só a primeira que registrou). A tela sugere quem marcou entrada no turno nesses dias.
+A esterilização não tem escolha: cada linha leva quem registrou aquele ciclo (o primeiro, se mais de um).
 
 Este módulo não importa os laudos (eles o importam): os PDFs chamam `no_pdf`.
 """
@@ -26,10 +28,22 @@ roteador = APIRouter(prefix="/laudos-nomes", tags=["laudos"])
 DIAS_DA_FOLHA = {
     "fluxo-laminar": "SELECT DISTINCT dia FROM app.fluxo_laminar WHERE pagina_id = %s ORDER BY 1",
     "material-asseptico": "SELECT DISTINCT dia FROM app.material_asseptico WHERE pagina_id = %s AND excluido_em IS NULL ORDER BY 1",
-    "esterilizacao": "SELECT DISTINCT dia FROM app.esterilizacoes WHERE laudo_id = %s AND excluida_em IS NULL ORDER BY 1",
 }
 POR_FOLHA = ("recebimento-fcoj", "recebimento-nfc", "embarque-fcoj", "incubacao", "meios-OSA", "meios-PDA", "meios-PCA", "meios-Wort")
 LAUDOS_COM_NOMES = (*POR_FOLHA, *DIAS_DA_FOLHA)
+
+# Quantas pessoas cabem no campo de NOME de cada laudo (olhando o modelo): "uma" = campo de nome único (uma célula por linha, ou o
+# "Nome"/"Responsável" curto do rodapé); "varias" = a linha larga "Analista Responsável" do recebimento e do embarque.
+# A esterilização não aparece em LAUDOS_COM_NOMES: sem escolha, sempre quem registrou a linha (a primeira pessoa do ciclo).
+PESSOAS_POR_LAUDO = {
+    "esterilizacao": "uma", "fluxo-laminar": "uma", "material-asseptico": "uma", "incubacao": "uma",
+    "meios-OSA": "uma", "meios-PDA": "uma", "meios-PCA": "uma", "meios-Wort": "uma",
+    "recebimento-fcoj": "varias", "recebimento-nfc": "varias", "embarque-fcoj": "varias",
+}
+
+
+def so_uma_pessoa(laudo: str) -> bool:
+    return PESSOAS_POR_LAUDO.get(laudo, "uma") == "uma"
 
 
 def _primeiro_nome(nome: str) -> str:
@@ -53,12 +67,14 @@ def escolhidos(con: psycopg.Connection, laudo: str, pagina_id: int, dia: date | 
     return [_primeiro_nome(n) for n in linha[0]]
 
 
-def no_pdf(con: psycopg.Connection, laudo: str, pagina_id: int, dia: date | None, automatico: str, juntar: str = " / ") -> str:
-    """O que vai no campo NOME do PDF: os escolhidos; sem escolha, em branco na entrada pelo nome ou quem lançou fora dela."""
-    nomes = escolhidos(con, laudo, pagina_id, dia)
-    if nomes:
-        return juntar.join(nomes)
-    return "" if e_lite() else automatico
+def no_pdf(con: psycopg.Connection, laudo: str, pagina_id: int, dia: date | None, automatico: list[str] | str, juntar: str = ", ") -> str:
+    """O que vai no campo NOME do PDF: os escolhidos pela tela; sem escolha, quem registrou (`automatico`: os primeiros nomes, na
+    ordem em que registraram). Campo de nome único leva uma pessoa só (a primeira). Vale na Lite e na Completa."""
+    nomes = escolhidos(con, laudo, pagina_id, dia) or ([automatico] if isinstance(automatico, str) else automatico)
+    nomes = [n for n in nomes if n]
+    if so_uma_pessoa(laudo):
+        nomes = nomes[:1]
+    return juntar.join(nomes)
 
 
 class Pessoa(BaseModel):
@@ -76,6 +92,7 @@ class NomesDaFolha(BaseModel):
     laudo: str
     pagina_id: int
     por: str  # "folha" ou "dia"
+    unica: bool  # campo de nome único: só uma pessoa (a tela mostra escolha única)
     pode_mudar: bool  # a folha finalizada não muda
     pessoas: list[Pessoa]
     escolhas: list[Escolha]
@@ -90,14 +107,9 @@ def _folha(con: psycopg.Connection, laudo: str, pagina_id: int) -> tuple[bool, l
     """(finalizada, dias da folha). 404 se a folha não é desse laudo."""
     if laudo not in LAUDOS_COM_NOMES:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este laudo não tem nome para escolher.")
-    if laudo == "esterilizacao":
-        linha = con.execute(
-            "SELECT impresso_em FROM app.laudos_esterilizacao WHERE id = %s AND excluida_em IS NULL", (pagina_id,)
-        ).fetchone()
-    else:
-        linha = con.execute(
-            "SELECT impresso_em FROM app.paginas_laudo WHERE id = %s AND laudo = %s AND excluida_em IS NULL", (pagina_id, laudo)
-        ).fetchone()
+    linha = con.execute(
+        "SELECT impresso_em FROM app.paginas_laudo WHERE id = %s AND laudo = %s AND excluida_em IS NULL", (pagina_id, laudo)
+    ).fetchone()
     if linha is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Folha do laudo não encontrada.")
     if laudo in DIAS_DA_FOLHA:
@@ -145,7 +157,7 @@ def _montar(con: psycopg.Connection, laudo: str, pagina_id: int) -> NomesDaFolha
         )
     ]
     return NomesDaFolha(
-        laudo=laudo, pagina_id=pagina_id, por="dia" if laudo in DIAS_DA_FOLHA else "folha", pode_mudar=not finalizada,
+        laudo=laudo, pagina_id=pagina_id, por="dia" if laudo in DIAS_DA_FOLHA else "folha", unica=so_uma_pessoa(laudo), pode_mudar=not finalizada,
         pessoas=pessoas, escolhas=escolhas,
     )
 
@@ -171,6 +183,8 @@ def escolher(
     if laudo not in DIAS_DA_FOLHA and pedido.dia is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Neste laudo o nome vale para a folha inteira.")
     pessoas = list(dict.fromkeys(pedido.pessoas))  # sem repetir, na ordem escolhida
+    if so_uma_pessoa(laudo) and len(pessoas) > 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Neste laudo o campo de nome é um só: escolha uma pessoa.")
     if pessoas:
         ativas = {
             i for (i,) in con.execute(

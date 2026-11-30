@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 
 import { enviarJson, lerJson } from "../../api";
+import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
@@ -76,9 +77,10 @@ export function LeituraDaAguaDoProcesso() {
   const [dados, setDados] = useState<AguaDoProcesso | null>(null);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
-  useEffect(() => {
+  const recarregar = useCallback(() => {
     lerJson<AguaDoProcesso>("/aguas/processo").then(setDados, (e) => setErro(mensagem(e, "Não foi possível carregar a água do processo.")));
   }, []);
+  useEffect(recarregar, [recarregar]);
   const pendentes = (dados?.coletas ?? []).filter((c) => PARA_LER(c.situacao));
   if (erro) return <p className="mensagem-erro">{erro}</p>;
   if (!dados) return <p className="carregando">Carregando...</p>;
@@ -110,7 +112,7 @@ export function LeituraDaAguaDoProcesso() {
             </thead>
             <tbody>
               {pendentes.map((c) => (
-                <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} lancar aoMudar={(d) => (setDados(d), setVersao((v) => v + 1))} />
+                <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} lancar aoMudar={(d) => (setDados(d), setVersao((v) => v + 1))} aoExcluir={recarregar} />
               ))}
             </tbody>
           </table>
@@ -204,7 +206,7 @@ export default function AguaProcesso() {
                     </thead>
                     <tbody>
                       {dados.coletas.map((c) => (
-                        <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} aoMudar={mudou} />
+                        <LinhaDaColeta key={`${c.id}-${versao}`} coleta={c} pode={dados.pode_lancar} aoMudar={mudou} aoExcluir={() => void carregar()} />
                       ))}
                     </tbody>
                   </table>
@@ -287,7 +289,7 @@ function NovaColeta({ aoGravar }: { aoGravar: (d: AguaDoProcesso) => void }) {
 
 /** `lancar`: o Editar traz também o C.T. e o B.L. (a leitura), só na página Leituras (27/10); na página da água do
  * processo, o Editar corrige só a coleta. */
-function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar }: { coleta: Coleta; pode: boolean; lancar?: boolean; aoMudar: (d: AguaDoProcesso) => void }) {
+function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar, aoExcluir }: { coleta: Coleta; pode: boolean; lancar?: boolean; aoMudar: (d: AguaDoProcesso) => void; aoExcluir: () => void }) {
   const [modo, setModo] = useState<"editar" | "excluir" | null>(null);
   const [dia, setDia] = useState(coleta.dia);
   const [hora, setHora] = useState(coleta.hora);
@@ -295,7 +297,6 @@ function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar }: { coleta: Cole
   const [observacao, setObservacao] = useState(coleta.observacao ?? "");
   const [ct, setCt] = useState<Record<string, string>>(Object.fromEntries(PONTOS.map((p) => [p.chave, coleta.pontos[p.chave].ct ?? ""])));
   const [bl, setBl] = useState<Record<string, string>>(Object.fromEntries(PONTOS.map((p) => [p.chave, coleta.pontos[p.chave].bl ?? ""])));
-  const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
   const quando = `${dm(coleta.dia)} ${coleta.hora}`;
 
@@ -313,15 +314,6 @@ function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar }: { coleta: Cole
       setModo(null);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível salvar."));
-    }
-  }
-
-  async function excluir() {
-    setErro("");
-    try {
-      aoMudar(await enviarJson<AguaDoProcesso>(`/aguas/processo/${coleta.id}/excluir`, { motivo }));
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
     }
   }
 
@@ -416,30 +408,23 @@ function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar }: { coleta: Cole
                   )}
                 </>
               ) : (
-                <label className="campo">
-                  Motivo da exclusão (a coleta sai da lista e do laudo, mas fica guardada)
-                  <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                </label>
+                <ConfirmarExclusao tipo="coletas_agua_processo" id={coleta.id} oQue={`a coleta de ${quando}`} aoExcluir={aoExcluir} aoCancelar={() => setModo(null)} />
               )}
               {erro && (
                 <p className="mensagem-erro" role="alert">
                   {erro}
                 </p>
               )}
-              <div className="botoes-lado">
-                {modo === "editar" ? (
+              {modo === "editar" && (
+                <div className="botoes-lado">
                   <button type="button" className="botao botao-principal" disabled={pontos.length === 0} onClick={() => void salvar()}>
                     Salvar
                   </button>
-                ) : (
-                  <button type="button" className="botao botao-principal" onClick={() => void excluir()}>
-                    Excluir a coleta
+                  <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
+                    Cancelar
                   </button>
-                )}
-                <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
-                  Cancelar
-                </button>
-              </div>
+                </div>
+              )}
             </div>
           </td>
         </tr>

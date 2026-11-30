@@ -117,6 +117,7 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     expect(await within(cartao).findByRole("img", { name: /Manhã: média de 12,5 análises e 2 esterilizações/ })).toBeInTheDocument();
     expect(within(cartao).getByText("agora")).toBeInTheDocument();
     expect(cartao).toHaveTextContent("hoje: 2 análises, 0 esterilizações");
+    expect(cartao).toHaveTextContent("média por dia com registro, últimos 30 dias (hoje incluído)");
   });
 
   it("as abas mostram a lista toda de cada parte", async () => {

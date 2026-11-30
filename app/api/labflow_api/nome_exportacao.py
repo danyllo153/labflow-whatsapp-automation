@@ -32,15 +32,47 @@ def nome_valido(texto: str | None) -> str | None:
 
 def prefixo_exportacao() -> str | None:
     """O prefixo da empresa, ou None (Completa, sem arquivo ou arquivo inválido)."""
-    return _ler_nome(ARQUIVO)
+    return _ler_nome(ARQUIVO) or nome_da_janela()  # sem nome-exportacao.txt, vale o nome da empresa
 
 
 ARQUIVO_JANELA = "nome-janela.txt"
 
 
+ARQUIVO_ATALHO = "nome-atalho.txt"
+
+
 def nome_da_janela() -> str | None:
-    """O nome da barra de título da janela (nome-janela.txt), ou None (Completa, sem arquivo ou arquivo inválido)."""
-    return _ler_nome(ARQUIVO_JANELA)
+    """O nome da empresa para tudo o que o usuário lê: nome-janela.txt, senão nome-atalho.txt. None na Completa ou sem arquivo válido."""
+    nome = _ler_nome(ARQUIVO_JANELA) or _ler_nome(ARQUIVO_ATALHO)
+    if nome is None and os.environ.get("LABFLOW_LITE", "0") == "1":  # nome do produto da montagem (a Lite passa por LABFLOW_NOME_PRODUTO)
+        nome = nome_valido(os.environ.get("LABFLOW_NOME_PRODUTO"))
+        nome = None if nome == "LabFlow" else nome
+    return nome
+
+
+def com_marca(texto: str) -> str:
+    """Troca "LabFlow" pelo nome da empresa nos textos que chegam ao usuário (Lite com nome-janela/nome-atalho); sem marca, igual."""
+    nome = nome_da_janela()
+    return texto.replace("LabFlow", nome) if nome else texto
+
+
+def metadados_pdf(pdf: bytes) -> bytes:
+    """Com marca na Lite, o PDF sai com Creator/Producer = nome da empresa (e não o da biblioteca). Sem marca: o PDF como veio."""
+    nome = nome_da_janela()
+    if not nome:
+        return pdf
+    try:
+        import io
+
+        from pypdf import PdfReader, PdfWriter
+
+        escritor = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf)))
+        escritor.add_metadata({"/Creator": nome, "/Producer": nome})
+        saida = io.BytesIO()
+        escritor.write(saida)
+        return saida.getvalue()
+    except Exception:
+        return pdf  # o metadado é conforto: nunca derruba o laudo
 
 
 def _ler_nome(arquivo: str) -> str | None:

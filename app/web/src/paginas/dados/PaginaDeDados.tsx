@@ -2,8 +2,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useSearchParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
+import { nomeDoApp, useMarca } from "../../marca";
+import { useImportarResultados } from "./ImportarResultados";
+import { useSessao } from "../../sessao";
 import { alternarFabrica, fabricasDe } from "./fabricas";
-import { corDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
+import { varDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
 import { classeDaSituacao, formatar } from "./formatos";
 import Dashboard, { type Linha } from "./Dashboard";
@@ -62,7 +65,7 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
   if (coluna.formato === "fabrica" && texto)
     return (
       <span className="chip-fabrica">
-        <i className="quadrado" style={{ background: corDaFabrica(texto) }} aria-hidden="true" />
+        <i className="quadrado" style={{ background: varDaFabrica(texto) }} aria-hidden="true" />
         {texto}
       </span>
     );
@@ -109,6 +112,12 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
 
 /** `embutida`: dentro da aba Resultados de um app (26/10): sem a faixa do título, e o endereço guarda a aba do app. */
 export default function PaginaDeDados({ def, embutida = false }: { def: DefinicaoDePagina; embutida?: boolean }) {
+  const marcaApp = useMarca();
+  const { pessoa } = useSessao();
+  // importar resultados antigos (TAB e Coliformes, 29/11): quem registra resultado; depois de importar, lista e gráfico recarregam
+  const [versaoImportacao, setVersaoImportacao] = useState(0);
+  const importar = useImportarResultados(def.importar ?? "tab", () => setVersaoImportacao((v) => v + 1));
+  const podeImportar = !!def.importar && !!pessoa?.pode.includes("registrar_analise");
   const [busca, setBusca] = useSearchParams();
   const aplicados = useMemo(() => filtrosDoEndereco(busca, def.filtros), [busca, def.filtros]);
   const pagina = Math.max(1, Number(busca.get("pagina")) || 1);
@@ -172,7 +181,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar a página.");
     }
-  }, [def.api, def.agrupar, def.fixos, comBusca, paginaDoServidor, lerTodas]);
+  }, [def.api, def.agrupar, def.fixos, comBusca, paginaDoServidor, lerTodas, versaoImportacao]);
 
   useEffect(() => {
     void carregar();
@@ -296,6 +305,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
           <path d="M14 3v6h6M9 13l6 6M15 13l-6 6" />
         </svg>
       </a>
+      {podeImportar && importar.botoes}
       <div className="menu-imprimir">
         <button
           type="button"
@@ -451,6 +461,8 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
           </ul>
         )}
 
+        {podeImportar && importar.painel}
+
         {erro && (
           <div className="cartao" role="alert">
             <p className="mensagem-erro">{erro}</p>
@@ -462,7 +474,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         {!dados && !erro && <p className="carregando">Carregando...</p>}
 
         {/* "Por situação" e o gráfico lado a lado no computador (varredura de 28/11); no resto, um embaixo do outro */}
-        <div className="resultados-topo">
+        <div className={def.resultado?.tipo === "positivos" ? "resultados-topo resultados-topo-positivos" : "resultados-topo"}>
         {dados && !erro && !def.semResumo && dados.resumo && dados.resumo.length > 0 && dados.total > 0 && (
           <section className="cartao" aria-label="Por situação">
             <h2>
@@ -486,7 +498,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         {dashboardAberto && def.resultado && (
           <Suspense fallback={<p className="carregando">Montando o gráfico...</p>}>
             {def.resultado.tipo === "positivos" ? (
-              <TabPositivos teste={def.resultado.teste} aoDesenhar={(c) => (canvasDoGrafico.current = c)} />
+              <TabPositivos key={versaoImportacao} teste={def.resultado.teste} aoDesenhar={(c) => (canvasDoGrafico.current = c)} />
             ) : def.resultado.tipo === "lotes" ? (
               <GraficoLotes api={def.api} consulta={consulta({ ...comBusca, ...def.fixos })} aoDesenhar={(c) => (canvasDoGrafico.current = c)} />
             ) : (
@@ -547,7 +559,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         <div className="so-impressao" data-testid="impressao">
           {/* só o tamanho do papel muda por página; margem e "Página X de Y" ficam no estilos.css */}
           <style>{`@page { size: A4 ${orientacao === "deitado" ? "landscape" : "portrait"}; }`}</style>
-          <h1>LabFlow · {def.titulo}</h1>
+          <h1>{nomeDoApp(marcaApp)} · {def.titulo}</h1>
           <p>
             {textoDosFiltros}
             <br />

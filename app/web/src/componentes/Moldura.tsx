@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
-import { useMarca } from "../marca";
+import { nomeDoApp, useMarca } from "../marca";
 import { MENU, TELAS_DO_COLETOR } from "../menu";
 import { useSessao } from "../sessao";
 import BotaoTema from "./BotaoTema";
@@ -35,7 +35,7 @@ export default function Moldura() {
     <div className="moldura">
       <aside id="menu-lateral" className={`menu-lateral${gaveta ? " aberta" : ""}`} aria-label="Menu">
         <div className="menu-lateral-topo">
-          <Marca />
+          <Marca noMenu />
           {!lite && (
             <button type="button" className="botao-icone fechar-gaveta" aria-label="Fechar o menu" onClick={() => setGaveta(false)}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -116,13 +116,33 @@ function Saudacao({ nome }: { nome?: string }) {
   );
 }
 
-/** Logo: o frasco num círculo marinho, com o nome ao lado; na Lite, com logo em dados\marca, só a logo inteira (nome no alt e no title). */
-function Marca() {
+/**
+ * Logo: o frasco num círculo, com o nome ao lado; na Lite, com logo em dados\marca, a logo inteira (nome no alt e no title).
+ * No menu lateral azul, a logo BRANCA (logo-branco.svg/.png) quando existe; sem ela, a logo normal numa pastilha branca.
+ * Só no menu, com logo, vêm abaixo o nome do app em negrito, o subtítulo e o tracinho laranja.
+ */
+function Marca({ noMenu = false }: { noMenu?: boolean }) {
   const marca = useMarca();
+  const branca = noMenu && marca.logo_branco === true;
+  const nomeApp = nomeDoApp(marca); // nome-janela.txt da Lite vale sobre o nome padrão (sem marca.json)
   return (
-    <div className="marca">
+    <div className={`marca${marca.logo && noMenu ? " marca-com-nome" : ""}`}>
       {marca.logo ? (
-        <img className="marca-logo marca-logo-imagem" src="/marca/logo.png" alt={marca.nome} title={marca.nome} />
+        <>
+          <img
+            className={`marca-logo marca-logo-imagem${branca ? " marca-logo-branca" : ""}`}
+            src={branca ? "/marca/logo-branco" : "/marca/logo.png"}
+            alt={nomeApp}
+            title={nomeApp}
+          />
+          {noMenu && (
+            <span className="marca-app" aria-hidden="true">
+              <strong className="marca-app-nome">{nomeApp}</strong>
+              {nomeApp === "LabFlow" && <small className="marca-app-sub">LabFlow</small>}
+              <span className="marca-traco" />
+            </span>
+          )}
+        </>
       ) : (
         <>
           <span className="marca-logo" aria-hidden="true">
@@ -130,7 +150,7 @@ function Marca() {
             <path d="M9 3h6M10 3v6.5L4.6 18.2A1.8 1.8 0 0 0 6.1 21h11.8a1.8 1.8 0 0 0 1.5-2.8L14 9.5V3M7.5 15h9" />
           </svg>
           </span>
-          <span className="marca-nome">{marca.nome}</span>
+          <span className="marca-nome">{nomeApp}</span>
         </>
       )}
     </div>

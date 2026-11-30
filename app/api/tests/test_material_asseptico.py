@@ -183,3 +183,16 @@ def test_folha_finalizada_fecha_cada_dia_vazio_com_hifens_e_traco_no_ciclo(monke
     la.gerar_pdf([dia], modelo, finalizada=True)
     assert len(linhas) == la.DIAS_POR_PAGINA - 1 and all(l[0] == la.COLUNAS_X[6] and l[2] == la.COLUNAS_X[7] for l in linhas)
     assert sorted(set(hifens)) == [0, 2, 3, 4, 5] and len(hifens) == (la.DIAS_POR_PAGINA - 1) * 5
+
+
+def test_quem_fez_o_material_fica_com_o_escolhido(cliente, logado, agora, conexao, criar_pessoa):
+    uid = logado(usuario="ana.teste")
+    bruno = criar_pessoa(usuario="bruno.teste")
+    inativo = criar_pessoa(usuario="inativo.teste", ativo=False)
+    assert cliente.put("/material-asseptico/2026-10-22", json={"ponteiras": "A959", "responsavel_id": inativo}).status_code == 422
+    r = cliente.put("/material-asseptico/2026-10-22", json={"ponteiras": "A959", "responsavel_id": bruno})
+    assert r.status_code == 200 and "bruno" in r.json()["registro"]["quem"]
+    assert conexao.execute("SELECT preenchido_por, responsavel_id FROM app.material_asseptico WHERE dia = '2026-10-22'").fetchone() == (uid, bruno)
+    pagina = cliente.get("/material-asseptico/laudos").json()["paginas"][0]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/material-asseptico/laudos/{pagina['id']}/pdf").content)).pages[0].extract_text()
+    assert "bruno.teste" in texto and "ana.teste" not in texto

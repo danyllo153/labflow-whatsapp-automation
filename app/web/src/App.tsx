@@ -7,6 +7,7 @@ import Moldura from "./componentes/Moldura";
 import { MENU } from "./menu";
 import ArquivoDeContraAmostras from "./paginas/Arquivo";
 import ColetasExcluidas from "./paginas/admin/ColetasExcluidas";
+import Lixeira from "./paginas/Lixeira";
 import Pessoas from "./paginas/admin/Pessoas";
 import TurnosEstufas from "./paginas/admin/TurnosEstufas";
 import Conta from "./paginas/Conta";
@@ -150,6 +151,7 @@ export default function App() {
         <Route path="/admin/pessoas" element={<Pessoas />} />
         <Route path="/admin/turnos" element={<TurnosEstufas />} />
         <Route path="/admin/coletas-excluidas" element={<ColetasExcluidas />} />
+        <Route path="/admin/lixeira" element={<Lixeira />} />
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
     </Routes>

@@ -102,10 +102,57 @@ describe("Laudo de esterilização (APP-035)", () => {
     });
     const doAdmin = await screen.findByRole("region", { name: "Laudo de esterilização" });
     await userEvent.click(within(doAdmin).getByRole("button", { name: "Apagar a página 1" }));
-    expect(within(doAdmin).getByRole("group", { name: "Confirmar: apagar a página 1" })).toHaveTextContent("sai do banco de vez");
+    expect(within(doAdmin).getByRole("group", { name: "Confirmar: apagar a página 1" })).toHaveTextContent("Vai para a Lixeira");
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(0);
-    await userEvent.click(within(doAdmin).getByRole("button", { name: "Confirmar" }));
+    await userEvent.click(within(doAdmin).getByRole("button", { name: "Apagar só a folha" }));
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(1);
+  });
+
+  it("apagar a folha tem duas opções; a das análises mostra antes o que sai junto e recusa quando o banco recusa", async () => {
+    const ADMIN = { ...ANA, cargo: "Admin", pode: ["ver_paginas", "registrar_analise", "gerenciar_pessoas"] };
+    const api = abrir({
+      "GET /me": () => ({ status: 200, corpo: ADMIN }),
+      "GET /esterilizacao/laudos/1/apagar-previa": () => ({ status: 200, corpo: { junto: [{ o_que: "esterilizações", quantidade: 35 }] } }),
+      "POST /esterilizacao/laudos/1/apagar?com_analises=true": () => ({ status: 200, corpo: { ...LAUDOS, paginas: LAUDOS.paginas.slice(0, 1) } }),
+    });
+    const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
+    await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
+    const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
+    expect(grupo).toHaveTextContent("35 linhas voltam a ficar sem folha");
+    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises dela" }));
+    expect(await within(grupo).findByText(/saem junto 35 esterilizações/)).toBeInTheDocument();
+    expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(0); // nada sai antes de confirmar
+    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises" }));
+    expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(1);
+  });
+
+  it("se um registro é usado em outra tela, a prévia explica e o botão fica travado", async () => {
+    abrir({
+      "GET /me": () => ({ status: 200, corpo: { ...ANA, cargo: "Admin", pode: ["ver_paginas", "registrar_analise", "gerenciar_pessoas"] } }),
+      "GET /esterilizacao/laudos/1/apagar-previa": () => ({ status: 422, corpo: { detail: "Não dá para excluir Lote X: o lote já foi usado (01/10/2026 em diante)." } }),
+    });
+    const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
+    await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
+    const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
+    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises dela" }));
+    expect(await within(grupo).findByRole("alert")).toHaveTextContent("já foi usado");
+    expect(within(grupo).getByRole("button", { name: "Apagar a folha e as análises" })).toBeDisabled();
+  });
+
+  it("o Arquivo mostra 10 folhas por página, com Anterior, Próxima e Página X de Y", async () => {
+    const muitas = Array.from({ length: 12 }, (_, i) => ({
+      id: 100 + i, numero: i + 1, linhas: 5, capacidade: 35, cheia: false, impresso: true, impresso_por: "Ana Souza", impresso_em: "21/11 17:05", de: null, ate: null,
+    }));
+    abrir({ "GET /esterilizacao/laudos": () => ({ status: 200, corpo: { ...LAUDOS, paginas: muitas } }) });
+    const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
+    await userEvent.click(within(laudo).getByText(/Arquivo \(12 páginas finalizadas nos últimos 30 dias\)/));
+    expect(within(laudo).getAllByRole("link", { name: /Reimprimir a página/ })).toHaveLength(10);
+    expect(within(laudo).getByText("Página 1 de 2")).toBeInTheDocument();
+    expect(within(laudo).getByRole("button", { name: "Anterior" })).toBeDisabled();
+    await userEvent.click(within(laudo).getByRole("button", { name: "Próxima" }));
+    expect(within(laudo).getAllByRole("link", { name: /Reimprimir a página/ })).toHaveLength(2);
+    expect(within(laudo).getByText("Página 2 de 2")).toBeInTheDocument();
+    expect(within(laudo).getByRole("button", { name: "Próxima" })).toBeDisabled();
   });
 
   it("as folhas que passaram do prazo de guarda do modelo saem da lista e o Admin apaga de uma vez (01/11)", async () => {
@@ -168,6 +215,11 @@ describe("Laudo de esterilização (APP-035)", () => {
     await userEvent.upload(entrada, new File(["%PDF-1.7"], "laudo.pdf", { type: "application/pdf" }));
     expect(await screen.findByText(/Modelo da empresa enviado em 23\/10\/2026 20:00/)).toBeInTheDocument();
     expect(api.vezes("PUT /esterilizacao/laudos/modelo")).toBe(1);
+  });
+
+  it("sem o modelo oficial avisa no topo; com o modelo enviado o aviso some", async () => {
+    abrir({ "GET /esterilizacao/laudos": () => ({ status: 200, corpo: { ...LAUDOS, modelo_enviado: false, modelo_enviado_em: null } }) });
+    expect(await screen.findByRole("status")).toHaveTextContent("Sem o modelo oficial: envie o PDF do laudo");
   });
 
   it("vários materiais no mesmo ciclo: um toque em cada e um Registrar só", async () => {

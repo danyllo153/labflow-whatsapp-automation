@@ -25,14 +25,14 @@ describe("Cartão Agora (APP-056)", () => {
     const itens = [
       ...Array.from({ length: 5 }, () => p("FCOJ Recebimento", "TAB", "TAB · para espalhar")),
       ...Array.from({ length: 2 }, () => p("FCOJ Recebimento", "C.T/B.L", "B.L 72h", "Atrasado")),
-      ...Array.from({ length: 3 }, () => p("NFC Navio", "Leitura de NFC", "O.SKY 189 · Normal")),
+      ...Array.from({ length: 3 }, () => p("NFC Navio", "Leitura de NFC", "NAVIO TESTE 1 · Normal")),
       p("Desvios", "Desvio", "Desvio de drop · D10"),
     ];
     const d = destaquesDoDia(itens);
     expect(d.map((x) => [x.nome, x.n, x.caminho])).toEqual([
       ["Recebimento · B.L 72h", 2, "/leituras?aba=recebimento&analise=BL72"],
       ["Recebimento · TAB · para espalhar", 5, "/analises/tab"],
-      ["O.SKY 189 · Normal", 3, "/leituras?aba=tanques-navio"],
+      ["NAVIO TESTE 1 · Normal", 3, "/leituras?aba=tanques-navio"],
     ]);
   });
 
@@ -43,7 +43,7 @@ describe("Cartão Agora (APP-056)", () => {
     expect(d("FCOJ Embarque", "TAB", "TAB · para ler")).toEqual({ caminho: "/analises/tab", acao: null });
     expect(d("FCOJ Embarque", "Howard", "Howard")).toEqual({ caminho: "/analises/howard", acao: null });
     expect(d("NFC Tank farm", "Leitura de NFC", "Psicrotróficos Normal · Leitura final")).toEqual({ caminho: "/leituras?aba=tanques-terra", acao: "Ler as placas" });
-    expect(d("NFC Navio", "Drop", "O.SKY 189 · Drops")).toEqual({ caminho: "/analises/drops", acao: "Concluir drops" });
+    expect(d("NFC Navio", "Drop", "NAVIO TESTE 1 · Drops")).toEqual({ caminho: "/analises/drops", acao: "Concluir drops" });
     expect(d("FCOJ Embarque", "C.T/B.L", "C.T 48h")).toEqual({ caminho: "/leituras?aba=embarque", acao: "Lançar resultados" });
     expect(d("Recebimento NFC", "C.T/B.L", "B.L 72h")).toEqual({ caminho: "/leituras?aba=recebimento-nfc", acao: "Lançar resultados" });
     expect(d("Desvios", "Desvio de tanque", "Desvio de tanque · C.T")).toEqual({ caminho: "/analises/desvios?aba=abertos", acao: null });

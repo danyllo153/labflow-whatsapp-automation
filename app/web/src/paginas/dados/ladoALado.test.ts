@@ -72,7 +72,7 @@ describe("Tanques lado a lado (Normal | Stress)", () => {
 
   it("origem e navio entram na chave: o mesmo tanque de navios diferentes não se mistura", () => {
     const n = { ...base, origem: "Navio", analise: "C.T", etapa: "Leitura final", prevista: "2026-11-22", contagem: "1", resultado: "Ok", situacao: "Lido" };
-    expect(agruparTanques([{ ...n, navio: "O.SKY 189" }, { ...n, navio: "D.SKY 123" }]).linhas).toHaveLength(2);
+    expect(agruparTanques([{ ...n, navio: "NAVIO TESTE 1" }, { ...n, navio: "NAVIO TESTE 2" }]).linhas).toHaveLength(2);
   });
 });
 

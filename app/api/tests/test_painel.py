@@ -66,3 +66,30 @@ def test_turnos_conta_a_esterilizacao_de_hoje_no_turno_dela(cliente, logado, mon
     assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "990"}).status_code == 201
     turnos = {t["turno"]: t for t in cliente.get("/painel/turnos").json()["turnos"]}
     assert (turnos["Manhã"]["agora"], turnos["Manhã"]["hoje_esterilizacoes"], turnos["Tarde"]["hoje_esterilizacoes"]) == (True, 1, 0)
+
+
+def test_turnos_media_nao_zera_quando_so_hoje_tem_dados(cliente, logado, monkeypatch):
+    # bug: a média dos 30 dias não contava hoje e dividia por 30; com dados só de hoje tudo aparecia "0"
+    monkeypatch.setattr(rotas_turno, "_agora", lambda con: datetime(2031, 3, 10, 10, tzinfo=FUSO))
+    logado()
+    assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "991"}).status_code == 201
+    assert cliente.post("/esterilizacao", json={"tipo": "Ponteira", "ciclo": "992"}).status_code == 201
+    r = cliente.get("/painel/turnos").json()
+    manha = r["turnos"][0]
+    assert (r["dias_com_registro"], manha["esterilizacoes"], manha["hoje_esterilizacoes"]) == (1, 2.0, 2)
+    assert r["turnos"][1]["esterilizacoes"] == 0  # turno sem registro continua 0
+
+
+def test_turnos_media_e_por_dia_com_registro_com_uma_casa(cliente, logado, conexao, monkeypatch):
+    monkeypatch.setattr(rotas_turno, "_agora", lambda con: datetime(2031, 3, 10, 10, tzinfo=FUSO))
+    uid = logado()
+    # 3 dias com registro (hoje, ontem e há 5 dias): Tarde (turno 2) faz 1 em 1 dos 3 dias; Manhã faz 1 + 1 + 1
+    for dia, turno in [("2031-03-10", 1), ("2031-03-09", 1), ("2031-03-05", 1), ("2031-03-09", 2)]:
+        conexao.execute(
+            "INSERT INTO app.esterilizacoes (tipo, ciclo, turno_id, dia, feita_por) VALUES ('Ponteira', %s, %s, %s, %s)",
+            (f"{dia}-{turno}", turno, dia, uid),
+        )
+    r = cliente.get("/painel/turnos").json()
+    t = {x["turno"]: x for x in r["turnos"]}
+    assert r["dias_com_registro"] == 3
+    assert (t["Manhã"]["esterilizacoes"], t["Tarde"]["esterilizacoes"]) == (1.0, 0.3)  # 3/3 e 1/3 (0,3, nunca 0)

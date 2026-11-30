@@ -14,6 +14,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 
+from labflow_api import rotas_importar_resultados
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
@@ -31,6 +32,8 @@ from labflow_api.rotas_paginas import (
 from labflow_api.rotas_pendencias import BLOCOS, PENDENCIAS_SQL
 
 roteador = APIRouter(prefix="/paginas", tags=["páginas"])
+# importar resultados antigos de TAB e Coliformes (migration 116): /paginas/importar-resultados/...
+roteador.include_router(rotas_importar_resultados.roteador)
 
 
 def _periodo(f: _Filtro, coluna: str, de: date | None, ate: date | None) -> None:
@@ -57,7 +60,7 @@ class FiltrosEmbarque:
         self,
         data_de: date | None = Query(default=None, description="Data prevista da leitura, a partir de"),
         data_ate: date | None = None,
-        navio: str | None = Query(default=None, description="Parte do nome, ex.: D.SKY 123"),
+        navio: str | None = Query(default=None, description="Parte do nome, ex.: NAVIO TESTE 1"),
         linha: int | None = None,
         fase: int | None = None,
         load: str | None = None,
@@ -109,7 +112,8 @@ COLUNAS_EMBARQUE = [
 # ---------------------------------------------------------------- TAB e Coliformes (bi.testes; inclui Howard)
 TESTES_BASE = """
     SELECT teste, origem, load_ou_tanque AS referencia, alvo, fabrica, navio_fase, data_feito, status, resultado,
-           howard_percentual, proxima_etapa, situacao, feito_por, resultado_por, data_resultado
+           howard_percentual, proxima_etapa, situacao, feito_por, resultado_por, data_resultado,
+           fonte, valor, observacao, importado_por, importado_em
     FROM bi.testes
 """
 ORDEM_TESTES = "situacao = 'Concluído', data_feito DESC, teste, referencia, alvo"
@@ -156,6 +160,8 @@ COLUNAS_TESTES = [
     ("fabrica", "Fábrica"), ("navio_fase", "Navio e fase"), ("data_feito", "Feito em"), ("status", "Status"),
     ("resultado", "Resultado"), ("howard_percentual", "Howard (%)"), ("proxima_etapa", "Próxima etapa"),
     ("situacao", "Situação"), ("feito_por", "Feito por"), ("resultado_por", "Resultado por"),
+    ("fonte", "Registro"), ("valor", "Valor"), ("observacao", "Observação"), ("importado_por", "Importado por"),
+    ("importado_em", "Importado em"),
 ]
 
 # ---------------------------------------------------------------- Recebimento NFC (bi.recebimento_nfc)

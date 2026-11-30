@@ -60,19 +60,35 @@ describe("Material asséptico (APP-041)", () => {
     expect(await within(form).findByText(/Preenchido por Ana Souza em 22\/10 09:10/)).toBeInTheDocument();
   });
 
-  it("exclui o dia com o motivo", async () => {
-    const PREENCHIDO = { ...VAZIO, registro: { ...VAZIO.sugestao, ct: null, bl: null, quem: "Ana Souza", quando: "22/10 09:10" } };
+  it("Quem fez: vem com quem está logado e o dia vai com a pessoa escolhida", async () => {
     const api = abrir({
-      "GET /material-asseptico": () => ({ status: 200, corpo: PREENCHIDO }),
-      "POST /material-asseptico/2026-10-22/excluir": () => ({ status: 200, corpo: VAZIO }),
+      "GET /turno/pessoas-ativas": () => ({ status: 200, corpo: { eu: 1, pessoas: [{ id: 1, nome: "Ana Souza" }, { id: 2, nome: "Bruno Lima" }] } }),
+      "PUT /material-asseptico/2026-10-22": (corpo) => ({ status: 200, corpo: { ...VAZIO, registro: { ...corpo, quem: "Bruno Lima", quando: "22/10 09:10" } } }),
+    });
+    const form = await screen.findByRole("form", { name: "Material do dia" });
+    const quem = (await within(form).findByLabelText("Quem fez")) as HTMLSelectElement;
+    expect(quem.value).toBe("1");
+    await userEvent.selectOptions(quem, "2");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar o dia" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /material-asseptico/2026-10-22")?.corpo).toMatchObject({ responsavel_id: 2 });
+  });
+
+  it("exclui o dia pela Lixeira, depois de confirmar", async () => {
+    const PREENCHIDO = { ...VAZIO, registro: { ...VAZIO.sugestao, id: 31, ct: null, bl: null, quem: "Ana Souza", quando: "22/10 09:10" } };
+    let excluido = false;
+    const api = abrir({
+      "GET /material-asseptico": () => ({ status: 200, corpo: excluido ? VAZIO : PREENCHIDO }),
+      "GET /lixeira/previa?tipo=material_asseptico&id=31": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
+      "POST /lixeira/excluir": () => ((excluido = true), { status: 201, corpo: { lixeira_id: 3, rotulo: "Material asséptico", itens: 1 } }),
     });
     const form = await screen.findByRole("form", { name: "Material do dia" });
     expect(within(form).getByText("Resultado pendente")).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "Excluir o dia" }));
-    const grupo = within(form).getByRole("group", { name: "Excluir o dia 22/10" });
-    await userEvent.type(within(grupo).getByLabelText("Motivo (opcional)"), "dia errado");
+    await userEvent.click(within(form).getByRole("button", { name: "Excluir o dia 22/10" }));
+    const grupo = within(form).getByRole("group", { name: "Confirmar exclusão: o dia 22/10" });
+    expect(api.vezes("POST /lixeira/excluir")).toBe(0);
     await userEvent.click(within(grupo).getByRole("button", { name: "Excluir" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /material-asseptico/2026-10-22/excluir")?.corpo).toEqual({ motivo: "dia errado" });
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "material_asseptico", id: 31 });
+    expect(await screen.findByText(/Ainda não preenchido/)).toBeInTheDocument();
   });
 
   it("escolher outro dia busca aquele dia", async () => {

@@ -45,6 +45,11 @@ export default function MenuConta() {
       <Link to="/conta" className="icone-topo" aria-label="Configurações" title="Configurações">
         <Icone caminho="@engrenagem" />
       </Link>
+      {pessoa?.pode.includes("usar_lixeira") && (
+        <Link to="/admin/lixeira" className="icone-topo" aria-label="Lixeira" title="Lixeira">
+          <Icone caminho="/admin/lixeira" />
+        </Link>
+      )}
       <button
         type="button"
         className="icone-topo botao-avatar"

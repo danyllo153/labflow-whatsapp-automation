@@ -12,7 +12,7 @@ function coleta(n: number) {
     coleta_id: n,
     origem: n % 2 ? "Terra" : "Navio",
     tanque: `T${n}`,
-    navio: n % 2 ? null : "O.SKY 189",
+    navio: n % 2 ? null : "NAVIO TESTE 1",
     data_coleta: "2026-10-17",
     coletado_por: "Ana (demo)",
     digitado_por: "Ana (demo)",
@@ -108,12 +108,12 @@ describe("Páginas: Coletas e Recebimento (APP-015)", () => {
   it("a busca procura em todos os registros (a API) e segue com os filtros e o Excel", async () => {
     const { urls } = abrir("/paginas/coletas?origem=Navio", { "GET /paginas/coletas": (url: string) => paginaDe(COLETAS, url) });
     const u = userEvent.setup();
-    await u.type(await screen.findByRole("searchbox", { name: "Pesquisar em Coletas" }), "O.SKY");
-    await waitFor(() => expect(endereco).toBe("/paginas/coletas?origem=Navio&busca=O.SKY"));
-    await waitFor(() => expect(urls.filter((x) => !x.includes("por_pagina=200")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&busca=O.SKY&pagina=1&por_pagina=50"));
-    expect(screen.getByRole("link", { name: "Exportar Excel" })).toHaveAttribute("href", "/paginas/coletas/excel?origem=Navio&busca=O.SKY");
+    await u.type(await screen.findByRole("searchbox", { name: "Pesquisar em Coletas" }), "NAVIO");
+    await waitFor(() => expect(endereco).toBe("/paginas/coletas?origem=Navio&busca=NAVIO"));
+    await waitFor(() => expect(urls.filter((x) => !x.includes("por_pagina=200")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&busca=NAVIO&pagina=1&por_pagina=50"));
+    expect(screen.getByRole("link", { name: "Exportar Excel" })).toHaveAttribute("href", "/paginas/coletas/excel?origem=Navio&busca=NAVIO");
     await u.click(screen.getByRole("button", { name: "Limpar filtro Origem" }));
-    expect(endereco).toBe("/paginas/coletas?busca=O.SKY"); // tirar um filtro não apaga a busca
+    expect(endereco).toBe("/paginas/coletas?busca=NAVIO"); // tirar um filtro não apaga a busca
   });
 
   it("o Excel leva os mesmos filtros", async () => {

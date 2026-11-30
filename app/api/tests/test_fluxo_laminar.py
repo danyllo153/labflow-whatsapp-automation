@@ -110,3 +110,34 @@ def test_branco_entra_ao_abrir_o_app_ou_o_laudo_e_ate_30_dias_atras(cliente, log
     assert cliente.get("/fluxo-laminar", params={"dia": "2026-10-16"}).json()["registro"]["pca"] == "<1"
     # o 10 fica de fora: é antes do primeiro branco e entraria fora de ordem na folha
     assert cliente.get("/fluxo-laminar", params={"dia": "2026-10-10"}).json()["registro"] is None
+
+
+def test_quem_fez_o_branco_fica_com_o_escolhido_e_vai_no_laudo(cliente, logado, conexao, criar_pessoa):
+    uid = logado()
+    bruno = criar_pessoa(usuario="bruno.teste")
+    inativo = criar_pessoa(usuario="inativo.teste", ativo=False)
+    lista = cliente.get("/turno/pessoas-ativas").json()
+    assert lista["eu"] == uid and bruno in [p["id"] for p in lista["pessoas"]] and inativo not in [p["id"] for p in lista["pessoas"]]
+    assert cliente.put("/fluxo-laminar/2026-10-22", json={"responsavel_id": inativo}).status_code == 422
+    r = cliente.put("/fluxo-laminar/2026-10-22", json={"responsavel_id": bruno})
+    assert r.status_code == 200 and "bruno" in r.json()["registro"]["quem"]
+    assert conexao.execute("SELECT preenchido_por, responsavel_id FROM app.fluxo_laminar WHERE dia = '2026-10-22'").fetchone() == (uid, bruno)
+    pagina = cliente.get("/laudos/fluxo-laminar").json()["paginas"][0]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/fluxo-laminar/{pagina['id']}/pdf").content)).pages[0].extract_text()
+    assert "bruno.teste" in texto and "analista.teste" not in texto
+    assert cliente.put("/fluxo-laminar/2026-10-22", json={"responsavel_id": uid}).status_code == 200  # a si mesmo: volta ao padrão
+    assert conexao.execute("SELECT responsavel_id FROM app.fluxo_laminar WHERE dia = '2026-10-22'").fetchone()[0] is None
+
+
+def test_branco_excluido_vai_para_a_lixeira_e_nao_volta_sozinho_mas_volta_ao_restaurar(cliente, logado, conexao):
+    """Lixeira (112): o dia com análise é preenchido sozinho; o que a pessoa excluiu não pode renascer na abertura seguinte."""
+    logado()
+    cliente.post("/aguas/superficies", json={"tipo": "Linha", "pontos": ["4"], "dia": "2026-10-21", "hora": "08:00"})
+    registro = cliente.get("/fluxo-laminar", params={"dia": "2026-10-21"}).json()["registro"]
+    assert registro["id"]
+    saiu = cliente.post("/lixeira/excluir", json={"tipo": "fluxo_laminar", "id": registro["id"]})
+    assert saiu.status_code == 201, saiu.text
+    assert cliente.get("/fluxo-laminar", params={"dia": "2026-10-21"}).json()["registro"] is None  # não foi preenchido de novo
+    assert conexao.execute("SELECT count(*) FROM app.fluxo_laminar WHERE dia = '2026-10-21'").fetchone()[0] == 0
+    assert cliente.post(f"/lixeira/{saiu.json()['lixeira_id']}/restaurar").status_code == 200
+    assert cliente.get("/fluxo-laminar", params={"dia": "2026-10-21"}).json()["registro"]["id"] == registro["id"]

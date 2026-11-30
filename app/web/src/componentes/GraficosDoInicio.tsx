@@ -47,14 +47,17 @@ export function RelogioDoTurno({
   descricao: string;
 }) {
   const css = typeof window === "undefined" ? null : getComputedStyle(document.documentElement);
-  const vazio = css?.getPropertyValue("--linha-suave").trim() || "#ececf2";
+  const cor = (nome: string, padrao: string) => css?.getPropertyValue(nome).trim() || padrao;
+  const vazio = cor("--medidor-trilho", "#dfe3ee");
+  const corAnalises = cor("--medidor-analises", "#1F3BB3");
+  const corEsterilizacoes = cor("--medidor-esterilizacoes", "#34B1AA");
   const resto = (v: number, max: number) => Math.max(max - v, max === 0 ? 1 : 0);
   return (
     <Doughnut
       data={{
         datasets: [
-          { data: [analises, resto(analises, maxAnalises)], backgroundColor: ["#1F3BB3", vazio], borderWidth: 0, borderRadius: 6, circumference: 270, rotation: 225 },
-          { data: [esterilizacoes, resto(esterilizacoes, maxEsterilizacoes)], backgroundColor: ["#34B1AA", vazio], borderWidth: 0, borderRadius: 6, circumference: 270, rotation: 225, weight: 0.6 },
+          { data: [analises, resto(analises, maxAnalises)], backgroundColor: [corAnalises, vazio], borderWidth: 0, borderRadius: 6, circumference: 270, rotation: 225 },
+          { data: [esterilizacoes, resto(esterilizacoes, maxEsterilizacoes)], backgroundColor: [corEsterilizacoes, vazio], borderWidth: 0, borderRadius: 6, circumference: 270, rotation: 225, weight: 0.6 },
         ],
       }}
       options={{ animation: false, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { display: false }, tooltip: { enabled: false } } }}

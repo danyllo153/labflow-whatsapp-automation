@@ -1,3 +1,5 @@
+import BotaoExcluir from "../componentes/BotaoExcluir";
+import QuemFez from "../componentes/QuemFez";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
@@ -32,6 +34,8 @@ export interface DadosEsterilizacao {
   tipos: string[];
   pode_registrar: boolean;
   itens: ItemEsterilizacao[];
+  pessoas?: { id: number; nome: string }[]; // as pessoas ativas: o "Quem fez" do Salvar
+  eu?: number; // quem está logado (já vem escolhido)
 }
 
 interface Barra {
@@ -106,7 +110,7 @@ export default function Esterilizacao() {
       {dados && aba === "principal" && (
         <>
           {dados.pode_registrar ? (
-            <Registrar tipos={dados.tipos} aoRegistrar={atualizado} />
+            <Registrar tipos={dados.tipos} pessoas={dados.pessoas ?? []} eu={dados.eu} aoRegistrar={atualizado} />
           ) : (
             <div className="cartao">
               <p>O seu cargo vê as esterilizações, mas não registra.</p>
@@ -121,7 +125,7 @@ export default function Esterilizacao() {
             ) : (
               <ul className="lista-simples">
                 {dados.itens.map((i) => (
-                  <Linha key={i.id} item={i} podeMexer={dados.pode_registrar} aoMudar={atualizado} />
+                  <Linha key={i.id} item={i} podeMexer={dados.pode_registrar} aoMudar={atualizado} aoExcluir={() => void carregar().then(() => setVersao((v) => v + 1))} />
                 ))}
               </ul>
             )}
@@ -135,7 +139,8 @@ export default function Esterilizacao() {
   );
 }
 
-function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: DadosEsterilizacao) => void }) {
+function Registrar({ tipos, pessoas, eu, aoRegistrar }: { tipos: string[]; pessoas: { id: number; nome: string }[]; eu?: number; aoRegistrar: (d: DadosEsterilizacao) => void }) {
+  const [quemFez, setQuemFez] = useState<number | null>(null); // null = quem está logado
   const [escolhidos, setEscolhidos] = useState<string[]>([]); // vários materiais no mesmo ciclo viram uma linha do laudo
   const [ciclo, setCiclo] = useState("");
   const [meio, setMeio] = useState("");
@@ -173,7 +178,7 @@ function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: D
       // um registro por material, todos com o mesmo ciclo: no laudo saem numa linha só ("Ponteiras / Meio de cultura")
       let ultimo: DadosEsterilizacao | null = null;
       for (const tipo of tipos.filter((t) => escolhidos.includes(t))) {
-        ultimo = await enviarJson<DadosEsterilizacao>("/esterilizacao", { tipo, ciclo, meio, descricao });
+        ultimo = await enviarJson<DadosEsterilizacao>("/esterilizacao", { tipo, ciclo, meio, descricao, responsavel_id: quemFez ?? eu });
       }
       if (ultimo) aoRegistrar(ultimo);
       setEscolhidos([]);
@@ -223,6 +228,7 @@ function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: D
           <input maxLength={120} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
         </label>
       )}
+      <QuemFez pessoas={pessoas} eu={eu} valor={quemFez} aoMudar={setQuemFez} />
       <button type="submit" className="botao botao-principal" disabled={enviando}>
         {escolhidos.length > 1 ? `Salvar ${escolhidos.length} no mesmo ciclo` : "Salvar"}
       </button>
@@ -242,8 +248,8 @@ function Registrar({ tipos, aoRegistrar }: { tipos: string[]; aoRegistrar: (d: D
   );
 }
 
-function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexer: boolean; aoMudar: (d: DadosEsterilizacao) => void }) {
-  const [modo, setModo] = useState<"corrigir" | "excluir" | "nao_eficiente" | null>(null);
+function Linha({ item, podeMexer, aoMudar, aoExcluir }: { item: ItemEsterilizacao; podeMexer: boolean; aoMudar: (d: DadosEsterilizacao) => void; aoExcluir: () => void }) {
+  const [modo, setModo] = useState<"corrigir" | "nao_eficiente" | null>(null);
   const [tipo, setTipo] = useState(item.tipo);
   const [ciclo, setCiclo] = useState(item.ciclo);
   const [meio, setMeio] = useState(item.meio ?? "");
@@ -259,10 +265,9 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
     }
     setErro("");
     try {
-      const corpo = modo === "corrigir" ? { tipo, ciclo, meio, descricao, motivo } : modo === "nao_eficiente" ? { eficiente: false, motivo } : { motivo };
-      const url =
-        modo === "corrigir" ? `/esterilizacao/${item.id}` : modo === "nao_eficiente" ? `/esterilizacao/${item.id}/eficiente` : `/esterilizacao/${item.id}/excluir`;
-      aoMudar(await enviarJson<DadosEsterilizacao>(url, corpo, modo === "excluir" ? "POST" : "PUT"));
+      const corpo = modo === "corrigir" ? { tipo, ciclo, meio, descricao, motivo } : { eficiente: false, motivo };
+      const url = modo === "corrigir" ? `/esterilizacao/${item.id}` : `/esterilizacao/${item.id}/eficiente`;
+      aoMudar(await enviarJson<DadosEsterilizacao>(url, corpo, "PUT"));
       setModo(null);
     } catch (e) {
       setErro(mensagem(e, "Não foi possível gravar."));
@@ -299,9 +304,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
             <button type="button" className="link-botao" aria-label={`Corrigir ${resumo(item)}`} onClick={() => setModo("corrigir")}>
               Corrigir
             </button>
-            <button type="button" className="link-botao" aria-label={`Excluir ${resumo(item)}`} onClick={() => setModo("excluir")}>
-              Excluir
-            </button>
+            <BotaoExcluir tipo="esterilizacoes" id={item.id} oQue={resumo(item)} aoExcluir={aoExcluir} />
           </span>
         )}
       </div>
@@ -314,7 +317,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
         </span>
       )}
       {modo && (
-        <form className="corrigir-horario" onSubmit={enviar} aria-label={modo === "corrigir" ? "Corrigir esterilização" : modo === "nao_eficiente" ? "Marcar não eficiente" : "Excluir esterilização"}>
+        <form className="corrigir-horario" onSubmit={enviar} aria-label={modo === "corrigir" ? "Corrigir esterilização" : "Marcar não eficiente"}>
           {modo === "corrigir" ? (
             <div className="linha-formulario">
               <label className="campo">
@@ -342,10 +345,8 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
                 </label>
               )}
             </div>
-          ) : modo === "nao_eficiente" ? (
-            <p>Marca o ciclo todo como não eficiente (a fita ou a nota da autoclave não confirmou). Escreva o motivo.</p>
           ) : (
-            <p>Excluir sai da lista, mas fica guardado com o motivo.</p>
+            <p>Marca o ciclo todo como não eficiente (a fita ou a nota da autoclave não confirmou). Escreva o motivo.</p>
           )}
           <label className="campo">
             Motivo
@@ -358,7 +359,7 @@ function Linha({ item, podeMexer, aoMudar }: { item: ItemEsterilizacao; podeMexe
           )}
           <div className="botoes-lado">
             <button type="submit" className="botao botao-principal">
-              {modo === "corrigir" ? "Salvar correção" : modo === "nao_eficiente" ? "Marcar Não eficiente" : "Excluir"}
+              {modo === "corrigir" ? "Salvar correção" : "Marcar Não eficiente"}
             </button>
             <button type="button" className="botao botao-simples" onClick={() => setModo(null)}>
               Cancelar

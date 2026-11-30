@@ -110,7 +110,7 @@ SELECT (SELECT u.nome FROM leituras_finalizadas f LEFT JOIN usuarios u ON u.id =
 
 
 class Entrada(BaseModel):
-    texto: str  # "77001 (4-5 ✅, 6 🚨, 7)", "42 ✅", "O.SKY 133 (1C ✅, 4P)"
+    texto: str  # "77001 (4-5 ✅, 6 🚨, 7)", "42 ✅", "NAVIO TESTE 1 (1C ✅, 4P)"
     alarme: bool = False
     simples: str | None = None  # o mesmo sem as marcas, para o texto do WhatsApp: "77001 (4-7)"
 

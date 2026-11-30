@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
+
+import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
 import { FABRICAS } from "../dados/definicoes";
@@ -203,6 +205,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
 function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: boolean; aoGravar: () => void }) {
   const [valores, setValores] = useState<Record<string, string>>({});
   const g = useGravacao("/analises/recebimento-nfc/lancar", () => (setValores({}), aoGravar()));
+  const exclusao = useExclusaoEmLinha();
   if (pendentes.length === 0) return <p className="texto-secundario">Nenhum resultado de NFC atrasado nem para hoje.</p>;
   const chave = (p: Pendente) => `${p.id}-${p.analise}`;
   const preenchidos = pendentes.filter((p) => (valores[chave(p)] ?? "").trim());
@@ -230,11 +233,13 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
               <th>Prevista</th>
               <th>Situação</th>
               {pode && <th>Lido</th>}
+              {pode && <th>Ações</th>}
             </tr>
           </thead>
           <tbody>
             {pendentes.map((p) => (
-              <tr key={chave(p)}>
+              <Fragment key={chave(p)}>
+              <tr>
                 <td>
                   {p.load} <span className="texto-secundario">· {p.fabrica ?? "—"}</span>
                 </td>
@@ -258,7 +263,23 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
                     />
                   </td>
                 )}
+                {pode && (
+                  <td className="acoes-celula">
+                    <BotaoDaLinha oQue={`o lote ${p.lote} ${p.amostra} do load ${p.load}`} aoClicar={() => exclusao.abrir(chave(p))} />
+                  </td>
+                )}
               </tr>
+              {exclusao.aberta(chave(p)) && (
+                <LinhaDeConfirmacao
+                  colunas={8}
+                  tipo="recebimento_nfc"
+                  id={p.id}
+                  oQue={`o lote ${p.lote} ${p.amostra} do load ${p.load}`}
+                  aoExcluir={() => (exclusao.fechar(), aoGravar())}
+                  aoCancelar={exclusao.fechar}
+                />
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

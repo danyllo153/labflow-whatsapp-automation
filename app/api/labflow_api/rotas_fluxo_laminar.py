@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from labflow_api import laudo_asseptico, laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api import responsavel as responsavel_mod
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -40,6 +41,7 @@ class Valores(BaseModel):
 
 
 class Registro(Valores):
+    id: int | None = None  # para a Lixeira (excluir o dia)
     quem: str
     quando: str
 
@@ -111,6 +113,18 @@ def preencher_sozinho(con: psycopg.Connection, quem: int) -> int:
     ).fetchone()
     inicio = max(hoje - timedelta(days=JANELA), primeiro or hoje - timedelta(days=7), (finalizado + timedelta(days=1)) if finalizado else hoje - timedelta(days=JANELA))
     feitos = {d for (d,) in con.execute("SELECT dia FROM app.fluxo_laminar WHERE dia BETWEEN %s AND %s", (inicio, hoje))}
+    # o dia que a pessoa mandou para a Lixeira (112) não volta sozinho: só some do preenchimento quando passa dos 30 dias
+    feitos |= {
+        d
+        for (d,) in con.execute(
+            """
+            SELECT (j.linha ->> 'dia')::date FROM app.lixeira l
+            CROSS JOIN LATERAL jsonb_array_elements(l.dados -> 'tabelas') t(tab)
+            CROSS JOIN LATERAL jsonb_array_elements(t.tab -> 'linhas') j(linha)
+            WHERE l.tipo = 'fluxo_laminar' AND t.tab ->> 'tabela' = 'app.fluxo_laminar'
+            """
+        )
+    }
     preenchidos = 0
     dia = inicio
     while dia < hoje:  # do mais antigo para o mais novo: as linhas do laudo ficam na ordem dos dias; hoje fica para amanhã
@@ -132,15 +146,16 @@ def preencher_sozinho(con: psycopg.Connection, quem: int) -> int:
 def _dia(con: psycopg.Connection, pessoa: PessoaLogada, dia: date) -> DiaDoFluxo:
     linha = con.execute(
         """
-        SELECT f.capela_ct, f.capela_bl, f.osa, f.pda, f.wort, f.pca, coalesce(u.nome, c.usuario), f.preenchido_em
-        FROM app.fluxo_laminar f JOIN usuarios u ON u.id = f.preenchido_por LEFT JOIN app.credenciais c ON c.usuario_id = f.preenchido_por
+        SELECT f.capela_ct, f.capela_bl, f.osa, f.pda, f.wort, f.pca, coalesce(u.nome, c.usuario), f.preenchido_em, f.id
+        FROM app.fluxo_laminar f JOIN usuarios u ON u.id = coalesce(f.responsavel_id, f.preenchido_por)
+        LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(f.responsavel_id, f.preenchido_por)
         WHERE f.dia = %s
         """,
         (dia,),
     ).fetchone()
     registro = None
     if linha:
-        registro = Registro(**dict(zip(CAMPOS, linha[:6])), quem=linha[6], quando=linha[7].astimezone(FUSO).strftime("%d/%m %H:%M"))
+        registro = Registro(**dict(zip(CAMPOS, linha[:6])), quem=linha[6], quando=linha[7].astimezone(FUSO).strftime("%d/%m %H:%M"), id=linha[8])
     sugestao, mw, mp = _sugestao(con, dia)
     recentes = [d for (d,) in con.execute("SELECT dia FROM app.fluxo_laminar ORDER BY dia DESC LIMIT 10")]
     return DiaDoFluxo(
@@ -167,6 +182,7 @@ class Preenchimento(BaseModel):
     pda: str = Field(default="<1", max_length=10)
     wort: str = Field(default="-", max_length=10)
     pca: str = Field(default="-", max_length=10)
+    responsavel_id: int | None = None  # "Quem fez": uma pessoa ativa; sem isso, quem está logado
 
 
 @roteador.put("/{dia}", response_model=DiaDoFluxo)
@@ -175,22 +191,24 @@ def preencher(
 ) -> DiaDoFluxo:
     if not laudo_asseptico.dia_valido(dia, _hoje(con)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha hoje ou um dos 7 dias anteriores.")
+    responsavel = responsavel_mod.validar(con, pessoa.usuario_id, pedido.responsavel_id)
     valores = {c: ("".join(getattr(pedido, c).split()) or ("-" if c in ("wort", "pca") else "<1")) for c in CAMPOS}
     if con.execute("SELECT 1 FROM app.fluxo_laminar WHERE dia = %s", (dia,)).fetchone():
         con.execute(
             """
             UPDATE app.fluxo_laminar SET capela_ct = %(capela_ct)s, capela_bl = %(capela_bl)s, osa = %(osa)s, pda = %(pda)s,
-                   wort = %(wort)s, pca = %(pca)s, preenchido_por = %(quem)s, preenchido_em = clock_timestamp() WHERE dia = %(dia)s
+                   wort = %(wort)s, pca = %(pca)s, preenchido_por = %(quem)s, responsavel_id = %(resp)s,
+                   preenchido_em = clock_timestamp() WHERE dia = %(dia)s
             """,
-            {**valores, "quem": pessoa.usuario_id, "dia": dia},
+            {**valores, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia},
         )
     else:
         con.execute(
             """
-            INSERT INTO app.fluxo_laminar (dia, capela_ct, capela_bl, osa, pda, wort, pca, preenchido_por, preenchido_em, pagina_id)
-            VALUES (%(dia)s, %(capela_ct)s, %(capela_bl)s, %(osa)s, %(pda)s, %(wort)s, %(pca)s, %(quem)s, clock_timestamp(), %(pagina)s)
+            INSERT INTO app.fluxo_laminar (dia, capela_ct, capela_bl, osa, pda, wort, pca, preenchido_por, responsavel_id, preenchido_em, pagina_id)
+            VALUES (%(dia)s, %(capela_ct)s, %(capela_bl)s, %(osa)s, %(pda)s, %(wort)s, %(pca)s, %(quem)s, %(resp)s, clock_timestamp(), %(pagina)s)
             """,
-            {**valores, "quem": pessoa.usuario_id, "dia": dia, "pagina": laudos.pagina_com_vaga(con, "fluxo-laminar")},
+            {**valores, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia, "pagina": laudos.pagina_com_vaga(con, "fluxo-laminar")},
         )
     return _dia(con, pessoa, dia)
 
@@ -228,14 +246,15 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
     linhas = con.execute(
         """
         SELECT f.dia, f.capela_ct, f.capela_bl, f.osa, f.pda, f.wort, f.pca, coalesce(u.nome, c.usuario)
-        FROM app.fluxo_laminar f JOIN usuarios u ON u.id = f.preenchido_por LEFT JOIN app.credenciais c ON c.usuario_id = f.preenchido_por
+        FROM app.fluxo_laminar f JOIN usuarios u ON u.id = coalesce(f.responsavel_id, f.preenchido_por)
+        LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(f.responsavel_id, f.preenchido_por)
         WHERE f.pagina_id = %s ORDER BY f.dia
         """,
         (pagina_id,),
     ).fetchall()
     for n, (dia, *valores, quem) in enumerate(linhas):
         textos = [dia.strftime("%d.%m.%Y"), *(_no_laudo(c, v, dia, hoje) for c, v in zip(CAMPOS, valores)),
-                  nomes_laudo.no_pdf(con, "fluxo-laminar", pagina_id, dia, laudo_esterilizacao.primeiro_nome(quem))]
+                  nomes_laudo.no_pdf(con, "fluxo-laminar", pagina_id, dia, [laudo_esterilizacao.primeiro_nome(quem)])]
         for i, texto in enumerate(textos):
             celulas.append(TABELA.celula(texto, n, i, tamanho=11))
     return laudos.preencher(modelo, DEMONSTRACAO, celulas)  # o traço da folha impressa é do motor (laudos.baixar_pdf)

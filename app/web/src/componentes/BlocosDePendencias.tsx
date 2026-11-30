@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 
 /**
  * As pendências de hoje por bloco (Início e Turno). Dentro de cada bloco, o que se faz junto vira UM grupo com o número
- * (ex.: "TAB · para espalhar 20", "O.SKY 189 · Psicrotróficos Normal · Leitura final 4"); tocar no grupo abre a lista
+ * (ex.: "TAB · para espalhar 20", "NAVIO TESTE 1 · Psicrotróficos Normal · Leitura final 4"); tocar no grupo abre a lista
  * das compostas, lotes ou tanques (pedido de 24/10: mais compacto, e dá para ter ideia de quantas coisas são).
  */
 

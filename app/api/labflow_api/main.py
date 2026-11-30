@@ -5,6 +5,7 @@ Tarefas: APP-001 (esqueleto), APP-004 (login e sessão), APP-005 (permissões), 
 """
 
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -14,6 +15,7 @@ from labflow_api.rotas_analise_recebimento import roteador as roteador_analise_r
 from labflow_api.rotas_apps_analise import roteador as roteador_apps_analise
 from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
+from labflow_api.rotas_arquivo_caixas import roteador as roteador_arquivo_caixas
 from labflow_api.rotas_atividades import roteador as roteador_atividades
 from labflow_api.rotas_estufas import roteador as roteador_estufas
 from labflow_api.rotas_busca import roteador as roteador_busca
@@ -21,6 +23,7 @@ from labflow_api.rotas_coletas import roteador as roteador_coletas
 from labflow_api.rotas_equipe import roteador as roteador_equipe
 from labflow_api.rotas_esterilizacao import roteador as roteador_esterilizacao
 from labflow_api.rotas_laudo import roteador as roteador_laudo
+from labflow_api import rotas_corrigir, rotas_lixeira, rotas_relatorio_diario
 from labflow_api.rotas_login import roteador as roteador_login
 from labflow_api.rotas_entrar_por_nome import roteador as roteador_entrar_por_nome
 from labflow_api.nomes_laudo import roteador as roteador_nomes_laudo
@@ -44,15 +47,24 @@ from labflow_api.rotas_pendencias import roteador as roteador_pendencias
 from labflow_api.rotas_relatorio_dia import roteador as roteador_relatorio_dia
 from labflow_api.rotas_relatorio_turno import roteador as roteador_relatorio_turno
 from labflow_api.rotas_turno import roteador as roteador_turno
-from labflow_api import seguranca_http
+from labflow_api import modelos_do_pacote, seguranca_http
 from labflow_api.marca import roteador as roteador_marca
 from labflow_api.telas import roteador as roteador_telas
 
 seguranca_http.exigir_loopback_no_modo_lite()  # Lite: recusa subir fora do 127.0.0.1
 
+
+@asynccontextmanager
+async def _vida_do_app(_: FastAPI):
+    rotas_lixeira.ao_iniciar()  # o que passou de 30 dias na Lixeira some de vez (nunca impede abrir)
+    modelos_do_pacote.ao_iniciar()  # Lite: os PDFs de dados\modelos entram no banco (só os que faltam); nunca impede abrir
+    yield
+
+
 app = FastAPI(
-    title="LabFlow API",
-    description="API do app LabFlow (LIMS do laboratório).",
+    lifespan=_vida_do_app,
+    title=(os.environ.get("LABFLOW_NOME_PRODUTO") or "LabFlow") + " API" if os.environ.get("LABFLOW_LITE") == "1" else "LabFlow API",
+    description="API do app (LIMS do laboratório)." if os.environ.get("LABFLOW_LITE") == "1" else "API do app LabFlow (LIMS do laboratório).",
     version="0.1.0",
 )
 seguranca_http.ligar(app)  # Lite: Host e Origin só localhost/127.0.0.1 (Completa não muda)
@@ -60,8 +72,10 @@ seguranca_http.ligar(app)  # Lite: Host e Origin só localhost/127.0.0.1 (Comple
 
 @app.get("/saude", tags=["sistema"])
 def saude() -> dict[str, str]:
-    """Responde se a API está no ar. Não toca no banco."""
-    return {"status": "ok"}
+    """Responde se a API está no ar. Não toca no banco. Na Lite mostra também o resumo da instância (LABFLOW_INSTANCIA), para o
+    programa conferir que a porta é desta instalação e não de outra no mesmo PC."""
+    instancia = os.environ.get("LABFLOW_INSTANCIA", "")
+    return {"status": "ok", **({"instancia": instancia} if instancia else {})}
 
 
 @app.get("/ambiente", tags=["sistema"])
@@ -87,8 +101,10 @@ app.include_router(roteador_paginas_mais)
 app.include_router(roteador_graficos)
 app.include_router(roteador_navios_tanques)
 app.include_router(roteador_pendencias)
+app.include_router(roteador_arquivo_caixas)  # antes do arquivo: /arquivo/faixas, /arquivo/bags (o /{tipo}/{numero} não os pega)
 app.include_router(roteador_arquivo)
 app.include_router(roteador_relatorio_dia)
+app.include_router(rotas_relatorio_diario.roteador)
 app.include_router(roteador_estufas)
 app.include_router(roteador_laudos)
 app.include_router(roteador_nomes_laudo)  # quem vai em cada laudo e data (086)
@@ -104,6 +120,8 @@ app.include_router(roteador_analise_recebimento)
 app.include_router(roteador_instrucoes)  # antes dos apps: /analises/instrucoes
 app.include_router(roteador_apps_analise)
 app.include_router(roteador_material_asseptico)
+app.include_router(rotas_lixeira.roteador)
+app.include_router(rotas_corrigir.roteador)
 app.include_router(roteador_laudo)  # antes da esterilização: /esterilizacao/laudos
 app.include_router(roteador_esterilizacao)
 app.include_router(roteador_relatorio_turno)  # antes do turno: /turno/relatorio

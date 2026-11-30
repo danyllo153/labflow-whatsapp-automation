@@ -50,7 +50,7 @@ describe("Coleta: ver, corrigir e excluir (APP-029)", () => {
     abrir({ ...COLETA, com_analise: true, com_tab: true });
     expect(await screen.findByRole("heading", { level: 1, name: "Coleta · Tanque T91 · 20/10/2026" })).toBeInTheDocument();
     expect(screen.getByText("Digitado por")).toBeInTheDocument();
-    expect(screen.getByText(/Já tem análise, TAB: não dá para excluir/)).toBeInTheDocument();
+    expect(screen.getByText(/Já tem análise, TAB: não dá para mudar a data/)).toBeInTheDocument();
   });
 
   it("corrigir mostra o antes → depois e só grava depois de confirmar", async () => {
@@ -101,22 +101,24 @@ describe("Coleta: ver, corrigir e excluir (APP-029)", () => {
     expect(api.chamadas.find((c) => c.rota === "PUT /coletas/41")?.corpo).toEqual({ navio_id: 6 });
   });
 
-  it("excluir explica que fica guardada, não pede motivo e volta para a lista", async () => {
-    const api = abrir(COLETA, { "POST /coletas/41/excluir": () => ({ status: 200, corpo: { coleta_id: 41, avisos: "ok" } }) });
+  it("excluir confirma na tela, manda para a Lixeira e volta para a lista", async () => {
+    const api = abrir(COLETA, { "GET /lixeira/previa?tipo=coletas&id=41": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
+      "POST /lixeira/excluir": () => ({ status: 201, corpo: { lixeira_id: 4, rotulo: "Coleta tanque T91", itens: 3 } }) });
     await userEvent.click(await screen.findByRole("button", { name: "Excluir" }));
-    const form = screen.getByRole("form", { name: "Excluir a coleta" });
-    expect(form).toHaveTextContent("fica guardada");
-    expect(form).toHaveTextContent("Coleta não pede motivo");
-    await userEvent.click(within(form).getByRole("button", { name: "Confirmar e excluir" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /coletas/41/excluir")?.corpo).toEqual({ motivo: "" });
+    const aviso = screen.getByRole("group", { name: /Confirmar exclusão: a coleta do tanque T91/ });
+    expect(aviso).toHaveTextContent("restaurar por 30 dias");
+    expect(api.vezes("POST /lixeira/excluir")).toBe(0);
+    await userEvent.click(within(aviso).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "coletas", id: 41 });
     expect(await screen.findByRole("heading", { level: 1, name: "Coletas" })).toBeInTheDocument();
   });
 
-  it("a recusa de excluir (já tem análise) aparece na tela", async () => {
-    abrir(COLETA, { "POST /coletas/41/excluir": () => ({ status: 422, corpo: { detail: "A coleta já tem análises: exclua primeiro as análises, com motivo." } }) });
+  it("a recusa do servidor ao excluir aparece na tela", async () => {
+    abrir(COLETA, { "GET /lixeira/previa?tipo=coletas&id=41": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
+      "POST /lixeira/excluir": () => ({ status: 404, corpo: { detail: "Registro não encontrado (talvez outra pessoa já o tenha excluído)." } }) });
     await userEvent.click(await screen.findByRole("button", { name: "Excluir" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar e excluir" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("já tem análises");
+    await userEvent.click(within(screen.getByRole("group", { name: /Confirmar exclusão/ })).getByRole("button", { name: "Excluir" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("outra pessoa já o tenha excluído");
   });
 
   it("quem só consulta vê a coleta sem os botões", async () => {

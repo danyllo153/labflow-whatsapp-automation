@@ -57,6 +57,11 @@ const FORMAS: Record<string, JSX.Element> = {
       <path d="M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
     </>
   ),
+  "/admin/lixeira": (
+    <>
+      <path d="M4 7h16M10 7V4h4v3M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6" />
+    </>
+  ),
   "@usuario": (
     <>
       <circle cx="12" cy="8" r="4" />

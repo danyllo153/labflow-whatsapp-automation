@@ -25,10 +25,18 @@ function numero(v: number): string {
 }
 
 export default function MediaPorTurno() {
-  const [dados, setDados] = useState<{ dias: number; turnos: MediaDoTurno[] } | null>(null);
+  const [dados, setDados] = useState<{ dias: number; dias_com_registro?: number; turnos: MediaDoTurno[] } | null>(null);
+  const [tema, setTema] = useState(() => document.documentElement.getAttribute("data-tema") ?? "");
+
+  // o gráfico lê as cores do tema ao desenhar: ao trocar claro/escuro ele é desenhado de novo
+  useEffect(() => {
+    const olho = new MutationObserver(() => setTema(document.documentElement.getAttribute("data-tema") ?? ""));
+    olho.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+    return () => olho.disconnect();
+  }, []);
 
   useEffect(() => {
-    lerJson<{ dias: number; turnos: MediaDoTurno[] }>("/painel/turnos").then(setDados, () => setDados(null));
+    lerJson<{ dias: number; dias_com_registro?: number; turnos: MediaDoTurno[] }>("/painel/turnos").then(setDados, () => setDados(null));
   }, []);
 
   if (!dados) return null;
@@ -39,11 +47,11 @@ export default function MediaPorTurno() {
       <div className="cabeca-cartao">
         <div>
           <h2>Média por turno</h2>
-          <p className="texto-secundario">Análises e esterilizações por turno, últimos {dados.dias} dias</p>
+          <p className="texto-secundario">Análises e esterilizações por turno, média por dia com registro, últimos {dados.dias} dias (hoje incluído)</p>
         </div>
         <ul className="legenda-pontos">
-          <li style={{ ["--cor" as string]: "#1F3BB3" }}>Análises</li>
-          <li style={{ ["--cor" as string]: "#34B1AA" }}>Esterilizações</li>
+          <li style={{ ["--cor" as string]: "var(--medidor-analises, #1F3BB3)" }}>Análises</li>
+          <li style={{ ["--cor" as string]: "var(--medidor-esterilizacoes, #34B1AA)" }}>Esterilizações</li>
         </ul>
       </div>
       <div className="relogios">
@@ -52,6 +60,7 @@ export default function MediaPorTurno() {
             <div className="relogio">
               <Suspense fallback={null}>
                 <RelogioDoTurno
+                  key={tema}
                   analises={t.analises}
                   esterilizacoes={t.esterilizacoes}
                   maxAnalises={maxA}

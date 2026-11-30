@@ -4,7 +4,7 @@
 
 ## Decisões do Danyllo em 03/11/2026
 
-- **Empresa:** pode citar a Cutrale, como multinacional, no **LinkedIn** e no **README de perfil do GitHub**. No **repositório do LabFlow** continua a regra de não citar.
+- **Empresa:** pode citar o setor ("uma indústria de sucos"), sem o nome da empresa, no **LinkedIn** e no **README de perfil do GitHub**. No **repositório do LabFlow** nada identifica o cliente.
 - **Frase sobre o app:** no perfil, o Danyllo diz que o app **já roda localmente no laboratório** e melhora a produtividade (fim dos laudos repetitivos). No repositório (README, CHANGELOG, specs) continua **"piloto de 1 mês com dados de teste"**. Se alguém perguntar, a resposta é essa: piloto, dados de teste, Lite ainda em teste nos PCs.
 - **Certificados:** nenhum cadastrado no perfil.
 
@@ -75,5 +75,5 @@ Passei meses transformando a rotina de um laboratório de microbiologia em softw
 ## O que não dizer (cuidado)
 
 - Não escrever "sem riscos". Dizer: "roda na rede local, sem nuvem". Na rede interna a conexão é HTTP, a TI libera uma porta e o PC servidor precisa ficar ligado.
-- Não citar o nome de pessoas da empresa, caminhos de pastas da rede, clientes, limites ou resultados reais. A empresa (Cutrale) só no LinkedIn e no README de perfil do GitHub, nunca no repositório do LabFlow.
+- Não citar o nome de pessoas da empresa, caminhos de pastas da rede, clientes, limites ou resultados reais. O cliente aparece só como "uma indústria de sucos" / "o cliente", sem nome, em qualquer lugar.
 - No repositório, dizer que o piloto é com dados de teste e que o uso real depende da TI e da LGPD. No perfil, a frase "já roda localmente no laboratório" é decisão do Danyllo.

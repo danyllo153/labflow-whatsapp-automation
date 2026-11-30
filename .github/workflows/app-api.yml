@@ -50,10 +50,10 @@ jobs:
         run: bash scripts/preparar_banco_teste.sh
       - name: Desfazer e reaplicar as migrations do app (prova que cada par funciona)
         run: |
-          for desfazer in $(ls -r ../../db/migrations/0[5-9][0-9]_*_desfazer.sql); do
+          for desfazer in $(ls -r ../../db/migrations/0[5-9][0-9]_*_desfazer.sql ../../db/migrations/1[0-9][0-9]_*_desfazer.sql); do
             echo "desfazer: $(basename "$desfazer")"; psql "$LABFLOW_DB_URL" -v ON_ERROR_STOP=1 -q -f "$desfazer"
           done
-          for m in $(ls ../../db/migrations/0[5-9][0-9]_*.sql | grep -v _desfazer); do
+          for m in $(ls ../../db/migrations/0[5-9][0-9]_*.sql ../../db/migrations/1[0-9][0-9]_*.sql | grep -v _desfazer); do
             echo "aplicar: $(basename "$m")"; psql "$LABFLOW_DB_URL" -v ON_ERROR_STOP=1 -q -f "$m"
           done
       - name: Rodar os testes (pytest)

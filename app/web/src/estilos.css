@@ -1085,6 +1085,16 @@ a.cartao-pagina:hover {
   border: 1px solid var(--borda);
   border-radius: 8px;
 }
+.confirmar-exclusao {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--fundo-suave, transparent);
+}
+.confirmar-exclusao p {
+  margin: 0 0 8px;
+}
 .aviso-checkin {
   background: var(--laranja-suave);
   border: 1px solid var(--laranja);

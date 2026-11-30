@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 from labflow_api import laudo_asseptico as laudo
 from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import disposicao, metadados_pdf
+from labflow_api import responsavel as responsavel_mod
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -40,6 +41,7 @@ class Uso(BaseModel):
 
 
 class Registro(Uso):
+    id: int | None = None  # para a Lixeira (excluir o dia)
     ct: str | None  # nulo = resultado pendente
     bl: str | None
     quem: str
@@ -97,8 +99,9 @@ def _sugestao(con: psycopg.Connection, dia: date) -> Uso:
 
 
 REGISTRO_SQL = """
-SELECT m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario), m.preenchido_em
-FROM app.material_asseptico m JOIN usuarios u ON u.id = m.preenchido_por LEFT JOIN app.credenciais c ON c.usuario_id = m.preenchido_por
+SELECT m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario), m.preenchido_em, m.id
+FROM app.material_asseptico m JOIN usuarios u ON u.id = coalesce(m.responsavel_id, m.preenchido_por)
+LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(m.responsavel_id, m.preenchido_por)
 WHERE m.dia = %s AND m.excluido_em IS NULL
 """
 
@@ -107,9 +110,9 @@ def _dia(con: psycopg.Connection, pessoa: PessoaLogada, dia: date) -> DiaDoMater
     linha = con.execute(REGISTRO_SQL, (dia,)).fetchone()
     registro = None
     if linha:
-        p, a, pl, m, ct, bl, quem, quando = linha
+        p, a, pl, m, ct, bl, quem, quando, registro_id = linha
         registro = Registro(
-            ponteiras=p, agua_diluicao=a, placas=pl, meios=m, ct=ct, bl=bl, quem=quem,
+            id=registro_id, ponteiras=p, agua_diluicao=a, placas=pl, meios=m, ct=ct, bl=bl, quem=quem,
             quando=quando.astimezone(FUSO).strftime("%d/%m %H:%M"),
         )
     recentes = [d for (d,) in con.execute("SELECT dia FROM app.material_asseptico WHERE excluido_em IS NULL ORDER BY dia DESC LIMIT 10")]
@@ -140,6 +143,7 @@ class Preenchimento(BaseModel):
     meios: str | None = Field(default=None, max_length=200)
     ct: str | None = Field(default=None, max_length=10)  # vazio = resultado pendente (lança depois)
     bl: str | None = Field(default=None, max_length=10)
+    responsavel_id: int | None = None  # Quem fez: pessoa ativa; sem isso, quem esta logado
 
 
 def _pagina_com_vaga(con: psycopg.Connection) -> int:
@@ -167,6 +171,7 @@ def preencher(
 ) -> DiaDoMaterial:
     """Grava (ou corrige) o dia; quem grava passa a ser o responsável pelo preenchimento."""
     _conferir_dia(con, dia)
+    responsavel = responsavel_mod.validar(con, pessoa.usuario_id, pedido.responsavel_id)
     valores = {campo: _juntar(getattr(pedido, campo)) for campo in CAMPOS}
     ct, bl = ("".join((pedido.ct or "").split()) or None), ("".join((pedido.bl or "").split()) or None)
     existe = con.execute("SELECT 1 FROM app.material_asseptico WHERE dia = %s AND excluido_em IS NULL", (dia,)).fetchone()
@@ -174,18 +179,19 @@ def preencher(
         con.execute(
             """
             UPDATE app.material_asseptico SET ponteiras = %(ponteiras)s, agua_diluicao = %(agua_diluicao)s, placas = %(placas)s,
-                   meios = %(meios)s, ct = %(ct)s, bl = %(bl)s, preenchido_por = %(quem)s, preenchido_em = clock_timestamp()
+                   meios = %(meios)s, ct = %(ct)s, bl = %(bl)s, preenchido_por = %(quem)s, responsavel_id = %(resp)s,
+                   preenchido_em = clock_timestamp()
             WHERE dia = %(dia)s AND excluido_em IS NULL
             """,
-            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "dia": dia},
+            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia},
         )
     else:
         con.execute(
             """
-            INSERT INTO app.material_asseptico (dia, ponteiras, agua_diluicao, placas, meios, ct, bl, preenchido_por, preenchido_em, pagina_id)
-            VALUES (%(dia)s, %(ponteiras)s, %(agua_diluicao)s, %(placas)s, %(meios)s, %(ct)s, %(bl)s, %(quem)s, clock_timestamp(), %(pagina)s)
+            INSERT INTO app.material_asseptico (dia, ponteiras, agua_diluicao, placas, meios, ct, bl, preenchido_por, responsavel_id, preenchido_em, pagina_id)
+            VALUES (%(dia)s, %(ponteiras)s, %(agua_diluicao)s, %(placas)s, %(meios)s, %(ct)s, %(bl)s, %(quem)s, %(resp)s, clock_timestamp(), %(pagina)s)
             """,
-            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "dia": dia, "pagina": _pagina_com_vaga(con)},
+            {**valores, "ct": ct, "bl": bl, "quem": pessoa.usuario_id, "resp": responsavel, "dia": dia, "pagina": _pagina_com_vaga(con)},
         )
     return _dia(con, pessoa, dia)
 
@@ -267,6 +273,7 @@ def _vencidas(con: psycopg.Connection, folhas) -> tuple[laudos.Guarda | None, se
 def _laudos(con: psycopg.Connection, pessoa: PessoaLogada) -> Laudos:
     folhas = con.execute(PAGINAS_SQL, (laudo.NOME_DO_MODELO,)).fetchall()
     guarda, fora = _vencidas(con, folhas)
+    agora = con.execute("SELECT clock_timestamp()").fetchone()[0]
     paginas = [
         Pagina(
             id=i, numero=n, linhas=q, capacidade=laudo.DIAS_POR_PAGINA, cheia=q >= laudo.DIAS_POR_PAGINA,
@@ -274,7 +281,7 @@ def _laudos(con: psycopg.Connection, pessoa: PessoaLogada) -> Laudos:
             de=de, ate=ate,
         )
         for i, n, em, por, q, de, ate in folhas
-        if (q > 0 or em is not None) and i not in fora  # vencida (prazo de guarda do modelo, 01/11): sai da lista
+        if (q > 0 or em is not None) and i not in fora and not laudos.fora_da_janela(agora, em)  # vencida (01/11) ou finalizada há mais de 30 dias (29/11): sai da lista
     ]
     paginas.sort(key=lambda p: (p.impresso, -p.id))
     modelo = con.execute("SELECT enviado_em FROM app.modelos_documento WHERE nome = %s", (laudo.NOME_DO_MODELO,)).fetchone()
@@ -300,6 +307,8 @@ async def enviar_modelo(
 ) -> Laudos:
     """O Admin envia o PDF oficial em branco (exportado do Word); fica no banco, nunca no Git."""
     pdf = await pedido.body()
+    if len(pdf) > laudos.MAXIMO_DO_MODELO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O PDF é grande demais (máximo de 8 MB).")
     try:
         pdf = laudo_esterilizacao.so_a_primeira_folha(pdf)
         laudo_esterilizacao.modelo_valido(pdf)
@@ -331,12 +340,12 @@ def baixar_pdf(
     _da_pagina(con, pagina_id)
     dias = [
         {"dia": d, "ponteiras": p, "agua_diluicao": a, "placas": pl, "meios": m, "ct": ct or "", "bl": bl or "",
-         "analista": nomes_laudo.no_pdf(con, laudo.NOME_DO_MODELO, pagina_id, d, laudo_esterilizacao.primeiro_nome(quem))}
+         "analista": nomes_laudo.no_pdf(con, laudo.NOME_DO_MODELO, pagina_id, d, [laudo_esterilizacao.primeiro_nome(quem)])}
         for d, p, a, pl, m, ct, bl, quem in con.execute(
             """
             SELECT m.dia, m.ponteiras, m.agua_diluicao, m.placas, m.meios, m.ct, m.bl, coalesce(u.nome, c.usuario)
-            FROM app.material_asseptico m JOIN usuarios u ON u.id = m.preenchido_por
-            LEFT JOIN app.credenciais c ON c.usuario_id = m.preenchido_por
+            FROM app.material_asseptico m JOIN usuarios u ON u.id = coalesce(m.responsavel_id, m.preenchido_por)
+            LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(m.responsavel_id, m.preenchido_por)
             WHERE m.pagina_id = %s AND m.excluido_em IS NULL ORDER BY m.dia
             """,
             (pagina_id,),
@@ -345,7 +354,7 @@ def baixar_pdf(
     modelo = con.execute("SELECT pdf FROM app.modelos_documento WHERE nome = %s", (laudo.NOME_DO_MODELO,)).fetchone()
     # finalizado: cada dia vazio com "-" e o traço no ciclo (modelo do Danyllo, 01/11; antes, um traço só na folha)
     pdf = laudo.gerar_pdf(dias, bytes(modelo[0]) if modelo else None, laudos.finalizada(con, pagina_id))
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"material-asseptico-{pagina_id}", f"material asseptico {pagina_id}", "pdf", "inline")})
+    return Response(metadados_pdf(pdf), media_type="application/pdf", headers={"Content-Disposition": disposicao(f"material-asseptico-{pagina_id}", f"material asseptico {pagina_id}", "pdf", "inline")})
 
 
 @roteador.post("/laudos/{pagina_id}/finalizar", response_model=Laudos)
@@ -386,13 +395,24 @@ def apagar_vencidas(
 @roteador.post("/laudos/{pagina_id}/apagar", response_model=Laudos)
 def apagar(
     pagina_id: int,
+    com_analises: bool = False,
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
     """Só o Admin (01/11, 082): a folha sai de vez; os dias dela ficam fora do laudo (continuam na tela)."""
     _da_pagina(con, pagina_id)
-    laudos.apagar(con, laudo.NOME_DO_MODELO, pagina_id)
+    laudos.apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, "Material asséptico", laudo.NOME_DO_MODELO, com_analises=com_analises)
     return _laudos(con, pessoa)
+
+
+@roteador.get("/laudos/{pagina_id}/apagar-previa", response_model=laudos.PreviaDaFolha)
+def apagar_previa(
+    pagina_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> laudos.PreviaDaFolha:
+    _da_pagina(con, pagina_id)
+    return laudos.previa_apagar_folha(con, pessoa.usuario_id, pagina_id)
 
 
 @roteador.delete("/laudos/{pagina_id}", response_model=Laudos)

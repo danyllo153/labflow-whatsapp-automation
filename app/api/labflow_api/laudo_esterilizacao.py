@@ -15,7 +15,6 @@ from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from labflow_api import nomes_laudo
 from labflow_api.rotas_turno import FUSO
 
 CAPACIDADE = 35  # linhas por página do laudo
@@ -46,7 +45,8 @@ SELECT min(e.feita_em), e.dia, (array_agg(trim(e.ciclo) ORDER BY e.feita_em, e.i
        array_agg(e.tipo ORDER BY e.feita_em, e.id), array_agg(e.meio ORDER BY e.feita_em, e.id),
        array_agg(e.descricao ORDER BY e.feita_em, e.id), bool_and(e.eficiente),
        array_agg(coalesce(u.nome, c.usuario) ORDER BY e.feita_em, e.id)
-FROM app.esterilizacoes e JOIN usuarios u ON u.id = e.feita_por LEFT JOIN app.credenciais c ON c.usuario_id = e.feita_por
+FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
+LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
 WHERE e.laudo_id = %s AND e.excluida_em IS NULL
 GROUP BY e.dia, lower(trim(e.ciclo)) ORDER BY min(e.feita_em), e.dia
 """
@@ -60,8 +60,8 @@ def linhas_da_pagina(con: psycopg.Connection, laudo_id: int) -> list[dict]:
         linhas.append(
             {
                 "data": primeira.astimezone(FUSO).date(), "dia": dia, "ciclo": ciclo, "material": " / ".join(materiais),
-                # o analista: quem foi escolhido para o dia (086); sem escolha, quem registrou (ou em branco, 26/11)
-                "eficiente": eficiente, "analista": nomes_laudo.no_pdf(con, "esterilizacao", laudo_id, dia, " / ".join(pessoas)),
+                # o Nome: sempre quem registrou o ciclo (o primeiro, se mais de um), sem a troca pelo nome do dia; o Visto fica em branco
+                "eficiente": eficiente, "analista": pessoas[0] if pessoas else "",
             }
         )
     return linhas
@@ -118,16 +118,30 @@ def _modelo_de_demonstracao() -> bytes:
     return saida.getvalue()
 
 
-def _caber(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, minimo: float = 5.0, fonte: str = "Helvetica") -> float:
+MINIMO_DA_LETRA = 6.5  # abaixo disso o texto não encolhe mais: é cortado com "…" dentro da célula (nunca vaza para a vizinha)
+
+
+def _caber(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, minimo: float = MINIMO_DA_LETRA, fonte: str = "Helvetica") -> float:
     while tamanho > minimo and c.stringWidth(texto, fonte, tamanho) > largura:
         tamanho -= 0.5
     return tamanho
 
 
+def caber_ou_cortar(c: canvas.Canvas, texto: str, largura: float, tamanho: float = 9.0, fonte: str = "Helvetica") -> tuple[str, float]:
+    """O texto e a letra que cabem na largura: encolhe até MINIMO_DA_LETRA e, se ainda passar (ou for uma palavra só enorme),
+    corta com "…". Nunca devolve texto mais largo que a célula."""
+    tamanho = _caber(c, texto, largura, tamanho, fonte=fonte)
+    if c.stringWidth(texto, fonte, tamanho) <= largura:
+        return texto, tamanho
+    while len(texto) > 1 and c.stringWidth(texto + "…", fonte, tamanho) > largura:
+        texto = texto[:-1]
+    return texto.rstrip() + "…", tamanho
+
+
 def _escrever(c: canvas.Canvas, texto: str, coluna: int, linha: int, centro: bool = True) -> None:
     esquerda, direita = COLUNAS_X[coluna], COLUNAS_X[coluna + 1]
     largura = direita - esquerda - 4
-    tamanho = _caber(c, texto, largura, min(11.0, ALTURA_DA_LINHA * 0.85), fonte="Times-Roman")  # a letra do papel (25/10)
+    texto, tamanho = caber_ou_cortar(c, texto, largura, min(11.0, ALTURA_DA_LINHA * 0.85), fonte="Times-Roman")  # a letra do papel (25/10)
     c.setFont("Times-Roman", tamanho)
     base = ALTURA - (TOPO_DAS_LINHAS + (linha + 1) * ALTURA_DA_LINHA) + (ALTURA_DA_LINHA - tamanho) / 2 + 0.8
     if centro:

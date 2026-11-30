@@ -1,3 +1,4 @@
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useEffect, useState } from "react";
 
 import { useSessao } from "../../sessao";
@@ -48,7 +49,8 @@ export const ABAS_DROPS = [
   ...ABAS_FINAIS,
 ];
 
-const nomeDo = (d: { navio: string | null; tanque: string; drop: string }) => `${d.navio ? `${d.navio} ` : ""}tanque ${d.tanque} · ${d.drop}`;
+const limparNavio = (navio: string) => navio.replace(/\s*\/\s*/g, "/"); // "042/ 26" vira "042/26"
+const nomeDo = (d: { navio: string | null; tanque: string; drop: string }) => `${d.navio ? `${limparNavio(d.navio)} ` : ""}tanque ${d.tanque} · ${d.drop}`;
 
 export default function Drops() {
   const { pessoa } = useSessao();
@@ -115,9 +117,9 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
     <div className="cartao">
       <h2>Drops para concluir</h2>
       <p className="texto-secundario">Marque os que estão ok e veja a prévia. Drop não ok: abra o desvio pelo botão da linha.</p>
-      <ul className="lista-marcavel">
+      <ul className="lista-marcavel lista-drops">
         {pode && (
-          <li>
+          <li className="lista-todos">
             <label>
               <input type="checkbox" onChange={() => (m.todos(drops.map((d) => d.drop_id)), g.voltar())} /> <strong>Todos</strong>
             </label>
@@ -127,8 +129,8 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
           <li key={d.drop_id}>
             <label>
               {pode && <input type="checkbox" checked={m.tem(d.drop_id)} onChange={() => (m.alternar(d.drop_id), g.voltar())} />}
-              <span>{nomeDo(d)}</span>
-              <span className="texto-secundario"> · coleta {dm(d.data_coleta)} · prevista {dm(d.prevista)}</span>{" "}
+              <span title={nomeDo(d)}>{nomeDo(d)}</span>
+              <span className="texto-secundario" title={`coleta ${dm(d.data_coleta)} · prevista ${dm(d.prevista)}`}> · coleta {dm(d.data_coleta)} · prevista {dm(d.prevista)}</span>{" "}
               <span className={classeDaSituacao(d.situacao)}>{d.situacao}</span>
             </label>
             {pode && (
@@ -146,6 +148,7 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
                 Abrir desvio
               </button>
             )}
+            {pode && <BotaoExcluir tipo="drops" id={d.drop_id} oQue={`o drop ${nomeDo(d)}`} aoExcluir={aoGravar} />}
           </li>
         ))}
       </ul>
@@ -208,6 +211,7 @@ function DesvioAberto({ d, pode, aoGravar }: { d: Desvio; pode: boolean; aoGrava
             >
               Fechar o desvio
             </button>
+            <BotaoExcluir tipo="desvios_drop" id={d.desvio_id} oQue={`o desvio de ${nomeDo(d)}`} aoExcluir={aoGravar} />
           </div>
         </>
       )}

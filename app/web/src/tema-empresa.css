@@ -1,0 +1,1124 @@
+/*
+ * Visual "azul e laranja" (28/11), claro e escuro. Carregado POR ÚLTIMO (depois de desktop.css): só cores, fonte, raios,
+ * bordas e densidade de tabela. Não muda logo, ícones do menu, bolinhas das análises, rotas, regras nem permissões.
+ * São só cores (sem nome de empresa): azul #101956, azul escuro #080E38, laranja #FF7701 como destaque.
+ * As cores da instalação (marca.json: cor_principal e cor_secundária) continuam valendo por cima (ver marca.ts).
+ * Fonte: Source Sans 3 (licença OFL, ver fontes/OFL-SourceSans3.txt), incluída no app: não precisa de internet.
+ */
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fontes/source-sans-3-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --fonte: "Source Sans 3", "Segoe UI", Roboto, Arial, sans-serif;
+  --fonte-numero: var(--fonte);
+  --raio: 6px;
+  --raio-cartao: 10px;
+  --fs-corpo: 14.5px;
+  --fs-tabela: 13.5px;
+  --tema-laranja: #ff7701;
+  --tema-laranja-escuro: #d96300;
+}
+
+/* ============================= CLARO ============================= */
+:root[data-tema="claro"],
+:root:not([data-tema="escuro"]) {
+  --fundo: #eff0f2;
+  --cartao: #ffffff;
+  --texto: #141b3d;
+  --texto-titulo: #141b3d;
+  --texto-secundario: #566277; /* o cinza azulado da marca (#6b798e) escurecido: 6,1:1 no branco (AA) */
+  --borda: #dcdfe6;
+  --linha-suave: #e7e9ef;
+  --cabecalho-tabela: #f7f8fb;
+  --zebra: #fafbfc;
+  --laranja: #ff7701;
+  --laranja-suave: #fff1e0;
+  --acao: #101956;
+  --acao-botao: #101956;
+  --acao-escura: #080e38;
+  --acao-fundo: #e8eaf3;
+  --acao-marinho: #101956;
+  --acao-texto: #ffffff;
+  --link: #27307a;
+  --ok: #2e9a57;
+  --ok-texto: #1c6e3a;
+  --ok-fundo: #e2f3e8;
+  --nao-ok: #d0392b;
+  --nao-ok-texto: #a5281a;
+  --nao-ok-fundo: #fbe3df;
+  --pendente-texto: #7a5700;
+  --pendente-fundo: #fff3d6;
+  --no-prazo-texto: #24497a;
+  --no-prazo-fundo: #e6eef8;
+  --campo-fundo: #ffffff;
+  --campo-borda: #cdd2de;
+  --sombra-cartao: none;
+  --anel: 0 0 0 3px rgba(255, 119, 1, 0.3);
+  --cartao-borda: 1px solid #dcdfe6;
+  --grupo-borda: #27307a;
+  /* menu lateral azul */
+  --menu-fundo: #101956;
+  --menu-texto: #dce0ef;
+  --menu-texto-ativo: #ffffff;
+  --menu-ativo-fundo: rgba(255, 255, 255, 0.12);
+  --menu-marca: #ff7701;
+  --menu-secao-texto: rgba(255, 255, 255, 0.62);
+  --menu-borda: transparent;
+  /* topo branco */
+  --tema-topo-fundo: #ffffff;
+  --tema-topo-borda: #dcdfe6;
+  --topo-fundo: #ffffff;
+  --topo-campo: #f1f2f6;
+  --topo-texto: #141b3d;
+  --topo-texto-suave: #566277;
+  --topo-linha: #dcdfe6;
+  --topo-icone-tema: #d96300;
+  /* medidores da Média por turno (azul = análises, verde-azulado = esterilizações; trilho discreto) */
+  --medidor-analises: #2438a8;
+  --medidor-esterilizacoes: #1a9a92;
+  --medidor-trilho: #d5dae6;
+}
+
+/* ============================= ESCURO ============================= */
+:root[data-tema="escuro"] {
+  --fundo: #161a21;
+  --cartao: #1e232c;
+  --texto: #e6e9ee;
+  --texto-titulo: #ffffff;
+  --texto-secundario: #a9b1bf; /* 8,2:1 no cartão */
+  --borda: #313946;
+  --linha-suave: #272e39;
+  --cabecalho-tabela: #252b36;
+  --zebra: #212630;
+  --laranja: #ff7701;
+  --laranja-suave: #3a2410;
+  --acao: #5865e0; /* fundo de chips e ícones com texto branco (4,8:1); o texto azul claro usa --link */
+  --acao-botao: #3a47b0;
+  --acao-escura: #2f3b9c;
+  --acao-fundo: #2a3243;
+  --acao-marinho: #2a3243;
+  --acao-texto: #ffffff;
+  --link: #b4bdff;
+  --ok: #3fbf72;
+  --ok-texto: #7fdca6;
+  --ok-fundo: #123d2b;
+  --nao-ok: #ff6b5c;
+  --nao-ok-texto: #ffa397;
+  --nao-ok-fundo: #4a1f26;
+  --pendente-texto: #f7cd68;
+  --pendente-fundo: #3d3411;
+  --no-prazo-texto: #93c7ff;
+  --no-prazo-fundo: #212e44;
+  --campo-fundo: #14181f;
+  --campo-borda: #3d4655;
+  --sombra-cartao: none;
+  --anel: 0 0 0 3px rgba(255, 119, 1, 0.45);
+  --cartao-borda: 1px solid #313946;
+  --grupo-borda: #7787a6;
+  --menu-fundo: #10141a;
+  --menu-texto: #d5daee;
+  --menu-texto-ativo: #ffffff;
+  --menu-ativo-fundo: rgba(255, 255, 255, 0.1);
+  --menu-marca: #ff7701;
+  --menu-secao-texto: rgba(255, 255, 255, 0.6);
+  --menu-borda: #242b36;
+  --tema-topo-fundo: #181d25;
+  --tema-topo-borda: #313946;
+  --topo-fundo: #181d25;
+  --topo-campo: #252b36;
+  --topo-texto: #e6e9ee;
+  --topo-texto-suave: #a9b1bf;
+  --topo-linha: #313946;
+  --topo-icone-tema: #ffb066;
+  --medidor-analises: #6e86ff;
+  --medidor-esterilizacoes: #38d0c5;
+  --medidor-trilho: #3b4556;
+}
+
+@media (min-width: 900px) {
+  :root[data-tema="claro"] {
+    --texto: #141b3d;
+    --texto-titulo: #141b3d;
+    --texto-secundario: #566277;
+    --menu-texto: #dce0ef;
+    --menu-texto-ativo: #ffffff;
+    --menu-secao-texto: rgba(255, 255, 255, 0.62);
+    --topo-texto: #141b3d;
+    --topo-texto-suave: #566277;
+  }
+}
+
+/* ---------------------------- base ---------------------------- */
+body {
+  font-size: var(--fs-corpo);
+  background: var(--fundo);
+  color: var(--texto);
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 2px solid var(--tema-laranja);
+  outline-offset: 2px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid #ffc58f;
+  border-color: var(--tema-laranja);
+  box-shadow: none;
+}
+
+:root[data-tema="escuro"] input:focus,
+:root[data-tema="escuro"] select:focus,
+:root[data-tema="escuro"] textarea:focus {
+  outline-color: var(--tema-laranja);
+}
+
+/* ---------------------------- menu lateral azul ---------------------------- */
+:root .menu-lateral {
+  background: var(--menu-fundo);
+  color: var(--menu-texto);
+  border-right: 1px solid var(--menu-borda);
+}
+
+:root .menu-lateral-topo {
+  display: block;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+}
+
+:root .menu-lateral-topo .marca {
+  display: block;
+  color: #fff;
+}
+
+:root .menu-lateral-topo .marca-nome {
+  color: #fff;
+  font-weight: 700;
+}
+
+/* logo branca no menu azul; sem ela, a logo normal numa pastilha branca para ler bem */
+:root .menu-lateral-topo .marca-logo.marca-logo-imagem {
+  display: block;
+  width: 118px;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+  object-position: left center;
+}
+
+:root .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+  width: 132px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+:root .menu-lateral-topo .marca-com-nome {
+  display: block;
+}
+
+.marca-app {
+  display: block;
+}
+
+.marca-app-nome {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #fff;
+}
+
+.marca-app-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.8;
+  color: #fff;
+}
+
+.marca-traco {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--tema-laranja);
+}
+
+:root .menu-lateral .marca-logo svg {
+  color: #fff;
+}
+
+:root .menu-navegacao .item-menu,
+:root .menu-navegacao .menu-grupo-botao {
+  color: var(--menu-texto);
+}
+
+:root .menu-navegacao .item-menu.active {
+  background: var(--menu-ativo-fundo);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--menu-marca);
+}
+
+:root[data-tema="claro"] .menu-navegacao .item-menu:hover,
+:root[data-tema="claro"] .menu-filho:hover,
+:root .menu-navegacao .item-menu:hover,
+:root .menu-filho:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+:root .menu-filho {
+  color: var(--menu-texto);
+}
+
+:root[data-tema="claro"] .menu-filho.active,
+:root .menu-filho.active {
+  background: var(--menu-ativo-fundo);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--menu-marca);
+}
+
+:root[data-tema="claro"] .menu-grupo.com-ativo > .menu-grupo-botao,
+:root .menu-grupo.com-ativo > .menu-grupo-botao {
+  color: #fff;
+  font-weight: 700;
+}
+
+:root .menu-lateral .menu-secao,
+:root[data-tema="claro"] .menu-lateral .menu-secao {
+  color: var(--menu-secao-texto);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+:root .menu-lateral .menu-secao-link,
+:root[data-tema="claro"] .menu-lateral .menu-secao-link {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+:root .menu-navegacao .item-menu:focus-visible,
+:root .menu-filho:focus-visible {
+  outline: 2px solid var(--tema-laranja);
+  outline-offset: -2px;
+}
+
+/* bolinhas coloridas das análises: ganham um aro claro para aparecer no fundo azul (cor continua a da análise) */
+:root .menu-bolinha {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+
+/* números (contadores) do menu */
+:root .menu-lateral .menu-contador,
+:root .menu-lateral .etiqueta-breve {
+  color: #fff;
+}
+
+/* ---------------------------- topo branco ---------------------------- */
+:root .moldura header.topo-celular {
+  background: var(--tema-topo-fundo);
+  border-bottom: 1px solid var(--tema-topo-borda);
+  box-shadow: none;
+  color: var(--topo-texto);
+}
+
+:root .moldura .topo-celular .busca-rapida,
+:root .moldura .topo-celular .busca-rapida input {
+  background: var(--topo-campo);
+  color: var(--topo-texto);
+}
+
+:root .moldura .topo-celular .busca-rapida {
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+:root[data-tema="claro"] .moldura .topo-celular .marca,
+:root[data-tema="claro"] .moldura .topo-celular .marca-nome {
+  color: var(--topo-texto);
+}
+
+/* o topo (celular) é claro: a logo branca não vale ali, só no menu; sem imagem branca, fica a logo normal */
+:root .moldura .topo-celular .marca-logo.marca-logo-imagem {
+  background: transparent;
+}
+
+/* ---------------------------- cartões ---------------------------- */
+:root .cartao {
+  background: var(--cartao);
+  border: var(--cartao-borda);
+  border-radius: var(--raio-cartao);
+  box-shadow: none;
+}
+
+.cartao-azul,
+:root[data-tema="escuro"] .cartao-azul {
+  background: var(--acao-marinho);
+  border-color: transparent;
+}
+
+/* ---------------------------- tabelas compactas ---------------------------- */
+:root table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  background: var(--cabecalho-tabela);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root table td {
+  border-bottom-color: var(--borda);
+}
+
+:root table th {
+  border-bottom: 1px solid var(--borda);
+}
+
+:root table tr:hover td {
+  background: var(--zebra);
+}
+
+@media (min-width: 900px) {
+  :root .cartao table th,
+  :root .cartao table td {
+    padding: 7px 8px;
+  }
+}
+
+/* ---------------------------- etiquetas (fundo suave, sem borda) ---------------------------- */
+:root .etiqueta {
+  border: none;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root .etiqueta-ok {
+  background: var(--ok-fundo);
+  color: var(--ok-texto);
+}
+
+:root .etiqueta-nao-ok {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+}
+
+:root .etiqueta-pendente {
+  background: var(--pendente-fundo);
+  color: var(--pendente-texto);
+}
+
+:root .etiqueta-neutra {
+  background: var(--linha-suave);
+  color: var(--texto-secundario);
+}
+
+:root .etiqueta-no-prazo {
+  background: var(--no-prazo-fundo);
+  color: var(--no-prazo-texto);
+}
+
+:root[data-tema="claro"] .etiqueta-pendente,
+:root[data-tema="claro"] .estatistica-detalhe.tom-pendente {
+  color: var(--pendente-texto);
+}
+
+:root[data-tema="claro"] .etiqueta-no-prazo {
+  color: var(--no-prazo-texto);
+}
+
+/* ---------------------------- botões ---------------------------- */
+:root .botao-principal,
+:root .botao.botao-principal {
+  background: var(--acao-botao);
+  border-color: var(--acao-botao);
+  color: var(--acao-texto);
+}
+
+:root .botao-principal:hover:not(:disabled) {
+  background: var(--acao-escura);
+  border-color: var(--acao-escura);
+}
+
+:root .botao-secundario {
+  background: var(--cartao);
+  border: 1px solid var(--acao);
+  color: var(--acao);
+}
+
+:root[data-tema="claro"] .botao-secundario {
+  color: var(--acao);
+}
+
+:root .botao-secundario:hover:not(:disabled) {
+  background: var(--acao-fundo);
+}
+
+:root .botao-perigo {
+  background: var(--tema-laranja);
+  border-color: var(--tema-laranja);
+  color: #141b3d;
+}
+
+:root .botao-perigo:hover:not(:disabled) {
+  background: var(--tema-laranja-escuro);
+  border-color: var(--tema-laranja-escuro);
+}
+
+/* ---------------------------- abas: sublinhado laranja ---------------------------- */
+:root .abas-app button,
+:root .abas-app a {
+  color: var(--texto-secundario);
+}
+
+:root .abas-app button:hover,
+:root .abas-app a:hover {
+  color: var(--texto);
+}
+
+:root .abas-app button[aria-current="page"],
+:root .abas-app a[aria-current="page"] {
+  color: var(--texto-titulo);
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 var(--tema-laranja);
+}
+
+/* faixa do turno e avisos */
+:root .faixa-demonstracao {
+  background: var(--laranja-suave);
+  border-color: var(--tema-laranja);
+}
+
+/* ---------------------------- escuro: ajustes pontuais ---------------------------- */
+:root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+  background: #ffffff;
+}
+
+:root[data-tema="escuro"] .marca-logo-entrar {
+  box-sizing: content-box;
+  width: auto;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+/* ---------------------------- escuro: mesma leitura do claro no computador (14px nos textos, 13px nos rótulos) ---------------------------- */
+@media (min-width: 900px) {
+
+  /* menu lateral: itens em 14px e peso 500 */
+  :root[data-tema="escuro"] .menu-lateral .item-rotulo,
+  :root[data-tema="escuro"] .menu-lateral .menu-filho-nome {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .menu-secao,
+  :root[data-tema="escuro"] .menu-lateral .etiqueta-breve {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .etiqueta-breve {
+    white-space: nowrap;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral .menu-secao-link {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* texto corrido: 14px e peso 500 */
+  :root[data-tema="escuro"] .texto-secundario,
+  :root[data-tema="escuro"] .vazio-tabela,
+  :root[data-tema="escuro"] .saudacao-topo span,
+  :root[data-tema="escuro"] .aviso-turno-faixa,
+  :root[data-tema="escuro"] .aviso-turno-faixa a,
+  :root[data-tema="escuro"] .relogio-detalhe,
+  :root[data-tema="escuro"] .voltar a,
+  :root[data-tema="escuro"] .cartao:not(.cartao-azul) p,
+  :root[data-tema="escuro"] .cartao:not(.cartao-azul) li {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  /* rótulos, números pequenos e legendas: 13px e peso 500 ou mais */
+  :root[data-tema="escuro"] .cartao small,
+  :root[data-tema="escuro"] .atualizado,
+  :root[data-tema="escuro"] .contador,
+  :root[data-tema="escuro"] .abas-contador,
+  :root[data-tema="escuro"] .chip-equipe,
+  :root[data-tema="escuro"] .estatistica-titulo,
+  :root[data-tema="escuro"] .estatistica-detalhe,
+  :root[data-tema="escuro"] .etiqueta {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* abas, botões pequenos e o aviso do turno: peso 500 ou 600, 14px */
+  :root[data-tema="escuro"] .abas-app button,
+  :root[data-tema="escuro"] .botao-pequeno,
+  :root[data-tema="escuro"] .botao-arquivo {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+/* a placa creme que o tema escuro antigo punha atrás da logo sai: a logo branca já aparece bem no azul escuro */
+@media (min-width: 900px) {
+  :root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem.marca-logo-branca {
+    box-sizing: border-box;
+    width: 118px;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  :root[data-tema="escuro"] .menu-lateral-topo .marca-logo.marca-logo-imagem:not(.marca-logo-branca) {
+    box-sizing: border-box;
+    width: 132px;
+    height: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+}
+
+/* ---------------------------- pílulas do dia (Turno): fundo suave, sem borda, como as etiquetas ---------------------------- */
+:root .pilula-do-dia {
+  border: none;
+  background: var(--linha-suave);
+  color: var(--texto);
+  font-weight: 600;
+}
+
+:root .pilula-do-dia:hover {
+  background: var(--acao-fundo);
+  color: var(--link);
+}
+
+:root .pilula-do-dia.com-atraso {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+}
+
+:root .pilula-do-dia.com-atraso b {
+  color: var(--nao-ok-texto);
+}
+
+/* Normal | Stress: a divisão entre os grupos em azul (o laranja fica para destaque), 2 px */
+:root .tabela-normal-stress th.inicio-de-grupo,
+:root .tabela-normal-stress td.inicio-de-grupo {
+  border-left: 2px solid var(--grupo-borda);
+}
+
+/* estado de cada etapa: fundo suave, sem borda (igual às etiquetas) */
+:root .estado-para_ler {
+  background: var(--linha-suave);
+  color: var(--texto-secundario);
+}
+
+:root .estado-em_analise {
+  background: var(--pendente-fundo);
+  color: var(--pendente-texto);
+}
+
+:root .estado-atrasado {
+  background: var(--nao-ok-fundo);
+  color: var(--nao-ok-texto);
+  border: none;
+}
+
+:root[data-tema="escuro"] .botao-secundario {
+  border-color: var(--link);
+  color: var(--link);
+}
+
+/* ======================= Auditoria de cliques (28/11): só visual, sem mudar comportamento ======================= */
+
+/* 2. o dia escolhido (Hoje) do seletor de dias: texto legível sobre o fundo de destaque, nos dois temas */
+:root[data-tema] .dias-material .botao-secundario[aria-pressed="true"] {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: #ffffff;
+}
+
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"] {
+  color: #0b1724;
+}
+
+/* 3. Meios e lotes: o "Já passa a ser o lote em uso" tem folga em cima do botão Cadastrar lote */
+:root .conteudo .lote-em-uso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 16px;
+  white-space: nowrap;
+}
+
+/* 4. tabelas de Resultados (e qualquer cartão com tabela larga): rolam dentro do cartão, não a página inteira */
+:root .conteudo .cartao:has(table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 5. Drops > Para concluir: uma coluna, o nome do navio quebra em vez de cortar, "Todos" fora da grade */
+:root .conteudo .lista-marcavel.lista-drops {
+  grid-template-columns: 1fr;
+}
+
+:root .conteudo .lista-marcavel.lista-drops label {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+:root .conteudo .lista-marcavel.lista-drops label > span:first-of-type,
+:root .conteudo .lista-marcavel.lista-drops label > .texto-secundario {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+:root .conteudo .lista-marcavel.lista-drops li {
+  height: auto;
+}
+
+/* 6. Início: os cartões da mesma linha não se esticam para encher o vazio do vizinho */
+:root .conteudo .inicio-linha-star {
+  align-items: start;
+}
+
+/* 7. popover da conta: altura do conteúdo, sem vazio embaixo, um pouco mais afastado do avatar */
+:root .menu-conta {
+  height: auto;
+  min-height: 0;
+  top: calc(100% + 8px);
+}
+
+:root .botao-avatar:focus-visible {
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* 8. "Salvar (n)" no escuro: texto escuro sobre o verde claro (contraste acima de 4,5:1) */
+:root[data-tema="escuro"] .botao.botao-registrar {
+  color: #06210f;
+}
+
+/* 9. menu lateral: rótulo longo com reticências (o nome inteiro está no title); a rolagem do menu fica visível */
+:root .menu-navegacao .item-rotulo {
+  min-width: 0;
+}
+
+:root .menu-navegacao .item-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .menu-navegacao {
+  scrollbar-width: thin;
+}
+
+/* 10. Meios e lotes: o nome do meio centralizado no botão; PDA mais escuro no tema claro */
+:root .conteudo .cartao-meio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-tema="claro"] .meio-pda .nome-do-meio {
+  color: #8a5f00;
+}
+
+/* 11. contador das abas e ícone de ação no escuro: texto escuro sobre o fundo claro */
+:root[data-tema="escuro"] .abas-contador {
+  color: #1a0b0b;
+}
+
+:root[data-tema="escuro"] .botao-icone,
+:root[data-tema="escuro"] .botao-icone svg {
+  color: var(--texto);
+}
+
+/* 12. botão desabilitado no escuro com borda e texto legíveis; observação do Não ok com largura útil */
+:root[data-tema="escuro"] .botao:disabled {
+  opacity: 1;
+  border: 1px solid var(--borda);
+  color: var(--texto-secundario);
+}
+
+:root .conteudo .nao-ok-obs {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+/* 6b. cartão azul-marinho "Concluído na semana" (Início): no tema claro a regra geral do cartão deixava o fundo branco com texto branco */
+:root .cartao.cartao-azul,
+:root[data-tema] .cartao.cartao-azul {
+  background: var(--acao-marinho);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* 11b. contador da aba ativa e avatar claro no escuro: texto escuro sobre o fundo claro (contraste acima de 4,5:1) */
+:root[data-tema="escuro"] .abas-app button[aria-current="page"] .abas-contador,
+:root[data-tema="escuro"] .abas-app button .abas-contador {
+  color: #1a0b0b;
+}
+
+:root[data-tema="escuro"] .avatar.avatar-claro {
+  background: var(--acao);
+  color: var(--acao-texto);
+}
+
+/* 7b. popover da conta: "Trocar de pessoa" / "Sair" saía branco sobre o cartão branco (o "vazio" embaixo de "Minha conta") */
+:root .moldura .topo-icones .menu-conta button {
+  background: transparent;
+  color: var(--texto);
+}
+
+:root .moldura .topo-icones .menu-conta button:hover {
+  background: var(--acao-fundo);
+}
+
+/* 6c. gráfico da semana (Início): sem o vazio no meio do cartão */
+:root .grafico-semana .linha-da-semana {
+  flex: 0 0 96px;
+  min-height: 96px;
+}
+
+/* aviso do laudo sem o modelo oficial enviado (sai numa tabela de demonstração) */
+:root .aviso-modelo {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--tema-laranja, #f59e0b);
+  border-radius: 6px;
+  background: var(--pendente-fundo, #fff4dc);
+  color: var(--pendente-texto, #6b4300);
+  font-weight: 600;
+}
+
+/* Esterilização > Ciclos: o "Quem fez" ao lado do Salvar, sem atropelar em 1366 nem em 1920 */
+:root .conteudo .linha-ciclo .campo-quem-fez {
+  flex: 0 1 220px;
+  min-width: 160px;
+}
+
+/* "Quem fez" ao lado do Salvar (esterilização, material asséptico, branco do dia): alinhado pela base dos botões */
+:root .conteudo .botoes-lado:has(.campo-quem-fez) {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+/* Recebimento FCOJ > Registrar: Lotes | Recebido em | Compostas | Caixa na mesma linha (o Caixa é curto) */
+@media (min-width: 900px) {
+  :root .conteudo .linha-formulario.linha-recebimento {
+    grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr) minmax(140px, 1fr) minmax(100px, 0.6fr);
+    max-width: 900px;
+  }
+
+  :root .conteudo .linha-formulario.linha-recebimento > .campo-largo {
+    grid-column: auto;
+  }
+}
+
+/* ---- Lixeira: confirmação de exclusão (29/11) ------------------------------------------------------------------------ */
+/* em lista: ocupa a linha inteira embaixo do item (não espreme o texto nem deixa buraco na vizinha) */
+:root .confirmar-exclusao {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root li:has(> .confirmar-exclusao) {
+  grid-column: 1 / -1;
+  flex-wrap: wrap !important;
+  height: auto;
+}
+/* botões do tamanho dos das outras telas (32 px) */
+:root .confirmar-exclusao .botoes-lado .botao {
+  min-height: 32px !important;
+  height: 32px;
+  padding: 0 12px;
+  flex: 0 0 auto;
+  min-width: 96px;
+}
+/* em tabela: o invólucro tem largura zero (não alarga a tabela) e a pergunta fica à vista mesmo se a tabela rolar de lado */
+.confirmar-na-tabela {
+  width: 0;
+  min-width: 100%;
+}
+:root .tabela-rolavel .confirmar-exclusao {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: min(560px, calc(100vw - 72px));
+}
+/* o link "Excluir" no escuro com contraste AA */
+.link-excluir {
+  color: var(--acao);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) .link-excluir {
+    color: #9ccaf8;
+  }
+}
+:root[data-tema="escuro"] .link-excluir {
+  color: #9ccaf8;
+}
+/* Lixeira: avisos dentro do cartão e sucesso como os outros avisos */
+.lixeira .aviso-restaurado {
+  padding: 10px 12px;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+
+/* Corrigir (29/11) e o Arquivo paginado */
+.corrigir-registro {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+:root li:has(> .corrigir-registro) {
+  flex-wrap: wrap !important;
+  grid-column: 1 / -1;
+}
+:root .tabela-rolavel .corrigir-registro {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: min(720px, calc(100vw - 72px));
+}
+.aviso-folha-finalizada {
+  flex: 0 0 100%;
+  margin: 4px 0 0;
+}
+.paginacao-arquivo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* ---- Auditoria de cliques (29/11): corrigir, relatório diário e escuro fosco ----------------------------------------------- */
+:root .campo-largo {
+  flex: 1 1 100%;
+}
+:root .conteudo .corrigir-registro textarea {
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--campo-borda, var(--borda));
+  border-radius: 8px;
+  background: var(--campo-fundo, var(--cartao));
+  color: var(--texto);
+}
+:root .relatorio-diario-excel a.botao {
+  text-decoration: none;
+}
+:root .relatorio-diario-excel button.botao:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+/* "Reimprimir" e as outras ações da folha não encostam no limite: a linha quebra em vez de apertar */
+:root .laudo-esterilizacao .linha-turno {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+/* a recusa em vermelho no tema claro com contraste AA */
+:root:not([data-tema="escuro"]) .mensagem-erro {
+  color: #b42318;
+}
+
+:root[data-tema="escuro"] {
+  --selecionado-fundo: #3d4d6b;
+  --selecionado-borda: #7f92b5;
+  --cor-analises: #7f92b5;
+  --grafico-neutro: #7f92b5;
+}
+/* o que está selecionado, no tom ardósia (sem o azul saturado) */
+:root[data-tema="escuro"] .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .botao-secundario[aria-pressed="true"],
+:root[data-tema="escuro"] .pilula[aria-pressed="true"],
+:root[data-tema="escuro"] .seletor-de-tabela button[aria-pressed="true"],
+:root[data-tema="escuro"] .seletor-segmentado button[aria-pressed="true"],
+:root[data-tema="escuro"] .cartao-agua .botao[aria-pressed="true"],
+:root[data-tema="escuro"] .coleta-agua-nova .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .lancar-app .botao-tipo[aria-pressed="true"],
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"],
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"]:hover,
+:root[data-tema="escuro"] .dias-material .botao-secundario[aria-pressed="true"]:focus {
+  background: var(--selecionado-fundo) !important;
+  border-color: var(--selecionado-borda) !important;
+  color: #ffffff !important;
+}
+:root[data-tema="escuro"] .caixa-cartao[aria-pressed="true"] {
+  outline-color: var(--selecionado-borda);
+}
+/* links de ação e botões desabilitados com contraste AA no escuro */
+:root[data-tema="escuro"] .link-botao,
+:root[data-tema="escuro"] .acoes-linha .link-botao,
+:root[data-tema="escuro"] .acoes-celula .link-botao {
+  color: #9ccaf8;
+}
+:root[data-tema="escuro"] .botao:disabled,
+:root[data-tema="escuro"] .botao-perigo:disabled,
+:root[data-tema="escuro"] .botao-principal:disabled,
+:root[data-tema="escuro"] .botao-secundario:disabled,
+:root[data-tema="escuro"] .botao-simples:disabled {
+  background: #272e39;
+  border-color: #3d4655;
+  color: #b5bdca;
+  opacity: 1;
+}
+:root[data-tema="escuro"] .botao[aria-pressed="true"],
+:root[data-tema="escuro"] .botao-simples[aria-pressed="true"],
+:root[data-tema="escuro"] button[aria-pressed="true"].botao-simples {
+  background: var(--selecionado-fundo) !important;
+  border-color: var(--selecionado-borda) !important;
+  color: #ffffff !important;
+}
+:root[data-tema="escuro"] .meio-osa .nome-do-meio {
+  color: #ff8f8f;
+}
+:root[data-tema="escuro"] .meio-pda .nome-do-meio {
+  color: #f0c34d;
+}
+:root[data-tema="escuro"] .meio-wort .nome-do-meio {
+  color: #6fd68a;
+}
+/* títulos dos blocos do relatório do dia: texto legível (a cor da família fica na barra do lado) */
+:root[data-tema="escuro"] .bloco-relatorio > h2,
+:root[data-tema="escuro"] .cartao.bloco-relatorio > h2,
+:root[data-tema="escuro"] .bloco-relatorio .secao-relatorio h3 {
+  color: var(--texto-titulo);
+}
+:root .corrigir-registro .linha-formulario:has(.campo-largo) {
+  display: block;
+}
+:root .corrigir-registro .campo-largo {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+}
+
+/* ---- Rótulo + campo + botão na mesma linha (29/11) ------------------------------------------------------------------
+   Vale para toda linha em que um botão fica ao lado de um campo (Salvar o dia, Itens do ciclo, Localizar caixa/Buscar,
+   Filtrar, Gerar...): o botão desce até a base dos campos e tem a mesma altura do campo e do select. Uma regra só, pela
+   estrutura (pai que tem .campo e botão como filhos diretos), em vez de ajuste tela por tela. */
+:root {
+  --h-linha: 44px; /* celular: dedo */
+}
+
+@media (min-width: 900px) {
+  :root {
+    --h-linha: var(--h-campo);
+  }
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) {
+  align-items: flex-end;
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > .campo {
+  margin-bottom: 0;
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > :is(.botao, .botao-secundario, .botao-link),
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > .campo :is(input:not([type="checkbox"], [type="radio"]), select) {
+  box-sizing: border-box;
+  height: var(--h-linha);
+  min-height: var(--h-linha);
+}
+
+:root .conteudo :is(div, form, fieldset):has(> .campo):has(> :is(.botao, .botao-secundario, .botao-link)) > :is(.botao, .botao-secundario, .botao-link) {
+  margin-bottom: 0;
+  margin-top: 0;
+  padding-block: 0;
+  align-self: flex-end;
+}
+
+/* ---- Ícones dos materiais da esterilização (29/11): mesmo traço, mesma cor do tema, parte "duo" em laranja suave ----- */
+:root .icone-material {
+  color: var(--texto);
+}
+
+:root .icone-material .duo {
+  fill: var(--tema-laranja);
+  fill-opacity: 0.3;
+  stroke: none;
+}
+
+:root .icone-material .ponto {
+  fill: currentColor;
+  stroke: none;
+}
+
+:root .botao-material[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tema-laranja) 14%, var(--cartao));
+  border-color: var(--tema-laranja);
+  box-shadow: inset 0 0 0 1px var(--tema-laranja);
+}
+
+:root .botao-material[aria-pressed="true"] .icone-material {
+  color: var(--tema-laranja-escuro);
+}
+
+:root .botao-material[aria-pressed="true"] .icone-material .duo {
+  fill-opacity: 0.38;
+}
+
+:root[data-tema="escuro"] .botao-material[aria-pressed="true"] .icone-material {
+  color: var(--tema-laranja);
+}

@@ -271,6 +271,7 @@ function NovaPessoaPeloNome({ aoTerminar }: { aoTerminar: () => void }) {
             Nome
             <input value={nome} maxLength={40} onChange={(e) => setNome(e.target.value)} />
           </label>
+          <p className="texto-secundario">{nome.length}/40 letras</p>
           <div className="botoes-lado">
             <button type="submit" className="botao botao-principal">
               Continuar

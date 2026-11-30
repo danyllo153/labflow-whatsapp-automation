@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from labflow_api import laudo_esterilizacao as laudo
 from labflow_api import laudos
 from labflow_api.dependencias import PessoaLogada, obter_conexao
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -63,9 +63,10 @@ def _laudos(con: psycopg.Connection, pessoa: PessoaLogada) -> Laudos:
     paginas = []
     folhas = con.execute(PAGINAS_SQL).fetchall()
     guarda, fora = _vencidas(con, folhas)
+    agora = con.execute("SELECT clock_timestamp()").fetchone()[0]
     for id_, numero, impresso_em, impresso_por, linhas, de, ate in folhas:
-        if id_ in fora:
-            continue  # passou do prazo de guarda do modelo (01/11): sai da lista
+        if id_ in fora or laudos.fora_da_janela(agora, impresso_em):
+            continue  # passou do prazo de guarda do modelo (01/11) ou do Arquivo de 30 dias (29/11): sai da lista
         if linhas == 0 and impresso_em is None:
             continue  # página vazia (as linhas foram excluídas): não aparece
         paginas.append(
@@ -160,7 +161,7 @@ def baixar_pdf(
         risco = laudos.Tabela(laudo.COLUNAS_X, laudo.TOPO_DAS_LINHAS, laudo.BASE_DAS_LINHAS, laudo.CAPACIDADE).traco_das_vazias(len(linhas))
         if risco:
             pdf = laudos.riscar(pdf, [risco])
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"laudo-esterilizacao-{laudo_id}", f"laudo esterilizacao {laudo_id}", "pdf", "inline")})
+    return Response(metadados_pdf(pdf), media_type="application/pdf", headers={"Content-Disposition": disposicao(f"laudo-esterilizacao-{laudo_id}", f"laudo esterilizacao {laudo_id}", "pdf", "inline")})
 
 
 @roteador.post("/{laudo_id}/finalizar", response_model=Laudos)
@@ -209,12 +210,22 @@ def excluir(
 @roteador.post("/{laudo_id}/apagar", response_model=Laudos)
 def apagar(
     laudo_id: int,
+    com_analises: bool = False,
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
     """Só o Admin (01/11, 082): a página sai de vez; as esterilizações dela ficam fora do laudo (continuam na tela)."""
     _existe(con, laudo_id)
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext('esterilizacao'))")
-    con.execute("UPDATE app.esterilizacoes SET laudo_id = NULL WHERE laudo_id = %s", (laudo_id,))
-    con.execute("DELETE FROM app.laudos_esterilizacao WHERE id = %s", (laudo_id,))
+    laudos.apagar_para_lixeira(con, pessoa.usuario_id, laudo_id, "Esterilização", None, "app.laudos_esterilizacao", com_analises=com_analises)
     return _laudos(con, pessoa)
+
+
+@roteador.get("/{laudo_id}/apagar-previa", response_model=laudos.PreviaDaFolha)
+def apagar_previa(
+    laudo_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> laudos.PreviaDaFolha:
+    _existe(con, laudo_id)
+    return laudos.previa_apagar_folha(con, pessoa.usuario_id, laudo_id, "app.laudos_esterilizacao")

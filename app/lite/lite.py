@@ -65,19 +65,109 @@ Coloque aqui os arquivos e reabra o LabFlow (feche no PC servidor e abra de novo
                cor principal = botões, links e abas; cor secundária = menu lateral e topo (formato #rrggbb)
   logo.png     a logo (PNG, até 2 MB; aparece no menu e na tela de entrar). Ao abrir, o programa gera dela,
                sozinho, icone.ico e icone.png (o símbolo da logo num quadrado): o ícone da janela e da aba.
+  logo-branco.svg  a logo toda branca (SVG até 1 MB, ou logo-branco.png), para o menu lateral azul; sem ela o menu usa a logo.png numa pastilha branca
   estilo.css   ajustes de visual (CSS, até 200 KB), aplicados por último
   icone.ico    o ícone do atalho da área de trabalho (.ico de verdade, até 2 MB); vale no próximo abrir
   nome-atalho.txt  o nome do atalho (UTF-8, uma linha, até 60 letras, sem \\ / : * ? " < > |); vazio ou inválido: "LabFlow"
   nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF), mesmas regras: "Empresa X" gera "Empresa X - Leituras.xlsx"
   nome-janela.txt  o nome na barra de título da janela e na dica do ícone perto do relógio (mesmas regras); vazio ou inválido: "LabFlow"
 
+MODELOS DOS LAUDOS (opcional): a pasta "modelos", ao lado de "marca", em "dados"
+  Os PDFs em branco da empresa, um por laudo, com o nome do modelo + .pdf (PDF de até 8 MB). Ao abrir, o programa
+  guarda cada um que ainda não foi enviado pela tela (nunca troca um modelo já enviado; PDF inválido é ignorado):
+    laudo-esterilizacao  material-asseptico  meios-cultura  fluxo-laminar  incubacao  agua-processo
+    limpeza-superficies  agua-consumo-mensal  agua-consumo-fq-Santos  agua-consumo-fq-TMG
+    agua-consumo-micro-Santos  agua-consumo-micro-TMG  tab  coliformes  howard  nfc-tanques
+    embarque-fcoj  contra-embarque  contra-recebimento  recebimento-fcoj
+  Ex.: dados\\modelos\\laudo-esterilizacao.pdf. Nome fora desta lista é ignorado.
+
 Tudo é opcional: sem estes arquivos fica o visual do LabFlow. Arquivo com erro é ignorado (o resto vale).
 Esta pasta fica em "dados": a troca da pasta "instalacao" numa atualização não mexe nela.
 """
 
 
+_RESERVADOS_WINDOWS = re.compile(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?")
+
+
+def _reservado_windows(nome: str) -> bool:
+    """CON, PRN, AUX, NUL, COM1-9, LPT1-9, com ou sem extensão (CON.txt também é reservado)."""
+    return bool(_RESERVADOS_WINDOWS.fullmatch(nome.strip()))
+
+
+RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def nome_valido_de_atalho(texto: str | None) -> str | None:
+    """Nome do atalho já limpo, ou None se não serve (vazio, longo, caractere proibido em nome de arquivo, '..', nome reservado)."""
+    nome = (texto or "").strip().lstrip("\ufeff").strip()
+    if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
+        return None
+    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
+        return None
+    if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
+        return None
+    return nome
+
+
+def _nome_pasta_valido(texto: object) -> str | None:
+    t = texto.strip() if isinstance(texto, str) and "\n" not in texto and "\r" not in texto else ""
+    ok = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", t) and ".." not in t and not t.endswith((".", " ")) and not _reservado_windows(t)
+    return t if ok else None
+
+
+def versao_texto_valida(texto: object) -> str | None:
+    t = texto.strip() if isinstance(texto, str) and "\n" not in texto and "\r" not in texto else ""
+    return t if re.fullmatch(r"[0-9A-Za-z .()/-]{1,40}", t) else None
+
+
+def carregar_produto(pasta_programa: Path) -> dict:
+    """produto.json do pacote (posto na montagem, fora do Git): nome_exibicao, nome_pasta, nome_exe, versao_texto. Campo ruim é ignorado."""
+    try:
+        bruto = json.loads((pasta_programa / "produto.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(bruto, dict):
+        return {}
+    produto = {}
+    if nome_valido_de_atalho(bruto.get("nome_exibicao")):
+        produto["nome_exibicao"] = nome_valido_de_atalho(bruto.get("nome_exibicao"))
+    if _nome_pasta_valido(bruto.get("nome_pasta")):
+        produto["nome_pasta"] = _nome_pasta_valido(bruto.get("nome_pasta"))
+    exe = nome_valido_de_atalho(bruto.get("nome_exe"))
+    if exe and exe.lower().endswith(".exe") and len(exe) > 4 and not _reservado_windows(exe[:-4]):
+        produto["nome_exe"] = exe
+    if versao_texto_valida(bruto.get("versao_texto")):
+        produto["versao_texto"] = versao_texto_valida(bruto.get("versao_texto"))
+    return produto
+
+
+PRODUTO: dict = {}
+NOME = "LabFlow"  # o nome que o usuário lê: com marca/produto, nenhum texto diz "LabFlow"
+PASTA_PADRAO = "LabFlowLite"
+PREFIXO_DADOS = "labflow"  # nome dos arquivos em dados\ (só os backups novos; o dump principal mantém o nome)
+
+
+def prefixo_de(nome_pasta: str | None) -> str:
+    """'Produto Y' -> 'produto-y' (só letras minúsculas, números e traço); sem produto, 'labflow'."""
+    p = re.sub(r"[^a-z0-9]+", "-", (nome_pasta or "").lower()).strip("-")
+    return p or "labflow"
+
+
+def m(texto: str) -> str:
+    """Troca "LabFlow" pelo nome do produto/da empresa nos textos que o usuário vê. Sem marca, igual."""
+    if NOME == "LabFlow":
+        return texto
+    # nome de empresa/produto vai sem artigo: "Abrir o LabFlow" -> "Abrir Produto Y"; "do LabFlow" -> "de Produto Y"
+    texto = re.sub(r"\b(o|O) LabFlow(?![A-Za-z])", lambda x: NOME, texto)
+    texto = re.sub(r"\b(do|Do|ao|Ao|no|No|pelo|Pelo) LabFlow(?![A-Za-z])",
+                   lambda x: (lambda w: (w.capitalize() if x.group(1)[0].isupper() else w))(
+                       {"do": "de", "ao": "a", "no": "em", "pelo": "por"}[x.group(1).lower()]) + " " + NOME, texto)
+    return texto.replace("LabFlow", NOME)
+
+
 def log(msg: str) -> None:
-    """Na janela (quando há) e no lite.log."""
+    """Na janela (quando há) e no registro (lite.log)."""
+    msg = m(msg)
     print(msg, flush=True)
     with contextlib.suppress(Exception):
         if LOCAL is not None:
@@ -96,6 +186,7 @@ def avisar(titulo: str, texto: str, erro: bool = False, esperar: bool = False) -
         return
     import ctypes
 
+    titulo, texto = m(titulo), m(texto)
     estilo = (0x10 if erro else 0x40) | 0x40000 | 0x10000  # ícone de erro/informação, por cima de tudo, em primeiro plano
     mostrar = lambda: ctypes.windll.user32.MessageBoxW(0, texto, titulo, estilo)  # noqa: E731
     mostrar() if esperar else threading.Thread(target=mostrar, daemon=True).start()
@@ -106,8 +197,11 @@ def confirmar(titulo: str, texto: str) -> bool:
         return True
     import ctypes
 
-    return ctypes.windll.user32.MessageBoxW(0, texto, titulo, 0x4 | 0x20 | 0x40000 | 0x10000) == 6  # Sim/Não; 6 = Sim
+    return ctypes.windll.user32.MessageBoxW(0, m(texto), m(titulo), 0x4 | 0x20 | 0x40000 | 0x10000) == 6  # Sim/Não; 6 = Sim
 INST = Path(__file__).resolve().parents[1]  # <programa>/lite/lite.py -> <programa>
+PRODUTO = carregar_produto(INST)
+NOME = PRODUTO.get("nome_exibicao", "LabFlow")
+PREFIXO_DADOS = prefixo_de(PRODUTO.get("nome_pasta"))
 PROGRAMA_VERSAO = (INST / "VERSAO.txt").read_text(encoding="utf-8").strip() if (INST / "VERSAO.txt").exists() else "dev"
 
 
@@ -118,7 +212,7 @@ class Dados:
     def __init__(self, raiz: Path) -> None:
         self.dir = raiz / "dados"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.dump = self.dir / "labflow.dump"
+        self.dump = self.dir / "labflow.dump"  # estes 4 mantêm o nome de sempre: um PC em versão antiga não pode achar o banco "sumido"
         self.novo = self.dir / "labflow.dump.novo"
         self.anterior = self.dir / "labflow.anterior.dump"
         self.info = self.dir / "labflow.info.json"
@@ -187,6 +281,29 @@ def conecta(host: str, porta: int, espera: float = 3.0) -> bool:
             return True
     except OSError:
         return False
+
+
+def identidade_da_instancia(dono: str) -> str:
+    """O que a API desta instância mostra em /saude: um resumo do token do servidor (o "dono" do servidor.json), sem expor o token."""
+    return hashlib.sha256(("labflow-instancia:" + dono).encode("utf-8")).hexdigest()[:16]
+
+
+def instancia_na_porta(porta: int, dono: str | None) -> str:
+    """O que há na porta, de forma CONSERVADORA (derrubar um servidor vivo perde dados): "livre" (a porta não abre) ou "outra"
+    (/saude responde 200 com um resumo de instância DIFERENTE do esperado: é outra instalação neste PC) ou "viva". Sem resposta,
+    lenta, estranha ou de versão antiga sem o campo "instancia" = "viva": a regra do batimento recente continua valendo."""
+    if not conecta("127.0.0.1", porta, 1):
+        return "livre"
+    if not dono:
+        return "viva"
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/saude", timeout=3) as r:
+            corpo = json.loads(r.read(4096).decode("utf-8"))
+            if r.status == 200 and isinstance(corpo, dict) and corpo.get("instancia") and corpo["instancia"] != identidade_da_instancia(dono):
+                return "outra"
+    except Exception:
+        pass
+    return "viva"
 
 
 def api_viva(porta: int) -> bool:
@@ -876,18 +993,19 @@ class Servidor:
         if not origem.exists():
             with contextlib.suppress(OSError):
                 origem.mkdir(parents=True)
-                (origem / "LEIA-ME.txt").write_text(LEIA_ME_MARCA, encoding="utf-8-sig")
+                (origem / "LEIA-ME.txt").write_text(m(LEIA_ME_MARCA), encoding="utf-8-sig")
         gerou_icone = gerar_icone_da_logo(origem) if origem.exists() else False
         shutil.rmtree(destino, ignore_errors=True)
         destino.mkdir(parents=True, exist_ok=True)
         achados = []
-        for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
+        for nome in ("marca.json", "logo.png", "logo-branco.svg", "logo-branco.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else (("icone.ico",) if icone_do_usuario(origem) else ()))):
             with contextlib.suppress(OSError):
                 if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)
                     achados.append(nome)
         if achados:
             log(f"Marca da instalação: {', '.join(achados)}.")
+        definir_nome(self.dados.dir / "marca")
         atualizar_atalho(INST, self.dados.dir.parent, self.local)  # nome-atalho.txt / icone.ico mudaram? refaz o atalho
         return destino
 
@@ -906,6 +1024,8 @@ class Servidor:
             LABFLOW_DB_URL=self.pg.url_web(),
             LABFLOW_WEB_DIR=str(INST / "web"),
             LABFLOW_MARCA_DIR=str(self.preparar_marca()),
+            LABFLOW_MODELOS_DIR=str(self.dados.dir / "modelos"),  # PDFs dos laudos que vêm no pacote (só entram os que faltam)
+            LABFLOW_NOME_PRODUTO=NOME,  # o nome que o usuário lê (textos e metadados gerados pela API)
             LABFLOW_COOKIE_SEGURO="0",  # a rede interna é HTTP (decisão da Lite)
             LABFLOW_DEMONSTRACAO="0",
             LABFLOW_LITE="1",  # sem bot: o telefone em Nova pessoa é opcional (01/11)
@@ -915,11 +1035,12 @@ class Servidor:
             PYTHONUTF8="1",
             TZ="America/Sao_Paulo",
             LABFLOW_PAI_PID=str(os.getpid()),  # a API vigia o lite.py e sai junto se ele sumir
+            LABFLOW_INSTANCIA=identidade_da_instancia(self.token),  # /saude mostra, para confirmar que a porta é desta instalação
         )
         saida = open(self.local / "api.log", "a", encoding="utf-8")
         flags = 0x08000000 if EH_WINDOWS else 0  # CREATE_NO_WINDOW
         self.api = subprocess.Popen(
-            [sys.executable, "-c", VIGIA_DO_PAI, "labflow_api.main:app", "--host", ENDERECO_LOCAL, "--port", str(self.porta_api), "--no-proxy-headers"],
+            [sys.executable, "-c", VIGIA_DO_PAI, "labflow_api.main:app", "--host", ENDERECO_LOCAL, "--port", str(self.porta_api), "--no-proxy-headers", "--no-server-header"],
             cwd=str(INST / "app"),
             env=env,
             stdout=saida,
@@ -991,10 +1112,11 @@ class Servidor:
 
     def backup_do_dia(self) -> None:
         self.dados.backup.mkdir(parents=True, exist_ok=True)
-        hoje = self.dados.backup / f"labflow-{dt.date.today():%Y-%m-%d}.dump"
+        hoje = self.dados.backup / f"{PREFIXO_DADOS}-{dt.date.today():%Y-%m-%d}.dump"
         if not hoje.exists():
             shutil.copyfile(self.dados.dump, hoje)
-        antigos = sorted(self.dados.backup.glob("labflow-*.dump"))
+        unicos = {os.path.normcase(str(c.resolve())).casefold(): c for c in [*self.dados.backup.glob("labflow-*.dump"), *self.dados.backup.glob(f"{PREFIXO_DADOS}-*.dump")]}
+        antigos = sorted(unicos.values(), key=lambda c: ((re.search(r"\d{4}-\d{2}-\d{2}", c.name) or re.search(".*", c.name)).group(), c.name))
         for velho in antigos[:-MANTER_BACKUPS]:
             with contextlib.suppress(OSError):
                 velho.unlink()
@@ -1060,7 +1182,7 @@ class Servidor:
         except FileExistsError:
             idade = dados.idade_do_servidor()
             anterior = dados.ler_json(dados.servidor) or {}
-            meu_e_morto = not anterior.get("iniciando") and anterior.get("pc") == socket.gethostname() and not conecta("127.0.0.1", int(anterior.get("porta") or 0) or 1, 1)
+            meu_e_morto = not anterior.get("iniciando") and anterior.get("pc") == socket.gethostname() and instancia_na_porta(int(anterior.get("porta") or 0) or 1, anterior.get("dono")) in ("livre", "outra")
             if idade is not None and idade < VENCE_S and not meu_e_morto:
                 return -1  # já existe servidor vivo: o chamador vira cliente
             log("O servidor anterior não respondeu mais (caiu ou foi desligado). Este PC assume.")
@@ -1103,6 +1225,8 @@ class Servidor:
             log("  Da próxima vez neste PC, o LabFlow abre oculto, com o ícone perto do relógio.")
         log("=" * 60)
         marcar_que_abriu()
+        if LOCAL is not None and LOCAL.name.casefold() != PASTA_PADRAO.casefold() and not self.args.local:
+            limpar_pasta_antiga(LOCAL.parent / PASTA_PADRAO)  # abriu bem: a pasta antiga (se havia) já não faz falta
         if OCULTO:
             self.icone = iniciar_bandeja(self, endereco)
         if not self.args.sem_navegador:
@@ -1173,7 +1297,7 @@ def modo_cliente(dados: Dados, args: argparse.Namespace) -> int:
         time.sleep(2)
         info = dados.ler_json(dados.servidor) or {}
     porta = int(info.get("porta") or PORTA_PADRAO)
-    if info.get("pc") == socket.gethostname() and conecta("127.0.0.1", porta, 1):  # já aberto NESTE PC: só traz a janela
+    if info.get("pc") == socket.gethostname() and instancia_na_porta(porta, info.get("dono")) == "viva":  # já aberto NESTE PC (não é outra instalação): só traz a janela
         endereco = f"http://127.0.0.1:{porta}/app/"
         log(f"O LabFlow já está aberto neste PC. Abrindo {endereco}")
         marcar_que_abriu()
@@ -1275,25 +1399,61 @@ def _recortar_simbolo(imagem):
     return quadro
 
 
+def _lado_real_do_png_no_ico(ico: Path, aberto) -> int:
+    """Quadro de .ico guardado como PNG: o diretório do .ico diz até 256, mas o PNG de dentro pode ser bem maior. Lê só o IHDR
+    (largura e altura) de cada quadro PNG, sem decodificar nada. Devolve o maior lado achado (0 se nenhum quadro é PNG)."""
+    import struct
+
+    maior = 0
+    with open(ico, "rb") as f:
+        for e in getattr(getattr(aberto, "ico", None), "entry", []) or []:
+            f.seek(getattr(e, "offset", 0))
+            cabeca = f.read(24)
+            if cabeca[:8] == b"\x89PNG\r\n\x1a\n" and len(cabeca) == 24:
+                maior = max(maior, *struct.unpack(">II", cabeca[16:24]))
+    return maior
+
+
+def _maior_quadro_do_ico(ico: Path):
+    """O maior quadro do icone.ico da empresa (até 2 MB), em RGBA. Serve para gerar icone.png e icone-180/192/512 sem tocar no .ico."""
+    from PIL import Image
+
+    if not ico.is_file() or ico.stat().st_size > 2 * 1024 * 1024:
+        raise OSError("sem icone.ico ou grande demais")
+    with Image.open(ico) as aberto:
+        tamanhos = aberto.info.get("sizes") or {aberto.size}
+        maior = max(tamanhos, key=lambda t: t[0] * t[1])
+        if max(maior) > 1024 or _lado_real_do_png_no_ico(ico, aberto) > 1024:  # quadro enorme: recusa antes de decodificar (memória)
+            raise OSError("quadro do icone.ico grande demais")
+        aberto.size = maior
+        aberto.load()
+        return aberto.convert("RGBA")
+
+
 def gerar_icone_da_logo(pasta: Path) -> bool:
     """Gera, da `logo.png` da pasta da marca, os icones da janela, da aba e da bandeja: so o SIMBOLO da logo (sem o nome), quadrado
     e centralizado, sem redesenhar. Saidas na mesma pasta (fora do Git): icone.ico (16, 32, 48, 256), icone.png (512) e
-    icone-180/192/512.png. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
+    icone-180/192/512.png. Com icone.ico da empresa e sem logo aproveitável, os PNG saem do maior quadro dele. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
     Um icone.ico posto pela empresa (sem o selo do programa) nunca e apagado nem sobrescrito."""
     do_usuario = icone_do_usuario(pasta)
     try:
         from PIL import Image
 
-        logo = pasta / "logo.png"
-        if not logo.is_file() or logo.stat().st_size > 2 * 1024 * 1024:  # o mesmo teto de 2 MB do LEIA-ME da marca
-            raise OSError("sem logo ou grande demais")
         Image.MAX_IMAGE_PIXELS = 40_000_000
-        with Image.open(logo) as aberta:
-            if aberta.width > 4000 or aberta.height > 4000:
-                raise OSError("logo grande demais")
-            aberta.load()
-            origem = aberta.convert("RGBA")
-        origem = _recortar_simbolo(origem)
+        try:
+            logo = pasta / "logo.png"
+            if not logo.is_file() or logo.stat().st_size > 2 * 1024 * 1024:  # o mesmo teto de 2 MB do LEIA-ME da marca
+                raise OSError("sem logo ou grande demais")
+            with Image.open(logo) as aberta:
+                if aberta.width > 4000 or aberta.height > 4000:
+                    raise OSError("logo grande demais")
+                aberta.load()
+                origem = aberta.convert("RGBA")
+            origem = _recortar_simbolo(origem)
+        except Exception:
+            if not do_usuario:
+                raise
+            origem = _maior_quadro_do_ico(pasta / "icone.ico")  # logo ausente ou ruim, mas a empresa pôs o icone.ico: vale ele
         largura, altura = origem.size
         fator = 512 / max(largura, altura)
         miolo = origem.resize((max(1, round(largura * fator)), max(1, round(altura * fator))), Image.LANCZOS)
@@ -1325,10 +1485,17 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
         import pystray
         from PIL import Image, ImageDraw
 
-        imagem = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        desenho = ImageDraw.Draw(imagem)
-        desenho.ellipse((2, 2, 62, 62), fill=(31, 59, 179))
-        desenho.polygon([(26, 13), (38, 13), (38, 28), (50, 50), (14, 50), (26, 28)], fill=(255, 255, 255))
+        imagem = None
+        png = srv.local / "marca" / "icone.png"  # com marca (logo ou icone.ico da empresa), a bandeja usa o mesmo ícone da janela
+        if png.is_file() and png.stat().st_size <= 1024 * 1024:
+            with contextlib.suppress(Exception):
+                with Image.open(png) as aberta:
+                    imagem = aberta.convert("RGBA").resize((64, 64), Image.LANCZOS)
+        if imagem is None:
+            imagem = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            desenho = ImageDraw.Draw(imagem)
+            desenho.ellipse((2, 2, 62, 62), fill=(31, 59, 179))
+            desenho.polygon([(26, 13), (38, 13), (38, 28), (50, 50), (14, 50), (26, 28)], fill=(255, 255, 255))
 
         def encerrar(icone, _item) -> None:
             # a pergunta roda em outra thread: dentro do menu do ícone a janelinha podia não responder ao "Sim" (27/11)
@@ -1341,14 +1508,14 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
             threading.Thread(target=perguntar, daemon=True).start()
 
         menu = pystray.Menu(
-            pystray.MenuItem("Abrir o LabFlow", lambda _i, _it: abrir_janela(endereco), default=True),
+            pystray.MenuItem(m("Abrir o LabFlow"), lambda _i, _it: abrir_janela(endereco), default=True),
             pystray.MenuItem("Endereço neste PC", lambda _i, _it: avisar(
                 "LabFlow: endereço", f"Neste PC: {endereco}\n\nO LabFlow só abre neste PC (não aceita conexões da rede).")),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Encerrar o LabFlow", encerrar),
+            pystray.MenuItem(m("Encerrar o LabFlow"), encerrar),
         )
         titulo = nome_da_janela(srv.local / "marca")
-        icone = pystray.Icon("LabFlow", imagem, titulo + " (aberto neste PC)", menu)
+        icone = pystray.Icon(titulo, imagem, titulo + " (aberto neste PC)", menu)
         threading.Thread(target=icone.run, daemon=True).start()
         return icone
     except Exception as erro:
@@ -1357,7 +1524,7 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
 
 
 # ---------------------------------------------------------------- instalação pelo .exe (spec 12) ----------------------
-EXE_REDE = "Abrir LabFlow.exe"  # fica na pasta de rede, ao lado de "dados"
+EXE_REDE = PRODUTO.get("nome_exe", "Abrir LabFlow.exe")  # fica na pasta de rede, ao lado de "dados"
 REGISTRO = "instalado.json"  # no LOCAL: qual programa está instalado e como era o .exe da rede quando instalou
 
 
@@ -1398,6 +1565,61 @@ def ler_registro(local: Path) -> dict:
         return {}
 
 
+def definir_nome(marca: Path) -> None:
+    """Fixa o nome que o usuário lê (nome-janela/nome-atalho da empresa, senão o do produto, senão LabFlow)."""
+    global NOME
+    NOME = nome_da_janela(marca)
+
+
+NAO_MIGRA = {"instalado.json", "atalho.json", "atalho"}  # recriados pela instalação nova (têm caminhos da pasta antiga)
+
+
+def migrar_pasta_antiga(antiga: Path, nova: Path) -> bool:
+    """Instalação com nome de pasta do produto: traz do %LOCALAPPDATA%\\LabFlowLite antigo o banco local e o estado (data, estado.json,
+    marca, registros), SE o PostgreSQL de lá não estiver rodando. Os programas p-* antigos ficam; saem em limpar_pasta_antiga, depois
+    de abrir bem. Só mexe no LOCAL deste PC: nunca em dados\\ da rede. Devolve True se moveu algo."""
+    try:
+        if not antiga.is_dir() or antiga.resolve() == nova.resolve() or (nova / "data").exists() or not (antiga / "data").exists():
+            return False
+        if postgres_vivo_do_data(antiga / "data") is not None or postgres_vivo_duvidoso(antiga / "data"):
+            log("(a pasta antiga do LabFlow ainda está em uso neste PC; a migração fica para a próxima abertura)")
+            return False
+        moveu = False
+        for item in sorted(antiga.iterdir(), key=lambda i: i.name != "data"):  # o banco primeiro
+            if item.name in NAO_MIGRA or NOME_PROGRAMA.match(item.name) or item.name.startswith(("programa", "apagar-")):
+                continue
+            if not (nova / item.name).exists():
+                os.replace(item, nova / item.name)
+                moveu = True
+        return moveu
+    except OSError as erro:
+        log(f"(não consegui trazer a pasta antiga do LabFlow: {erro}; o banco volta da cópia da pasta de rede)")
+        return False
+
+
+def limpar_pasta_antiga(antiga: Path) -> None:
+    """Depois de abrir bem: apaga os programas e arquivos que sobraram na pasta antiga (só o que não está em uso: cada pasta é
+    primeiro renomeada) e remove a pasta se ficou vazia (rmdir; nunca recursivo)."""
+    try:
+        if not antiga.is_dir() or (LOCAL is not None and os.path.normcase(str(antiga.resolve())).casefold() == os.path.normcase(str(LOCAL.resolve())).casefold()):
+            return  # a "antiga" é a própria pasta em uso (só muda maiúscula/minúscula): nunca limpar
+        for pasta in antiga.iterdir():
+            if pasta.is_dir() and (NOME_PROGRAMA.match(pasta.name) or pasta.name.startswith(("programa", "apagar-")) or pasta.name == "atalho"):
+                alvo = pasta.with_name(f"apagar-{pasta.name}-{os.getpid()}")
+                try:
+                    os.rename(pasta, alvo)
+                except OSError:
+                    continue  # em uso: fica para a próxima vez
+                shutil.rmtree(alvo, ignore_errors=True)
+            elif pasta.is_file() and pasta.name in NAO_MIGRA | {"lite.log", "api.log", "postgres.log"}:
+                with contextlib.suppress(OSError):
+                    pasta.unlink()
+        with contextlib.suppress(OSError):
+            antiga.rmdir()
+    except OSError:
+        pass
+
+
 def aviso_rapido(titulo: str, texto: str, segundos: int = 20) -> None:
     """Janelinha que fecha sozinha (MessageBoxTimeout do Windows) e não segura o programa: 'Atualizando LabFlow...'."""
     if not (OCULTO and EH_WINDOWS):
@@ -1407,7 +1629,7 @@ def aviso_rapido(titulo: str, texto: str, segundos: int = 20) -> None:
         import ctypes
 
         with contextlib.suppress(Exception):
-            ctypes.windll.user32.MessageBoxTimeoutW(0, texto, titulo, 0x40 | 0x40000, 0, segundos * 1000)
+            ctypes.windll.user32.MessageBoxTimeoutW(0, m(texto), m(titulo), 0x40 | 0x40000, 0, segundos * 1000)
 
     threading.Thread(target=mostrar, daemon=True).start()
 
@@ -1420,39 +1642,28 @@ def argumentos_do_atalho(script: Path, raiz: Path) -> str:
     return f'"{script}" --raiz "{pasta}" --oculto'
 
 
-NOME_ATALHO_PADRAO = "LabFlow"
+NOME_ATALHO_PADRAO = NOME  # o nome do produto da montagem; sem produto.json, "LabFlow"
 NOME_ATALHO_ARQUIVO = "nome-atalho.txt"
 ESTADO_ATALHO = "atalho.json"  # no LOCAL: o nome e o ícone com que o atalho foi feito (para só refazer quando mudar)
-RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-
-
-def nome_valido_de_atalho(texto: str | None) -> str | None:
-    """Nome do atalho já limpo, ou None se não serve (vazio, longo, caractere proibido em nome de arquivo, '..', nome reservado)."""
-    nome = (texto or "").strip().lstrip("\ufeff").strip()
-    if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
-        return None
-    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
-        return None
-    if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
-        return None
-    return nome
-
-
-def nome_do_atalho(marca: Path, arquivo: str = NOME_ATALHO_ARQUIVO) -> str:
+def nome_do_atalho(marca: Path, arquivo: str = NOME_ATALHO_ARQUIVO, padrao: str | None = NOME_ATALHO_PADRAO) -> str | None:
     """Lê dados\\marca\\nome-atalho.txt (UTF-8, uma linha). Sem arquivo ou nome inválido: 'LabFlow'."""
     try:
         arq = marca / arquivo
         if arq.is_file() and arq.stat().st_size <= 4096:
             linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa
-            return nome_valido_de_atalho(linhas[0] if linhas else "") or NOME_ATALHO_PADRAO
+            return nome_valido_de_atalho(linhas[0] if linhas else "") or padrao
     except (OSError, UnicodeDecodeError):
         pass
-    return NOME_ATALHO_PADRAO
+    return padrao
 
 
 def nome_da_janela(marca: Path) -> str:
-    """nome-janela.txt (mesmas regras): o nome na dica do ícone perto do relógio; sem ele, 'LabFlow'."""
-    return nome_do_atalho(marca, "nome-janela.txt")
+    """O nome da empresa para o usuário: nome-janela.txt, senão nome-atalho.txt, senão o do produto da montagem, senão 'LabFlow'."""
+    for arquivo in ("nome-janela.txt", NOME_ATALHO_ARQUIVO):
+        nome = nome_do_atalho(marca, arquivo, None)
+        if nome:
+            return nome
+    return NOME_ATALHO_PADRAO
 
 
 def icone_do_usuario(marca: Path) -> bool:
@@ -1498,12 +1709,12 @@ def criar_atalho(programa: Path, raiz: Path, nome: str = NOME_ATALHO_PADRAO, ico
         return False
     pythonw = programa / "python" / "pythonw.exe"
     script = programa / "lite" / "lite.py"
-    icone = icone_marca if icone_marca is not None and icone_marca.exists() else programa / "lite" / "labflow.ico"
+    icone = icone_marca if icone_marca is not None and icone_marca.exists() else programa / "lite" / ("icone.ico" if PRODUTO else "labflow.ico")
     comando = (
         "$d=$env:LABFLOW_DESKTOP; if(-not $d){$d=[Environment]::GetFolderPath('Desktop')};"
         "$sh=New-Object -ComObject WScript.Shell;"
         "foreach($n in ($env:LF_ANTIGOS -split '\\|')){ if($n){ $f=Join-Path $d ($n+'.lnk'); if(Test-Path -LiteralPath $f){"
-        "$o=$sh.CreateShortcut($f); if($o.TargetPath -like ($env:LF_LOCAL+'\\*pythonw.exe') -and $o.Arguments -like '*lite.py*'){"
+        "$o=$sh.CreateShortcut($f); if(($o.TargetPath -like ($env:LF_LOCAL+'\\*pythonw.exe') -or $o.TargetPath -like ($env:LF_LOCAL2+'\\*pythonw.exe')) -and $o.Arguments -like '*lite.py*'){"
         "Remove-Item -LiteralPath $f -Force}}}};"
         "$s=$sh.CreateShortcut((Join-Path $d ($env:LF_NOME+'.lnk')));"
         "$s.TargetPath=$env:LF_PY;$s.Arguments=$env:LF_ARGS;$s.WorkingDirectory=$env:LF_DIR;"
@@ -1512,7 +1723,8 @@ def criar_atalho(programa: Path, raiz: Path, nome: str = NOME_ATALHO_PADRAO, ico
     env = dict(os.environ, LF_PY=str(pythonw), LF_ARGS=argumentos_do_atalho(script, raiz), LF_DIR=str(programa),
                LF_ICO=str(icone) if icone.exists() else str(pythonw), LF_NOME=nome,
                LF_ANTIGOS="|".join(n for n in antigos if n != nome and nome_valido_de_atalho(n)),
-               LF_LOCAL=str(local if local is not None else programa.parent))
+               LF_LOCAL=str(local if local is not None else programa.parent),
+               LF_LOCAL2=str((local if local is not None else programa.parent).parent / PASTA_PADRAO))  # a pasta antiga (versões sem produto)
     try:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", comando],
                            env=env, capture_output=True, text=True, timeout=60, creationflags=SEM_JANELA, stdin=subprocess.DEVNULL)
@@ -1649,14 +1861,18 @@ def main() -> int:
     OCULTO = args.oculto
 
     if EH_WINDOWS:
-        base = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "LabFlowLite"
+        base = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / PRODUTO.get("nome_pasta", PASTA_PADRAO)
     else:
         base = Path.home() / ".labflow-lite"
     LOCAL = Path(args.local) if args.local else base
     LOCAL.mkdir(parents=True, exist_ok=True)
+    antiga = LOCAL.parent / PASTA_PADRAO if (EH_WINDOWS and not args.local and LOCAL.name.casefold() != PASTA_PADRAO.casefold()) else None
+    if antiga is not None:
+        migrar_pasta_antiga(antiga, LOCAL)
     dados = Dados(Path(args.raiz).resolve())
+    definir_nome(dados.dir / "marca")
 
-    print(f"LabFlow Lite {PROGRAMA_VERSAO}")
+    print(m(f"LabFlow Lite {PROGRAMA_VERSAO}") if NOME != "LabFlow" else f"LabFlow Lite {PROGRAMA_VERSAO}")
     if exe_instalador is not None:
         problema = checar_caminho(INST)
         if problema:

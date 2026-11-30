@@ -842,10 +842,20 @@ h1 {
   height: 250px;
 }
 
+/* a lista do mês cresce até caber (antes cortava o fim sem aviso); passando de 30, o botão "e mais N" abre o resto */
 .tab-positivos-lista {
-  max-height: 290px;
-  overflow-y: auto;
   padding: 8px 12px;
+}
+
+.tab-positivos-lista .legenda-vezes {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+}
+
+.aviso-sem-positivos {
+  margin: 24px 0;
+  text-align: center;
+  font-size: 1rem;
 }
 
 .tab-positivos-lista li {
@@ -894,4 +904,51 @@ h1 {
     width: 24px;
     height: 24px;
   }
+}
+
+/* Importar resultados antigos de TAB e Coliformes (29/11) */
+.importar-resultados .importar-topo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.importar-resultados .importar-contagem {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.importar-resultados .importar-com-erro {
+  color: var(--erro, #c0392b);
+}
+
+.importar-resultados .importar-erros {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0;
+}
+
+.importar-resultados .importar-motivo {
+  white-space: normal;
+}
+
+.importar-resultados .importar-lista ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.importar-resultados .importar-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--borda);
 }

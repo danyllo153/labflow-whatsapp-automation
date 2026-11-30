@@ -35,6 +35,16 @@ def _resposta(r: dict, previa: bool, texto: str | None = None) -> Gravacao:
     return Gravacao(ok=r.get("ok", True), previa=r.get("previa", previa), texto=texto or r.get("texto", ""), dados=r)
 
 
+def _com_caixa_do_arquivo(con: psycopg.Connection, g: Gravacao, navio: str) -> Gravacao:
+    """Acrescenta à resposta de um registro de navio a caixa do arquivo (a próxima livre da faixa do navio) ou o aviso claro de
+    faixa cheia / navio sem faixa (migration 115). O registro nunca é impedido: o aviso só diz o que fazer."""
+    info = con.execute("SELECT arquivo_caixa_do_navio(%s)", (navio,)).fetchone()[0]
+    if info.get("texto"):
+        g.texto = f"{g.texto} {info['texto']}".strip()
+        g.dados = {**g.dados, "caixa_arquivo": info}
+    return g
+
+
 def _tanques(texto: str) -> list[str]:
     """"1C, 2P 3S" -> ["1C", "2P", "3S"]."""
     tanques = [t.upper() for t in re.split(r"[,;\s]+", texto.strip()) if t]
@@ -54,7 +64,7 @@ def _ids(ids: list[int]) -> list[int]:
 
 class Coleta(BaseModel):
     origem: Literal["terra", "navio"]
-    navio: str = Field(default="", max_length=40)  # "O.SKY 189"
+    navio: str = Field(default="", max_length=40)  # "NAVIO TESTE 1"
     tanques: str = Field(max_length=200)
     data: date
     coletado_por: str = Field(default="", max_length=60)
@@ -69,7 +79,8 @@ def registrar_coleta(
         con, "SELECT registrar_coleta(%s, %s, %s, %s, %s, %s, %s)",
         (pessoa.usuario_id, pedido.origem, pedido.navio, _tanques(pedido.tanques), pedido.data, pedido.coletado_por or None, pedido.previa),
     )
-    return _resposta(r, pedido.previa)
+    g = _resposta(r, pedido.previa)
+    return _com_caixa_do_arquivo(con, g, pedido.navio) if pedido.origem == "navio" and pedido.navio.strip() else g
 
 
 class AnaliseDeTanque(BaseModel):
@@ -211,7 +222,7 @@ def lancar_placas(
 class TestePendente(BaseModel):
     teste_id: int
     teste: str  # TAB | Coliformes
-    alvo: str  # "Load 43669 · #87 (1-5)" ou "O.SKY 189 L1 F2 · #12"
+    alvo: str  # "Load 43669 · #87 (1-5)" ou "NAVIO TESTE 1 L1 F2 · #12"
     status: str
     proxima: str  # "espalhar" | "ler" | "confirmar" | "resultado do lote"
     prevista: date | None
@@ -496,7 +507,7 @@ def registrar_embarque(
         (pessoa.usuario_id, pedido.navio, pedido.linha, pedido.fase, _varios(pedido.load), _varios(pedido.item), _lotes(pedido.amostras),
          pedido.data, pedido.previa),
     )
-    return _resposta(r, pedido.previa)
+    return _com_caixa_do_arquivo(con, _resposta(r, pedido.previa), pedido.navio)
 
 
 class CompostasDoEmbarque(BaseModel):
@@ -539,7 +550,7 @@ def _marcar_testes(con: psycopg.Connection, composta_id: int, tab: bool, colifor
 
 class TestesDaComposta(BaseModel):
     composta_id: int
-    alvo: str  # "O.SKY 189 L1 F2 · #12 (1-3)"
+    alvo: str  # "NAVIO TESTE 1 L1 F2 · #12 (1-3)"
     criada_em: date
     tab: bool
     coliformes: bool
@@ -592,7 +603,7 @@ def marcar_testes_da_composta(
 
 class AmostraDoEmbarque(BaseModel):
     id: int  # embarque_amostra_id
-    embarque: str  # "O.SKY 189 L1 F2"
+    embarque: str  # "NAVIO TESTE 1 L1 F2"
     amostra: str  # "A3"
     load: str | None
     data: date
@@ -794,6 +805,9 @@ def registrar_nfc(
 ) -> Gravacao:
     if pedido.data > _hoje(con):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data do recebimento não pode ser depois de hoje.")
+    repetidos = sorted({f"{l.lote} {l.amostra}" for i, l in enumerate(pedido.lotes) if any(o.lote == l.lote and o.amostra == l.amostra for o in pedido.lotes[:i])})
+    if repetidos:  # a função do banco (ON CONFLICT) não aceita a mesma linha duas vezes no pedido: era erro 500 na tela
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Lote repetido no pedido: " + ", ".join(repetidos) + ". Cada lote e amostra entra uma vez.")
     blocos = [{
         "load": pedido.load.strip(), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
         "itens": [{**l.model_dump(), "data": pedido.data.strftime("%d/%m/%Y")} for l in pedido.lotes],

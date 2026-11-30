@@ -67,25 +67,25 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
   it("Tanques: registrar coleta de navio com a prévia", async () => {
     const { posts } = abrir("/paginas/coletas?aba=registrar", {
       "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [] }),
-      "POST /analises/tanques/coleta": (c) => gravacao("Coleta do navio O.SKY 189: 1C, 2P (2 tanques, 6 drops).", c.previa),
+      "POST /analises/tanques/coleta": (c) => gravacao("Coleta do navio NAVIO TESTE 1: 1C, 2P (2 tanques, 6 drops).", c.previa),
     });
     // 01/11: a coleta saiu dos apps de tanques e mora na página Coletas, que escolhe terra ou navio
     await userEvent.click(await screen.findByRole("button", { name: "Tanque navio" }));
     const form = await screen.findByRole("form", { name: "Registrar coleta" });
-    await userEvent.type(within(form).getByLabelText("Navio e viagem"), "O.SKY 189");
+    await userEvent.type(within(form).getByLabelText("Navio e viagem"), "NAVIO TESTE 1");
     await userEvent.type(within(form).getByLabelText("Tanques"), "1C, 2P");
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
     expect(await within(form).findByText(/6 drops/)).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(posts("POST /analises/tanques/coleta").map((c) => [c.origem, c.navio, c.tanques, c.previa])).toEqual([
-      ["navio", "O.SKY 189", "1C, 2P", true],
-      ["navio", "O.SKY 189", "1C, 2P", false],
+      ["navio", "NAVIO TESTE 1", "1C, 2P", true],
+      ["navio", "NAVIO TESTE 1", "1C, 2P", false],
     ]);
   });
 
   it("Embarque: as amostras sem composta aparecem e preenchem o formulário (01/11)", async () => {
     const am = (id: number, n: number, composta: number | null) => ({
-      id, embarque: "O.SKY 189 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta,
+      id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta,
     });
     abrir("/analises/embarque-fcoj?aba=compostas", {
       "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [am(1, 1, null), am(2, 2, null), am(3, 3, null), am(4, 5, null), am(5, 6, 9)] }),
@@ -93,16 +93,16 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     });
     const pendentes = await screen.findByRole("region", { name: "Amostras sem composta" });
     expect(await within(pendentes).findByText(/A1 a A3, A5/)).toBeInTheDocument();
-    await userEvent.click(within(pendentes).getByRole("button", { name: "Fazer as compostas de O.SKY 189 L1 F1" }));
+    await userEvent.click(within(pendentes).getByRole("button", { name: "Fazer as compostas de NAVIO TESTE 1 L1 F1" }));
     const form = screen.getByRole("form", { name: "Compostas do embarque" });
-    expect(within(form).getByLabelText("Navio e viagem")).toHaveValue("O.SKY 189");
+    expect(within(form).getByLabelText("Navio e viagem")).toHaveValue("NAVIO TESTE 1");
     expect(within(form).getByLabelText("Linha")).toHaveValue("1");
     expect(within(form).getByLabelText("Compostas")).toHaveValue("(1-3)(5)");
   });
 
   it("Leituras do Embarque: de início só atrasados, para hoje e não ok, com a situação (01/11)", async () => {
     const am = (id: number, situacao: string) => ({
-      id, embarque: "O.SKY 198 L1 F1", amostra: `A${id}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta: null, situacao,
+      id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${id}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta: null, situacao,
     });
     const { api } = abrir("/leituras?aba=embarque", {
       "GET /analises/embarque/amostras?so_pendentes=true": () => ({ status: 200, corpo: [am(1, "Para hoje")] }),
@@ -149,7 +149,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
   });
 
   it("Embarque: as compostas novas levam o que foi marcado e as recentes se marcam ali mesmo (27/10)", async () => {
-    const recente = { composta_id: 12, alvo: "O.SKY 189 L1 F2 · #12 (1-3)", criada_em: "2026-10-26", tab: false, coliformes: true, howard: false, feitos: [] };
+    const recente = { composta_id: 12, alvo: "NAVIO TESTE 1 L1 F2 · #12 (1-3)", criada_em: "2026-10-26", tab: false, coliformes: true, howard: false, feitos: [] };
     const { posts, api } = abrir("/analises/embarque-fcoj?aba=compostas", {
       "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
       "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [recente] }),

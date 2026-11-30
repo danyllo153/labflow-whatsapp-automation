@@ -1,3 +1,5 @@
+import { AVISO_FOLHA_FINALIZADA, FormularioDeCorrecao } from "../componentes/BotaoCorrigir";
+import BotaoExcluir from "../componentes/BotaoExcluir";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 
@@ -141,7 +143,7 @@ export default function MeiosLotes() {
                 )}
               </section>
               {dados.pode_registrar && <NovoLote meio={atual.meio} aoGravar={mudou} />}
-              <ListaDeLotes doMeio={atual} pode={dados.pode_registrar} aoMudar={mudou} />
+              <ListaDeLotes doMeio={atual} pode={dados.pode_registrar} aoMudar={mudou} aoExcluir={() => void carregar()} />
             </>
           )}
           {atual && aba === "laudo" && (
@@ -226,7 +228,7 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
         Observação (opcional)
         <input maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
       </label>
-      <label className="marcar-feito">
+      <label className="marcar-feito lote-em-uso">
         <input type="checkbox" checked={usar} onChange={(e) => setUsar(e.target.checked)} /> Já passa a ser o lote em uso
       </label>
       {erro && (
@@ -241,10 +243,10 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
   );
 }
 
-function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean; aoMudar: (d: MeiosELotes) => void }) {
+function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; pode: boolean; aoMudar: (d: MeiosELotes) => void; aoExcluir: () => void }) {
   const [erro, setErro] = useState("");
-  const [excluindo, setExcluindo] = useState<number | null>(null);
-  const [motivo, setMotivo] = useState("");
+  const [corrigindo, setCorrigindo] = useState<number | null>(null);
+  const [aviso, setAviso] = useState<{ id: number; texto: string } | null>(null);
 
   async function usar(id: number) {
     setErro("");
@@ -252,17 +254,6 @@ function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean
       aoMudar(await enviarJson<MeiosELotes>(`/meios/${id}/usar`, undefined));
     } catch (e) {
       setErro(mensagem(e, "Não foi possível trocar o lote em uso."));
-    }
-  }
-
-  async function excluir(id: number) {
-    setErro("");
-    try {
-      aoMudar(await enviarJson<MeiosELotes>(`/meios/${id}/excluir`, { motivo }));
-      setExcluindo(null);
-      setMotivo("");
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível excluir."));
     }
   }
 
@@ -300,32 +291,42 @@ function ListaDeLotes({ doMeio, pode, aoMudar }: { doMeio: DoMeio; pode: boolean
                         Usar este
                       </button>
                     )}
-                    {l.usos.length === 0 && (
-                      <button type="button" className="link-botao" aria-label={`Excluir o lote ${l.lote}`} onClick={() => setExcluindo(l.id)}>
-                        Excluir
-                      </button>
-                    )}
+                    <button type="button" className="link-botao link-excluir" aria-label={`Corrigir o lote ${l.lote}`} onClick={() => (setAviso(null), setCorrigindo(l.id))}>
+                      Corrigir
+                    </button>
+                    <BotaoExcluir tipo="lotes_meio" id={l.id} oQue={`o lote ${l.lote}`} aoExcluir={aoExcluir} />
                   </span>
                 )}
               </div>
+              {aviso?.id === l.id && corrigindo !== l.id && (
+                <p className="texto-secundario aviso-folha-finalizada" role="status">
+                  {aviso.texto}
+                </p>
+              )}
+              {corrigindo === l.id && (
+                <FormularioDeCorrecao
+                  tipo="lotes_meio"
+                  id={l.id}
+                  oQue={`o lote ${l.lote}`}
+                  campos={[
+                    { chave: "lote", rotulo: "Lote", valor: l.lote, maxLength: 30 },
+                    { chave: "recebido_em", rotulo: "Recebido em", valor: l.recebido_em, tipo: "date" },
+                    { chave: "conservacao", rotulo: "Conservação", valor: l.conservacao, maxLength: 20 },
+                    { chave: "ph", rotulo: "pH", valor: l.ph, maxLength: 20 },
+                    { chave: "observacao", rotulo: "Observação", valor: l.observacao ?? "", maxLength: 200 },
+                  ]}
+                  aoCorrigir={(r) => {
+                    setCorrigindo(null);
+                    setAviso(r.folha_finalizada ? { id: l.id, texto: AVISO_FOLHA_FINALIZADA } : null);
+                    aoExcluir();
+                  }}
+                  aoCancelar={() => setCorrigindo(null)}
+                />
+              )}
               {l.usos.length > 0 && (
                 <span className="texto-secundario">
                   Usado: {l.usos.map((u) => (u.ate ? `${u.desde} a ${u.ate}` : `desde ${u.desde}`)).join("; ")}
                 </span>
-              )}
-              {excluindo === l.id && (
-                <div className="linha-registro">
-                  <label className="campo">
-                    Motivo da exclusão
-                    <input maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                  </label>
-                  <button type="button" className="botao" onClick={() => void excluir(l.id)}>
-                    Excluir
-                  </button>
-                  <button type="button" className="botao botao-simples" onClick={() => setExcluindo(null)}>
-                    Cancelar
-                  </button>
-                </div>
               )}
             </li>
           ))}
@@ -361,10 +362,8 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
 
   return (
     <div className="cartao modelo-laudo" aria-label="Importar histórico">
-      <h2>Histórico em papel (Admin)</h2>
-      <p className="texto-secundario">
-        Uma vez só: um CSV com <code>meio;lote;recebido_em;conservacao;ph;observacao;em_uso</code>. Lotes já cadastrados não se repetem.
-      </p>
+      <h2>Importar histórico de lotes (planilha CSV)</h2>
+      <p className="texto-secundario">Uma vez só: escolha a planilha do histórico em papel. Lotes já cadastrados não se repetem.</p>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
@@ -372,7 +371,7 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
       )}
       {resultado && <p role="status">{resultado}</p>}
       <label className="botao-secundario botao-arquivo">
-        Importar CSV
+        Escolher a planilha
         <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={enviar} />
       </label>
     </div>

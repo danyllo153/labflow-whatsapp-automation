@@ -207,7 +207,7 @@ def test_navio_que_nao_existe_da_404(cliente, logado):
     assert cliente.get("/paginas/navios/NAO%20EXISTE%20999").status_code == 404
 
 
-@pytest.mark.parametrize("caminho", ["/paginas/tanques-terra", "/paginas/navios", "/paginas/navios/D.SKY%20123", "/paginas/tanques-terra/1",
+@pytest.mark.parametrize("caminho", ["/paginas/tanques-terra", "/paginas/navios", "/paginas/navios/NAVIO TESTE 1%20123", "/paginas/tanques-terra/1",
                                      "/paginas/loads/90001"])
 def test_coletor_nao_ve(cliente, logado, caminho):
     logado("Coletor")

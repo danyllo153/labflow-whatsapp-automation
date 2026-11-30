@@ -9,11 +9,11 @@ Regras (PB10 e o padrão de escrita do Danyllo, 24/10):
   processo = o dia da coleta; baias e linhas = o dia da análise. TAB e Coliformes não entram;
 - a descrição é UM texto por dia, nesta ordem, grupos separados por "; " e ponto no fim:
   REC (recebimento de FCOJ) → embarque de FCOJ → tanques de navio → tanques terra (TQ) → água do processo → baias →
-  linhas → NFC (recebimento NFC). Ex.: "REC: 44444 (1-10, 12), 44445 (39-42); O.SKY-123: 43222 (A1-A5);
-  O.SKY-123: 1C, 2P, 2S (N); TQ: 44, 45 (N), 46 (ST); Água do processo: MN, C5, C6; Baias: 2,3,4,4,5; Linhas: 1,2,4;
+  linhas → NFC (recebimento NFC). Ex.: "REC: 44444 (1-10, 12), 44445 (39-42); NAVIO TESTE 1-123: 43222 (A1-A5);
+  NAVIO TESTE 1-123: 1C, 2P, 2S (N); TQ: 44, 45 (N), 46 (ST); Água do processo: MN, C5, C6; Baias: 2,3,4,4,5; Linhas: 1,2,4;
   NFC: 43777 (123).";
   · lotes entre parênteses, números seguidos em faixa; no embarque, depois do ":" vêm os loads com as amostras (A1-A5);
-  · tanques: o navio pelo nome e viagem ("O.SKY-123:"), os de terra com "TQ:"; o frasco vai no fim de cada sequência de
+  · tanques: o navio pelo nome e viagem ("NAVIO TESTE 1-123:"), os de terra com "TQ:"; o frasco vai no fim de cada sequência de
     tanques com o mesmo frasco: (N), (ST) ou (N,ST) quando os dois foram feitos no dia;
   · NFC: o load e os lotes, sem fresh/past nem diluição;
   · água do processo por extenso, só os pontos coletados: MN (Manifold), C4, C5, C6 (Câmaras);
@@ -37,7 +37,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from labflow_api import laudos, nomes_laudo, rotas_turno
+from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_meios import lote_em_uso
@@ -95,7 +95,7 @@ def _faixas(itens: set[str]) -> str:
 
 
 def _navio(nome_e_viagem: str) -> str:
-    """"O.SKY 123" -> "O.SKY-123" (a viagem é a última palavra; o nome pode ter espaço)."""
+    """"NAVIO TESTE 1" -> "NAVIO TESTE 1-123" (a viagem é a última palavra; o nome pode ter espaço)."""
     nome, _, viagem = nome_e_viagem.strip().rpartition(" ")
     return f"{nome}-{viagem}" if nome else viagem
 
@@ -350,9 +350,23 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
     if laudos.finalizada(con, pagina_id):
         fechar, riscos = encerramento(usados)
         celulas += fechar
-    # o Nome do rodapé: quem foi escolhido para a folha (086); sem escolha, em branco como sempre foi
+    # o Nome do rodapé: quem foi escolhido para a folha (086); sem escolha, quem marcou entrada no turno nos dias da folha (o primeiro).
+    # O Visto fica em branco (assinatura à mão).
+    quem = [
+        laudo_esterilizacao.primeiro_nome(n)
+        for (n,) in con.execute(
+            """
+            SELECT coalesce(nullif(trim(u.nome), ''), c.usuario)
+            FROM app.entradas_turno t JOIN usuarios u ON u.id = t.usuario_id LEFT JOIN app.credenciais c ON c.usuario_id = u.id
+            WHERE t.dia BETWEEN (SELECT min(dia) FROM app.incubacao_dias WHERE pagina_id = %(p)s)
+                            AND (SELECT max(dia) FROM app.incubacao_dias WHERE pagina_id = %(p)s)
+            GROUP BY u.id, u.nome, c.usuario ORDER BY min(t.entrada)
+            """,
+            {"p": pagina_id},
+        )
+    ]
     nome = laudos.depois_do_rotulo(
-        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, ""), LINHA_DO_NOME, abaixo_de=TABELA.base
+        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, quem), LINHA_DO_NOME, abaixo_de=TABELA.base
     )
     if nome:
         celulas.append(nome)

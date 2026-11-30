@@ -293,6 +293,9 @@ class Registro(BaseModel):
     # As compostas entram no próprio registro (25/10): None = as recomendadas (~5 lotes por composta), "" = nenhuma agora,
     # ou o que o analista escreveu, ex.: "(1-5)(6-10)". Elas se criam no mesmo Confirmar, pela criar_compostas da 043.
     compostas: str | None = Field(default=None, max_length=300)
+    # A caixa do ARQUIVO de contra-amostra de recebimento (121 a 153): os lotes deste registro entram nela, no mesmo Confirmar,
+    # pela arquivo_arquivar_recebimento da 105 (a mesma do Arquivo). None = sem caixa, nada muda.
+    caixa: int | None = Field(default=None, ge=1, le=9999)
 
 
 class Resposta(BaseModel):
@@ -306,12 +309,34 @@ class Resposta(BaseModel):
     pulados: list[int] = []  # no registrar: os lotes do load que ficam para trás, sem chegar, com este registro
     compostas: str = ""  # no registrar: as compostas usadas ("(1-5)(6-10)"), já com o que o analista mudou
     texto_compostas: str = ""  # o texto da criar_compostas (prévia ou o que foi criado)
+    texto_caixa: str = ""  # o texto do arquivamento na caixa (prévia ou o que foi arquivado)
+
+
+def _arquivar_na_caixa(con: psycopg.Connection, quem: int, pedido: Registro, args: tuple) -> str:
+    """Põe os lotes deste registro na caixa do arquivo de contra-amostra de recebimento (a função do Arquivo, a mesma da tela
+    /arquivo): a caixa tem de existir (121 a 153) e o lote não pode já estar em outra caixa; senão recusa tudo com a mensagem do
+    Arquivo e o registro não é gravado. Na prévia, grava e desfaz (savepoint) só para ler o texto."""
+    sql = "SELECT arquivo_arquivar_recebimento(%s, %s, %s, %s, %s, NULL, %s)"
+    valores = (quem, pedido.load, pedido.item, _lotes(pedido.lotes), pedido.caixa)
+    try:
+        if pedido.previa:
+            with con.transaction(force_rollback=True):
+                con.execute("SELECT registrar_recebimento(%s, %s, %s, %s, %s, %s, false, false)", args)
+                return con.execute(sql, (*valores, True)).fetchone()[0]["texto"]
+        return con.execute(sql, (*valores, False)).fetchone()[0]["texto"]
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
 
 
 @roteador.post("/registrar", response_model=Resposta)
 def registrar(
     pedido: Registro, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Resposta:
+    with con.transaction():  # tudo ou nada: a caixa recusada desfaz o registro dos lotes, das compostas e do arquivamento
+        return _registrar(pedido, pessoa, con)
+
+
+def _registrar(pedido: Registro, pessoa: PessoaLogada, con: psycopg.Connection) -> Resposta:
     if pedido.data > _hoje(con):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data do recebimento não pode ser depois de hoje.")
     args = (pessoa.usuario_id, pedido.load, pedido.item, pedido.fabrica, _lotes(pedido.lotes), pedido.data)
@@ -330,6 +355,9 @@ def registrar(
                 raise _recusa_do_banco(erro) from None
         else:
             texto_compostas = _chamar(con, sql, (pessoa.usuario_id, pedido.load, pedido.item, Jsonb(grupos), False))["texto"]
+    texto_caixa = ""
+    if pedido.caixa is not None:
+        texto_caixa = _arquivar_na_caixa(con, pessoa.usuario_id, pedido, args)
     ja, dispensados = con.execute(
         """
         SELECT array_agg(r.lote), (SELECT array_agg(d.lote) FROM app.pulos_dispensados d WHERE d.load_id = l.id)
@@ -341,7 +369,7 @@ def registrar(
     return Resposta(ok=r["ok"], previa=r["previa"], texto=r["texto"], novos=r.get("novos", []), repetidos=r.get("repetidos", []),
                     gravados=len(r.get("novos", [])) if not r["previa"] else 0,
                     pulados=[n for n in lotes_que_faltam([*(ja or []), *r.get("novos", [])]) if n not in (dispensados or [])],
-                    compostas=_texto_grupos(grupos), texto_compostas=texto_compostas)
+                    compostas=_texto_grupos(grupos), texto_compostas=texto_compostas, texto_caixa=texto_caixa)
 
 
 class Dispensa(BaseModel):
@@ -586,24 +614,80 @@ def lotes_que_faltam(lotes: list[int]) -> list[int]:
 
 
 def distribuir_lotes(con: psycopg.Connection) -> None:
-    """Põe nas folhas, na ordem do recebimento, os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga."""
+    """Põe nas folhas os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga.
+
+    Regra do Danyllo (29/11): cada dia de registro tem a(s) sua(s) folha(s); nunca duas datas na mesma folha. O mesmo dia
+    vai entrando na mesma folha (ela segue aberta para as leituras de 48h/72h/120h). Faltou vaga: abre outra folha com a
+    mesma data. Um load inteiro fica na mesma folha; se não cabe no que sobra, vai inteiro para a próxima. Só um load maior
+    que uma folha continua na seguinte (Load, Fábrica, Item e Data se repetem na 1ª linha da continuação)."""
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (NOME_DO_LAUDO,))
     inicio = con.execute(
         "SELECT min(r.data_recebimento) FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id"
     ).fetchone()[0] or _hoje(con) - timedelta(days=DIAS_PARA_TRAS)
-    for (lote_id,) in con.execute(
+    novos = con.execute(
         """
-        SELECT r.id FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
+        SELECT r.id, r.data_recebimento, r.load_id FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
         WHERE i.codigo <> '129' AND r.data_recebimento >= %s
           AND NOT EXISTS (SELECT 1 FROM app.recebimento_laudo x WHERE x.recebimento_lote_id = r.id)
         ORDER BY r.data_recebimento, r.id
         """,
         (inicio,),
+    ).fetchall()
+    if not novos:
+        return
+    capacidade = TABELA.linhas
+    folhas: dict[int, list] = {}  # folhas abertas: id -> [linhas usadas, dia da folha (None = vazia)]
+    for pagina_id, usadas, primeiro, ultimo in con.execute(
+        """
+        SELECT p.id, count(r.id), min(r.data_recebimento), max(r.data_recebimento)
+        FROM app.paginas_laudo p LEFT JOIN app.recebimento_laudo x ON x.pagina_id = p.id
+        LEFT JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
+        WHERE p.laudo = %s AND p.impresso_em IS NULL AND p.excluida_em IS NULL GROUP BY p.id ORDER BY p.id
+        """,
+        (NOME_DO_LAUDO,),
     ).fetchall():
-        con.execute(
-            "INSERT INTO app.recebimento_laudo (recebimento_lote_id, pagina_id) VALUES (%s, %s)",
-            (lote_id, laudos.pagina_com_vaga(con, NOME_DO_LAUDO)),
-        )
+        # folha que já tem duas datas (de antes desta regra) não recebe mais nada: não mistura de novo
+        folhas[pagina_id] = [usadas if primeiro == ultimo else capacidade, primeiro]
+    da_load: dict[tuple, int] = {}  # (load, dia) -> folha onde o load já está: os lotes que chegam depois ficam juntos
+    for pagina_id, load_id, dia in con.execute(
+        "SELECT DISTINCT x.pagina_id, r.load_id, r.data_recebimento FROM app.recebimento_laudo x "
+        "JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id WHERE x.pagina_id = ANY(%s) ORDER BY x.pagina_id",
+        (list(folhas),),
+    ).fetchall():
+        da_load[(load_id, dia)] = pagina_id
+
+    def vagas(pagina_id: int) -> int:
+        return capacidade - folhas[pagina_id][0]
+
+    def folha_do_dia(dia: date, precisa: int) -> int:
+        """A primeira folha aberta deste dia (ou vazia) com `precisa` vagas; sem nenhuma, abre outra."""
+        for pagina_id, (_, dono) in folhas.items():
+            if dono in (None, dia) and vagas(pagina_id) >= precisa:
+                folhas[pagina_id][1] = dia
+                return pagina_id
+        nova = con.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (NOME_DO_LAUDO,)).fetchone()[0]
+        folhas[nova] = [0, dia]
+        return nova
+
+    por_load: dict[tuple, list[int]] = {}
+    for lote_id, dia, load_id in novos:
+        por_load.setdefault((dia, load_id), []).append(lote_id)
+    for (dia, load_id), ids in por_load.items():
+        destinos: list[int] = []
+        if len(ids) <= capacidade:  # o load inteiro numa folha só
+            atual = da_load.get((load_id, dia))
+            pagina = atual if atual is not None and vagas(atual) >= len(ids) else folha_do_dia(dia, len(ids))
+            folhas[pagina][0] += len(ids)
+            destinos = [pagina] * len(ids)
+        else:  # maior que uma folha: enche uma e continua na seguinte
+            while len(destinos) < len(ids):
+                pagina = folha_do_dia(dia, 1)
+                cabem = min(vagas(pagina), len(ids) - len(destinos))
+                folhas[pagina][0] += cabem
+                destinos += [pagina] * cabem
+        for lote_id, pagina in zip(ids, destinos):
+            con.execute("INSERT INTO app.recebimento_laudo (recebimento_lote_id, pagina_id) VALUES (%s, %s)", (lote_id, pagina))
+        da_load[(load_id, dia)] = destinos[0]
 
 
 def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
@@ -621,16 +705,26 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         """,
         (pagina_id,),
     ).fetchall()
+    caixas: dict[int, list[int]] = {}  # load -> caixas do arquivo de contra-amostra (ainda em uso), sai uma vez na Observação
+    for load_id, caixa in con.execute(
+        "SELECT load_id, caixa FROM arquivo_recebimento WHERE descartado_em IS NULL AND load_id = ANY(%s) ORDER BY caixa",
+        ([l[0] for l in linhas],),
+    ):
+        caixas.setdefault(load_id, []).append(caixa)
     celulas, anterior, analistas = [], (None, None), []
     for n, (load_id, load, fab, item, lote, recebido, leituras, todos, quem) in enumerate(linhas):
         primeira = load_id != anterior[0]
         leituras = leituras or {}
         faltam = lotes_que_faltam(todos or []) if primeira else []
         textos = [
-            load if primeira else "", (fab or "") if primeira else "", item if primeira else "", str(lote),
+            load if primeira else "", (fab or "") if primeira else "", item if primeira else "",
+            str(lote),
             recebido.strftime("%d.%m.%y") if primeira or recebido != anterior[1] else "",
             *(_texto(leituras.get(cod)) or "" for cod in ANALISES),
-            ("* " + ", ".join(map(str, faltam))) if faltam else "",
+            " · ".join(t for t in (
+                ("CX: " + ", ".join(map(str, caixas[load_id]))) if primeira and load_id in caixas else "",  # caixa: uma vez por load
+                ("* " + ", ".join(map(str, faltam))) if faltam else "",  # * = lote faltante
+            ) if t),
         ]
         for i, texto in enumerate(textos):
             celulas.append(TABELA.celula(texto, n, i, centro=i != 8, tamanho=8.5))
@@ -638,8 +732,8 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
         if nome and nome not in analistas:
             analistas.append(nome)
-    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou (na Lite, em branco)
-    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, ", ".join(analistas), juntar=", "):
+    # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou
+    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
         celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
     return laudos.preencher(modelo, _demonstracao, celulas)
@@ -663,11 +757,10 @@ laudos.registrar(
 # a diluição ("past 10¹", "fresh 10³").
 
 NOME_DO_LAUDO_NFC = "recebimento-nfc"
-SOBRESCRITO = {1: "¹", 2: "²", 3: "³"}  # os que a fonte do PDF tem; os outros saem como 10^n
 
 
 def _diluicao(n: int) -> str:
-    return f"10{SOBRESCRITO[n]}" if n in SOBRESCRITO else f"10^{n}"
+    return f"10^{n}"  # sempre o mesmo estilo (antes 10^0 misturava com 10¹, 10², 10³)
 
 
 def distribuir_lotes_nfc(con: psycopg.Connection) -> None:
@@ -720,7 +813,7 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
         nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
         if nome and nome not in analistas:
             analistas.append(nome)
-    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO_NFC, pagina_id, None, ", ".join(analistas), juntar=", "):
+    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO_NFC, pagina_id, None, analistas):
         x0, x1, topo, base = LINHA_DO_ANALISTA
         celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=10))
     return laudos.preencher(modelo, _demonstracao, celulas)

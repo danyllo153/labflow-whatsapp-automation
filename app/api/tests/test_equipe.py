@@ -65,10 +65,10 @@ def test_escrever_atividade_realizada_com_quem_e_hora_e_excluir(cliente, entrar,
     assert item["quem"] and item["quando"]
     assert cliente.post("/turno/registros", json={"texto": "   "}).status_code == 422
     assert cliente.post("/turno/registros", json={"texto": "x" * 201}).status_code == 422
-    # outra pessoa vê a linha, mas não exclui; o Admin exclui
+    # outra pessoa também pode excluir (pela Lixeira, 29/11); a rota antiga continua só para quem escreveu e o Admin
     entrar("bia.teste")
     vista = cliente.get("/turno/registros").json()["itens"][0]
-    assert vista["texto"] == "Conferência do estoque de meios" and vista["pode_excluir"] is False
+    assert vista["texto"] == "Conferência do estoque de meios" and vista["pode_excluir"] is True
     assert cliente.delete(f"/turno/registros/{item['id']}").status_code == 403
     entrar("admin.teste", cargo="Admin", turno_id=1)
     assert cliente.delete(f"/turno/registros/{item['id']}").status_code == 200

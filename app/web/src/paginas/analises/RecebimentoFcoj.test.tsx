@@ -123,6 +123,24 @@ describe("Recebimento FCOJ como app (Fase E, E2)", () => {
     expect(enviado).toMatchObject({ load: "98701", item: "99902", fabrica: "AQA", lotes: "1-3", compostas: "(1-3)", previa: false });
   });
 
+  it("Caixa: campo ao lado de Compostas, vai no registro e a prévia mostra o arquivamento", async () => {
+    const api = abrir("/analises/recebimento-fcoj?aba=registrar", {
+      "POST /analises/recebimento-fcoj/registrar": (corpo) => ({
+        status: 200,
+        corpo: { ok: true, previa: corpo.previa, texto: "Load 98701 novo.", gravados: 0, alarmes: 0, texto_caixa: "Caixa 121 (recebimento): load 98701 lotes 1-3." },
+      }),
+    });
+    const form = await screen.findByRole("form", { name: "Registrar recebimento" });
+    await userEvent.type(within(form).getByLabelText("Load"), "98701");
+    await userEvent.type(within(form).getByLabelText("Item"), "99902");
+    await userEvent.selectOptions(within(form).getByLabelText("Fábrica"), "AQA");
+    await userEvent.type(within(form).getByLabelText("Lotes"), "1-3");
+    await userEvent.type(within(form).getByLabelText("Caixa"), "121");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(await within(form).findByText(/Caixa 121 \(recebimento\)/)).toBeInTheDocument();
+    expect(api.chamadas.filter((c) => c.rota.startsWith("POST")).slice(-1)[0]?.corpo).toMatchObject({ caixa: 121, previa: true });
+  });
+
   it("a leitura (aba Leituras): <10 em todos os vazios, prévia com o alarme e Confirmar", async () => {
     const api = abrir("/leituras?aba=recebimento&analise=CT", {
       "POST /analises/recebimento-fcoj/lancar": (corpo) => ({

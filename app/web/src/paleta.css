@@ -4,6 +4,15 @@
  * Carregado por último, sobre o visual-staradmin.css: o menu e o topo deixam de ser escuros no tema claro.
  */
 :root {
+  /* cores das fábricas (6 siglas fixas + sem fábrica + outra): escuro = versões mais claras, para o contraste no fundo escuro */
+  --fabrica-1: #5aa9f0;
+  --fabrica-2: #f0a830;
+  --fabrica-3: #2fc2c4;
+  --fabrica-4: #b58de0;
+  --fabrica-5: #f0764a;
+  --fabrica-6: #9aa8ba;
+  --fabrica-sem: #b5c24a;
+  --fabrica-outra: #a3acbb;
   --menu-texto-ativo: #ffffff;
   --menu-marca: #6d8bff;
   --menu-secao-texto: #8d96ab;
@@ -16,6 +25,14 @@
 }
 
 :root[data-tema="claro"] {
+  --fabrica-1: #1f6fb5;
+  --fabrica-2: #e08a00;
+  --fabrica-3: #0f8b8d;
+  --fabrica-4: #7d5ba6;
+  --fabrica-5: #c2410c;
+  --fabrica-6: #5a6677;
+  --fabrica-sem: #8a9a2b;
+  --fabrica-outra: #7b8494;
   --fundo: #fdf8ec;
   --cartao: #ffffff;
   --texto: #1e2a4a;
@@ -56,6 +73,14 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-tema="escuro"]) {
+    --fabrica-1: #1f6fb5;
+    --fabrica-2: #e08a00;
+    --fabrica-3: #0f8b8d;
+    --fabrica-4: #7d5ba6;
+    --fabrica-5: #c2410c;
+    --fabrica-6: #5a6677;
+    --fabrica-sem: #8a9a2b;
+    --fabrica-outra: #7b8494;
     --fundo: #fdf8ec;
     --cartao: #ffffff;
     --texto: #1e2a4a;

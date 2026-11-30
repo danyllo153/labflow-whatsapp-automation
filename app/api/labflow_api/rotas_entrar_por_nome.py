@@ -27,6 +27,7 @@ from labflow_api.dependencias import (
     e_lite,
     obter_conexao,
 )
+from labflow_api.nome_exportacao import com_marca
 from labflow_api.permissoes import acoes_do_cargo, exigir
 from labflow_api.rotas_admin import Pessoa, _uma_pessoa
 from labflow_api.rotas_login import QuemSou
@@ -98,7 +99,7 @@ def entrar_por_nome(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esse nome não está na lista. Se você é novo aqui, escreva o seu nome.")
     usuario_id, usuario, acesso_ativo, nome, cargo = linha
     if not acesso_ativo:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "O seu acesso está bloqueado. Fale com quem cuida do LabFlow.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, com_marca("O seu acesso está bloqueado. Fale com quem cuida do LabFlow."))
     return _abrir_sessao(request, response, con, usuario_id, usuario, nome, cargo)
 
 

@@ -29,7 +29,7 @@ from reportlab.pdfgen import canvas
 
 from labflow_api import laudo_esterilizacao
 from labflow_api.dependencias import PessoaLogada, obter_conexao
-from labflow_api.nome_exportacao import disposicao
+from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -72,31 +72,36 @@ class Tabela:
     topo: float
     base: float
     linhas: int
+    # as divisas (y) de cada linha, de cima para baixo (linhas + 1 valores), quando o modelo tem passos diferentes no meio da folha
+    divisas: tuple[float, ...] | None = None
 
     @property
     def altura(self) -> float:
         return (self.base - self.topo) / self.linhas
 
+    def y(self, linha: int) -> float:
+        """O y da divisa que abre a linha (a linha `linhas` é a base)."""
+        return self.divisas[linha] if self.divisas else self.topo + linha * self.altura
+
     def celula(self, texto: str, linha: int, coluna: int, centro: bool = True, tamanho: float = 8.5, fonte: str = FONTE) -> Celula:
-        topo = self.topo + linha * self.altura
-        return Celula(texto, self.colunas[coluna], self.colunas[coluna + 1], topo, topo + self.altura, centro, tamanho, fonte)
+        return Celula(texto, self.colunas[coluna], self.colunas[coluna + 1], self.y(linha), self.y(linha + 1), centro, tamanho, fonte)
 
     def traco_das_vazias(self, usadas: int) -> tuple[float, float, float, float] | None:
         """O traço que fecha a folha (como no papel): do canto de baixo à esquerda até o de cima à direita das linhas vazias."""
         if usadas >= self.linhas:
             return None
-        return (self.colunas[0], self.base, self.colunas[-1], self.topo + usadas * self.altura)
+        return (self.colunas[0], self.base, self.colunas[-1], self.y(usadas))
 
 
 def _desenhar(c: canvas.Canvas, cel: Celula, altura: float = ALTURA) -> None:
     inicio = cel.tamanho if cel.fixo else tamanho_inicial(cel.tamanho, cel.base - cel.topo)
-    tamanho = laudo_esterilizacao._caber(c, cel.texto, cel.x1 - cel.x0 - 4, inicio, fonte=cel.fonte)
+    texto, tamanho = laudo_esterilizacao.caber_ou_cortar(c, cel.texto, cel.x1 - cel.x0 - 4, inicio, fonte=cel.fonte)
     c.setFont(cel.fonte, tamanho)
     base = altura - (cel.topo + cel.base) / 2 - tamanho / 3  # altura da folha: A4 em pé ou deitado
     if cel.centro:
-        c.drawCentredString((cel.x0 + cel.x1) / 2, base, cel.texto)
+        c.drawCentredString((cel.x0 + cel.x1) / 2, base, texto)
     else:
-        c.drawString(cel.x0 + 3, base, cel.texto)
+        c.drawString(cel.x0 + 3, base, texto)
 
 
 def _desenhar_deitada(c: canvas.Canvas, cel: Celula, escala: float, altura_da_folha: float) -> None:
@@ -261,8 +266,19 @@ def _encaixar(tabela: Tabela, modelo: bytes) -> Tabela:
             continue
         passos = [b - a for a, b in zip(seq, seq[1:])]
         mediana = statistics.median(passos)
-        if mediana > 4 and all(abs(p - mediana) <= 0.2 * mediana for p in passos):
+        n = tabela.linhas
+        desvio = max(abs(y - (seq[0] + k * (seq[-1] - seq[0]) / n)) for k, y in enumerate(seq))  # quanto o modelo foge da grade igual
+        if mediana > 4 and all(abs(p - mediana) <= 0.2 * mediana for p in passos) and desvio <= 0.8:  # senão, divisas reais (abaixo)
             melhor, erro = Tabela(tabela.colunas, seq[0], seq[-1], tabela.linhas), abs(topo - tabela.topo)
+    if melhor is not tabela:
+        return melhor
+    # o modelo tem passos diferentes no meio da folha (ex.: 14,2 nas 19 primeiras linhas e 13,4 nas outras): usa as divisas reais
+    for i, topo in enumerate(ys):
+        seq = ys[i : i + tabela.linhas + 1]
+        if len(seq) < tabela.linhas + 1 or abs(topo - tabela.topo) >= erro:
+            continue
+        if all(0.6 * tabela.altura <= b - a <= 1.4 * tabela.altura for a, b in zip(seq, seq[1:])):
+            melhor, erro = Tabela(tabela.colunas, seq[0], seq[-1], tabela.linhas, tuple(seq)), abs(topo - tabela.topo)
     return melhor
 
 
@@ -310,7 +326,7 @@ def encaixar_colunas(tabela: Tabela, modelo: bytes | None) -> Tabela:
     for c in tabela.colunas:
         perto = min(candidatas, key=lambda x: abs(x - c), default=None)
         colunas.append(perto if perto is not None and abs(perto - c) <= 12 else c)
-    return Tabela(tuple(colunas), tabela.topo, tabela.base, tabela.linhas)
+    return Tabela(tuple(colunas), tabela.topo, tabela.base, tabela.linhas, tabela.divisas)
 
 
 # --- textos do modelo (27/10) --------------------------------------------------------------------------------------------
@@ -492,6 +508,7 @@ class Laudo:
 
 
 LAUDOS: dict[str, Laudo] = {}
+MAXIMO_DO_MODELO = 8_000_000  # teto do PDF do modelo (tela e pacote da Lite): 8 MB
 
 
 def registrar(laudo: Laudo) -> None:
@@ -593,6 +610,14 @@ def vencidas(con: psycopg.Connection, folhas: list[tuple[int, datetime | None]],
     return {i for i, finalizada in folhas if finalizada is not None and guarda.vence(finalizada) <= agora}
 
 
+JANELA_DO_ARQUIVO_DIAS = 30  # o Arquivo (folhas finalizadas) mostra só as dos últimos 30 dias; as mais antigas ficam no banco
+
+
+def fora_da_janela(agora: datetime, impresso_em: datetime | None) -> bool:
+    """Folha finalizada há mais de 30 dias: sai da lista do Arquivo (continua no banco, e o apagar-vencidas olha todas)."""
+    return impresso_em is not None and agora - impresso_em > timedelta(days=JANELA_DO_ARQUIVO_DIAS)
+
+
 class Laudos(BaseModel):
     titulo: str
     guarda: str | None = None  # o prazo de guarda do rodapé do modelo ("1 mês"); None se o modelo não diz
@@ -619,9 +644,10 @@ def _listar(con: psycopg.Connection, pessoa: PessoaLogada, laudo: Laudo) -> Laud
     ).fetchall()
     guarda = guarda_do_modelo(modelo_do_banco(con, laudo.modelo))
     fora = vencidas(con, [(i, em) for i, em, _ in folhas], guarda)
+    agora = con.execute("SELECT clock_timestamp()").fetchone()[0]
     for n, (pagina_id, impresso_em, por) in enumerate(folhas, start=1):
-        if pagina_id in fora:
-            continue  # passou do prazo de guarda do modelo (01/11): sai da lista
+        if pagina_id in fora or fora_da_janela(agora, impresso_em):
+            continue  # passou do prazo de guarda do modelo (01/11) ou do Arquivo de 30 dias (29/11): sai da lista
         linhas, de, ate = con.execute(laudo.contar_sql, (pagina_id,)).fetchone()
         if linhas == 0 and impresso_em is None:
             continue  # página que ficou vazia (linhas excluídas): não aparece
@@ -676,6 +702,8 @@ async def enviar_modelo(
     """O Admin envia o PDF oficial em branco (o do Word pode vir com uma folha extra vazia: fica só a primeira)."""
     laudo = _laudo(nome)
     pdf = await pedido.body()
+    if len(pdf) > MAXIMO_DO_MODELO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O PDF é grande demais (máximo de 8 MB).")
     try:
         pdf = laudo_esterilizacao.so_a_primeira_folha(pdf)
         laudo.aceitar_modelo(pdf)
@@ -720,7 +748,7 @@ def baixar_pdf(
             risco = encaixar(laudo.traco, modelo).traco_das_vazias(usadas)
             if risco:
                 pdf = riscar(pdf, [risco])
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"{nome}-{pagina_id}", f"{nome} {pagina_id}", "pdf", "inline")})
+    return Response(metadados_pdf(pdf), media_type="application/pdf", headers={"Content-Disposition": disposicao(f"{nome}-{pagina_id}", f"{nome} {pagina_id}", "pdf", "inline")})
 
 
 @roteador.post("/{nome}/{pagina_id}/finalizar", response_model=Laudos)
@@ -785,6 +813,58 @@ def apagar(con: psycopg.Connection, nome: str, pagina_id: int) -> int:
     return linhas
 
 
+def apagar_para_lixeira(
+    con: psycopg.Connection, quem: int, pagina_id: int, titulo: str, nome: str | None = None, tabela: str = "app.paginas_laudo",
+    com_analises: bool = False,
+) -> None:
+    """Apagar a folha pelo botão "Apagar" (29/11): vai para a Lixeira com as linhas que estavam nela (volta com o mesmo id, se as
+    linhas ainda estiverem sem folha). As linhas ficam "fora do laudo" e os registros das análises não mudam. O apagar das
+    vencidas (limpeza do prazo de guarda) continua apagando de vez."""
+    if tabela not in ("app.paginas_laudo", "app.laudos_esterilizacao"):
+        raise ValueError("tabela de folha desconhecida")
+    if nome:
+        con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (nome,))
+    onde = "laudo = %s AND excluida_em IS NULL" if nome else "excluida_em IS NULL"
+    achada = con.execute(
+        f"SELECT n, criado_em FROM (SELECT id, criado_em, row_number() OVER (ORDER BY id) AS n FROM {tabela} WHERE {onde}) x WHERE id = %s",  # noqa: S608 (tabela é de lista fixa)
+        ((nome, pagina_id) if nome else (pagina_id,)),
+    ).fetchone()
+    if achada is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Página do laudo não encontrada.")
+    rotulo = f"Folha {achada[0]} do laudo {titulo} ({achada[1].astimezone(FUSO).strftime('%d/%m/%Y')})"
+    try:
+        with con.transaction():
+            if com_analises:  # a folha e os registros dela, como o Excluir de cada tela (migration 114)
+                con.execute("SELECT app.lixeira_apagar_folha_com_registros(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+            else:
+                con.execute("SELECT app.lixeira_apagar_folha(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+    except psycopg.errors.RaiseException as erro:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+
+
+class JuntoDaFolha(BaseModel):
+    o_que: str
+    quantidade: int
+
+
+class PreviaDaFolha(BaseModel):
+    junto: list[JuntoDaFolha]  # o que sai junto no "Apagar a folha e as análises dela"
+
+
+def previa_apagar_folha(con: psycopg.Connection, quem: int, pagina_id: int, tabela: str = "app.paginas_laudo") -> PreviaDaFolha:
+    """A contagem por tipo do "folha e análises", sem apagar nada (o banco roda e desfaz). Recusa igual à do apagar."""
+    from labflow_api import rotas_lixeira  # (import tardio: a Lixeira também importa este módulo)
+
+    if tabela not in ("app.paginas_laudo", "app.laudos_esterilizacao"):
+        raise ValueError("tabela de folha desconhecida")
+    try:
+        with con.transaction():
+            dados = con.execute("SELECT app.lixeira_previa_folha(%s, %s, %s)", (tabela, pagina_id, quem)).fetchone()[0]
+    except psycopg.errors.RaiseException as erro:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+    return PreviaDaFolha(junto=[JuntoDaFolha(**j.model_dump()) for j in rotas_lixeira.juntos(dados["tabelas"])])
+
+
 @roteador.post("/{nome}/apagar-vencidas", response_model=Laudos)
 def apagar_vencidas(
     nome: str, pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")), con: psycopg.Connection = Depends(obter_conexao)
@@ -803,14 +883,27 @@ def apagar_vencidas(
 def apagar_pagina(
     nome: str,
     pagina_id: int,
+    com_analises: bool = False,
     pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Laudos:
-    """Só o Admin (01/11): a folha sai de vez; o que estava nela não volta para nenhuma folha."""
+    """Só o Admin (01/11): a folha vai para a Lixeira (29/11); o que estava nela fica fora do laudo, sem nenhuma folha."""
     laudo = _laudo(nome)
     _da_pagina(con, laudo, pagina_id)
-    apagar(con, laudo.nome, pagina_id)
+    apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, laudo.titulo, laudo.nome, com_analises=com_analises)
     return _listar(con, pessoa, laudo)
+
+
+@roteador.get("/{nome}/{pagina_id}/apagar-previa", response_model=PreviaDaFolha)
+def apagar_previa(
+    nome: str,
+    pagina_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> PreviaDaFolha:
+    laudo = _laudo(nome)
+    _da_pagina(con, laudo, pagina_id)
+    return previa_apagar_folha(con, pessoa.usuario_id, pagina_id)
 
 
 @roteador.post("/{nome}/{pagina_id}/reabrir", response_model=Laudos)

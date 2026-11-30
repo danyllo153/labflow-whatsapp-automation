@@ -56,6 +56,19 @@ describe("Esterilização (APP-026)", () => {
     expect(screen.getByRole("heading", { name: /Esterilizações do turno Manhã de 22\/10/ })).toHaveTextContent("1");
   });
 
+  it("Quem fez: vem com quem está logado e o ciclo vai com a pessoa escolhida", async () => {
+    const dados = { ...BASE, eu: 1, pessoas: [{ id: 1, nome: "Ana Souza" }, { id: 2, nome: "Bruno Lima" }] };
+    const api = abrir(dados, { "POST /esterilizacao": () => ({ status: 201, corpo: dados }) });
+    const form = await screen.findByRole("form", { name: "Registrar esterilização" });
+    const quem = within(form).getByLabelText("Quem fez") as HTMLSelectElement;
+    expect(quem.value).toBe("1");
+    await userEvent.click(within(form).getByRole("button", { name: "Ponteira" }));
+    await userEvent.type(within(form).getByLabelText("Número do ciclo"), "102");
+    await userEvent.selectOptions(quem, "2");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /esterilizacao")?.corpo).toMatchObject({ tipo: "Ponteira", ciclo: "102", responsavel_id: 2 });
+  });
+
   it("registra com tipo e ciclo; o meio só aparece no tipo Meio", async () => {
     const api = abrir(BASE, {
       "POST /esterilizacao": () => ({ status: 201, corpo: { ...BASE, itens: [{ ...BASE.itens[0], id: 8, tipo: "Ponteira", meio: null, ciclo: "102" }, ...BASE.itens] } }),
@@ -111,13 +124,19 @@ describe("Esterilização (APP-026)", () => {
     expect(await screen.findByText(/Corrigido \(antes: Meio \(PDA\), ciclo 103\)\. Motivo: Digitei o ciclo errado/)).toBeInTheDocument();
   });
 
-  it("excluir pede motivo e tira da lista", async () => {
-    const api = abrir(BASE, { "POST /esterilizacao/7/excluir": () => ({ status: 200, corpo: { ...BASE, itens: [] } }) });
+  it("excluir confirma na própria linha, manda para a Lixeira e tira da lista", async () => {
+    let excluida = false;
+    const api = abrir(BASE, {
+      "GET /esterilizacao": () => ({ status: 200, corpo: excluida ? { ...BASE, itens: [] } : BASE }),
+      "GET /lixeira/previa?tipo=esterilizacoes&id=7": () => ({ status: 200, corpo: { rotulo: "x", junto: [] } }),
+      "POST /lixeira/excluir": () => ((excluida = true), { status: 201, corpo: { lixeira_id: 1, rotulo: "Esterilização", itens: 1 } }),
+    });
     await userEvent.click(await screen.findByRole("button", { name: /^Excluir Meio \(PDA\)/ }));
-    const form = screen.getByRole("form", { name: "Excluir esterilização" });
-    await userEvent.type(within(form).getByLabelText("Motivo"), "Registrei em duplicidade");
-    await userEvent.click(within(form).getByRole("button", { name: "Excluir" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /esterilizacao/7/excluir")?.corpo).toEqual({ motivo: "Registrei em duplicidade" });
+    const aviso = screen.getByRole("group", { name: /Confirmar exclusão: Meio \(PDA\)/ });
+    expect(aviso).toHaveTextContent("dá para restaurar por 30 dias");
+    expect(api.vezes("POST /lixeira/excluir")).toBe(0); // nada sai antes de confirmar
+    await userEvent.click(within(aviso).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "esterilizacoes", id: 7 });
     expect(await screen.findByText("Nada registrado neste turno ainda.")).toBeInTheDocument();
   });
 

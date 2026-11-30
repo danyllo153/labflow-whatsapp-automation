@@ -40,9 +40,9 @@ const TANQUE = {
 };
 
 const NAVIO = {
-  resumo: { navio: "O.SKY 189", produto: "NFC e FCOJ", status: "Atrasado", tanques_nfc: 10, pendentes_nfc: 40, embarques_fcoj: 1, pendentes_fcoj: 3, nao_ok: 1, desvios_abertos: 0, primeira_data: "2026-10-13", ultima_data: "2026-10-16" },
-  tanques: [{ coleta_id: 31, origem: "Navio", navio: "O.SKY 189", tanque: "1C", data_coleta: "2026-10-13", status: "Em andamento", lidas: 10, pendentes: 4, nao_ok: 0, desvios_abertos: 0 }],
-  embarques: [{ navio: "O.SKY 189", linha: 2, fase: 3, status: "Atrasado", amostras: 10, lidas: 27, pendentes: 3, nao_ok: 1, testes_abertos: 1, positivos: 0 }],
+  resumo: { navio: "NAVIO TESTE 1", produto: "NFC e FCOJ", status: "Atrasado", tanques_nfc: 10, pendentes_nfc: 40, embarques_fcoj: 1, pendentes_fcoj: 3, nao_ok: 1, desvios_abertos: 0, primeira_data: "2026-10-13", ultima_data: "2026-10-16" },
+  tanques: [{ coleta_id: 31, origem: "Navio", navio: "NAVIO TESTE 1", tanque: "1C", data_coleta: "2026-10-13", status: "Em andamento", lidas: 10, pendentes: 4, nao_ok: 0, desvios_abertos: 0 }],
+  embarques: [{ navio: "NAVIO TESTE 1", linha: 2, fase: 3, status: "Atrasado", amostras: 10, lidas: 27, pendentes: 3, nao_ok: 1, testes_abertos: 1, positivos: 0 }],
 };
 
 describe("página de um tanque (APP-019b)", () => {
@@ -61,30 +61,30 @@ describe("página de um tanque (APP-019b)", () => {
 
   it("tanque de navio volta para o navio e não mostra TAB", async () => {
     abrir("/paginas/tanques-terra/31", {
-      "/paginas/tanques-terra/31": { ...TANQUE, resumo: { ...TANQUE.resumo, origem: "Navio", navio: "O.SKY 189", tanque: "1C" } },
+      "/paginas/tanques-terra/31": { ...TANQUE, resumo: { ...TANQUE.resumo, origem: "Navio", navio: "NAVIO TESTE 1", tanque: "1C" } },
     });
     await screen.findByRole("heading", { level: 1, name: /Tanque 1C/ });
-    expect(screen.getByRole("link", { name: "O.SKY 189" })).toHaveAttribute("href", "/paginas/navios/O.SKY%20189");
+    expect(screen.getByRole("link", { name: "NAVIO TESTE 1" })).toHaveAttribute("href", "/paginas/navios/NAVIO%20TESTE%201");
     expect(screen.queryByRole("heading", { name: /^TAB/ })).toBeNull();
   });
 });
 
 describe("página de um navio (APP-019b)", () => {
   it("mostra o status e as duas partes: tanques NFC e concentrado FCOJ", async () => {
-    abrir("/paginas/navios/O.SKY%20189", { "/paginas/navios/O.SKY%20189": NAVIO });
-    const titulo = await screen.findByRole("heading", { level: 1, name: /O\.SKY 189/ });
+    abrir("/paginas/navios/NAVIO%20TESTE%201", { "/paginas/navios/NAVIO%20TESTE%201": NAVIO });
+    const titulo = await screen.findByRole("heading", { level: 1, name: /NAVIO TESTE 1/ });
     expect(within(titulo).getByText("Atrasado")).toHaveClass("etiqueta-nao-ok");
     const nfc = screen.getByRole("heading", { name: /^Tanques NFC do navio/ }).closest(".cartao") as HTMLElement;
     expect(within(nfc).getByRole("link", { name: "1C" })).toHaveAttribute("href", "/paginas/tanques-terra/31");
     const fcoj = screen.getByRole("heading", { name: /^Concentrado \(FCOJ\)/ }).closest(".cartao") as HTMLElement;
     expect(within(fcoj).getByRole("link", { name: "Linha 2 · fase 3" })).toHaveAttribute(
       "href",
-      "/paginas/embarque?navio=O.SKY%20189&linha=2&fase=3",
+      "/paginas/embarque?navio=NAVIO%20TESTE%201&linha=2&fase=3",
     );
   });
 
   it("navio só de NFC diz que não tem concentrado", async () => {
-    abrir("/paginas/navios/O.SKY%20189", { "/paginas/navios/O.SKY%20189": { ...NAVIO, embarques: [] } });
+    abrir("/paginas/navios/NAVIO%20TESTE%201", { "/paginas/navios/NAVIO%20TESTE%201": { ...NAVIO, embarques: [] } });
     expect(await screen.findByText("Este navio não tem concentrado (FCOJ).")).toBeInTheDocument();
   });
 

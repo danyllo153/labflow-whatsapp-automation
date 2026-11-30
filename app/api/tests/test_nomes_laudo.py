@@ -1,6 +1,6 @@
 """Quem vai no laudo (086, 27/11): escolher por data (fluxo laminar) e pela folha inteira (recebimento). Dados fictícios.
 
-Na Lite (sem senha) sem ninguém marcado o NOME sai em branco; na Completa continua o nome de quem lançou."""
+Sem ninguém marcado o NOME sai com quem registrou (Lite e Completa). Campo de nome único = uma pessoa só. O Visto nunca é escrito."""
 
 import io
 from datetime import date
@@ -40,24 +40,35 @@ def test_sem_escolha_vem_cada_dia_da_folha_vazio(cliente, folha_do_fluxo):
     assert "ana.teste (teste)" in [p["nome"] for p in corpo["pessoas"]]
 
 
-def test_escolhe_duas_pessoas_no_dia_e_o_pdf_usa(cliente, conexao, criar_pessoa, folha_do_fluxo, logado):
+def test_campo_unico_aceita_uma_pessoa_e_recusa_duas(cliente, conexao, criar_pessoa, folha_do_fluxo, logado):
     bruno = criar_pessoa(usuario="bruno.teste")
-    r = cliente.put(f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}", json={"dia": "2026-10-20", "pessoas": [bruno, logado]})
-    assert r.status_code == 200
-    assert r.json()["escolhas"][0]["pessoas"] == [bruno, logado]
-    assert nomes_laudo.escolhidos(conexao, "fluxo-laminar", folha_do_fluxo, DIA) == ["bruno.teste", "ana.teste"]
-    assert nomes_laudo.no_pdf(conexao, "fluxo-laminar", folha_do_fluxo, DIA, "Outro") == "bruno.teste / ana.teste"
+    url = f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}"
+    assert cliente.get(url).json()["unica"] is True
+    assert cliente.put(url, json={"dia": "2026-10-20", "pessoas": [bruno, logado]}).status_code == 422
+    r = cliente.put(url, json={"dia": "2026-10-20", "pessoas": [bruno]})
+    assert r.status_code == 200 and r.json()["escolhas"][0]["pessoas"] == [bruno]
+    assert nomes_laudo.escolhidos(conexao, "fluxo-laminar", folha_do_fluxo, DIA) == ["bruno.teste"]
+    assert nomes_laudo.no_pdf(conexao, "fluxo-laminar", folha_do_fluxo, DIA, ["Outro"]) == "bruno.teste"
 
 
-def test_lista_vazia_volta_ao_automatico(cliente, conexao, folha_do_fluxo, logado, monkeypatch):
+def test_campo_largo_aceita_varias_pessoas(cliente, conexao, criar_pessoa, logado):
+    bruno = criar_pessoa(usuario="bruno.teste")
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('embarque-fcoj') RETURNING id").fetchone()[0]
+    url = f"/laudos-nomes/embarque-fcoj/{pagina}"
+    assert cliente.get(url).json()["unica"] is False
+    assert cliente.put(url, json={"pessoas": [bruno, logado]}).status_code == 200
+    assert nomes_laudo.no_pdf(conexao, "embarque-fcoj", pagina, None, ["Outro"]) == "bruno.teste, ana.teste"
+
+
+def test_sem_escolha_sai_quem_registrou_e_so_o_primeiro_no_campo_unico(cliente, conexao, folha_do_fluxo, logado, monkeypatch):
     url = f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}"
     cliente.put(url, json={"dia": "2026-10-20", "pessoas": [logado]})
     assert cliente.put(url, json={"dia": "2026-10-20", "pessoas": []}).json()["escolhas"][0]["pessoas"] == []
     assert nomes_laudo.escolhidos(conexao, "fluxo-laminar", folha_do_fluxo, DIA) is None
-    monkeypatch.delenv("LABFLOW_LITE", raising=False)
-    assert nomes_laudo.no_pdf(conexao, "fluxo-laminar", folha_do_fluxo, DIA, "Ana") == "Ana"  # Completa: quem lançou
-    monkeypatch.setenv("LABFLOW_LITE", "1")
-    assert nomes_laudo.no_pdf(conexao, "fluxo-laminar", folha_do_fluxo, DIA, "Ana") == ""  # Lite: em branco
+    for lite in ("0", "1"):  # a Lite deixou de sair em branco: igual à Completa
+        monkeypatch.setenv("LABFLOW_LITE", lite)
+        assert nomes_laudo.no_pdf(conexao, "fluxo-laminar", folha_do_fluxo, DIA, ["Ana", "Bia"]) == "Ana"
+        assert nomes_laudo.no_pdf(conexao, "recebimento-fcoj", 1, None, ["Ana", "Bia"]) == "Ana, Bia"
 
 
 def test_recusa_dia_fora_da_folha_pessoa_de_fora_e_folha_finalizada(cliente, conexao, folha_do_fluxo, logado):
@@ -76,7 +87,7 @@ def test_recebimento_e_pela_folha_inteira(cliente, conexao, logado):
     assert corpo["por"] == "folha" and corpo["escolhas"][0]["dia"] is None
     assert cliente.put(url, json={"dia": "2026-10-20", "pessoas": [logado]}).status_code == 422
     assert cliente.put(url, json={"pessoas": [logado]}).status_code == 200
-    assert nomes_laudo.no_pdf(conexao, "recebimento-fcoj", pagina, None, "", juntar=", ") == "ana.teste"
+    assert nomes_laudo.no_pdf(conexao, "recebimento-fcoj", pagina, None, []) == "ana.teste"
 
 
 def test_laudo_sem_nome_e_folha_de_outro_laudo_dao_404(cliente, conexao, folha_do_fluxo):
@@ -111,9 +122,9 @@ def test_laudos_de_folha_inteira_o_nome_sai_no_pdf_e_sem_marcar_fica_em_branco(c
     assert cliente.get(url).json()["por"] == "folha"
     assert cliente.put(url, json={"pessoas": [logado]}).status_code == 200
     monkeypatch.setenv("LABFLOW_LITE", "1")  # daqui em diante só o PDF (a API da Completa foi usada acima)
-    assert nomes_laudo.no_pdf(conexao, laudo, pagina, None, "") == "ana.teste"
+    assert nomes_laudo.no_pdf(conexao, laudo, pagina, None, []) == "ana.teste"
     assert "ana.teste" in _texto(laudos.LAUDOS[laudo].gerar(conexao, pagina, None))
-    # sem ninguém marcado, o campo sai em branco na Lite, mesmo que alguém tenha lançado
+    # sem ninguém marcado, o campo sai com quem registrou (aqui ninguém registrou nada: em branco)
     monkeypatch.delenv("LABFLOW_LITE")
     assert cliente.put(url, json={"pessoas": []}).status_code == 200
     monkeypatch.setenv("LABFLOW_LITE", "1")
@@ -170,3 +181,95 @@ def test_so_quem_lanca_escolhe_os_nomes_403(cliente, conexao, criar_pessoa, folh
     assert cliente.post("/login", json={"usuario": "cris.teste", "senha": SENHA}).status_code == 200
     assert cliente.get(f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}").status_code == 403
     assert cliente.put(f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}", json={"dia": "2026-10-20", "pessoas": []}).status_code == 403
+
+
+# --- o nome que sai quando ninguém escolheu: quem registrou (Lite) -------------------------------------------------------
+
+
+def _esterilizacao(conexao, laudo_id, ciclo, quem, quando):
+    conexao.execute(
+        "INSERT INTO app.esterilizacoes (tipo, ciclo, turno_id, dia, feita_por, feita_em, laudo_id) VALUES ('Ponteira', %s, 1, %s, %s, %s, %s)",
+        (ciclo, DIA, quem, quando, laudo_id),
+    )
+
+
+def test_esterilizacao_sai_quem_registrou_cada_ciclo_sem_o_nome_do_dia(cliente, conexao, criar_pessoa, logado, monkeypatch):
+    from datetime import datetime, timezone
+
+    from labflow_api import laudo_esterilizacao
+
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    bruno = criar_pessoa(usuario="bruno.teste")
+    laudo_id = conexao.execute("INSERT INTO app.laudos_esterilizacao DEFAULT VALUES RETURNING id").fetchone()[0]
+    t = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
+    _esterilizacao(conexao, laudo_id, "100/26", logado, t)
+    _esterilizacao(conexao, laudo_id, "101/26", bruno, t.replace(hour=13))
+    _esterilizacao(conexao, laudo_id, "101/26", logado, t.replace(hour=14))  # o mesmo ciclo, outra pessoa: sai só o primeiro
+    # um nome escolhido para o dia (086) não vale mais aqui
+    conexao.execute(
+        "INSERT INTO app.nomes_no_laudo (laudo, pagina_id, dia, pessoas, escolhido_por) VALUES ('esterilizacao', %s, %s, %s, %s)",
+        (laudo_id, DIA, [logado], logado),
+    )
+    linhas = laudo_esterilizacao.linhas_da_pagina(conexao, laudo_id)
+    assert [(l["ciclo"], l["analista"]) for l in linhas] == [("100/26", "ana.teste"), ("101/26", "bruno.teste")]
+    monkeypatch.delenv("LABFLOW_LITE")  # a API da Completa para chamar a rota
+    assert cliente.get(f"/laudos-nomes/esterilizacao/{laudo_id}").status_code == 404  # sem escolha de nomes na esterilização
+
+
+def test_fluxo_sem_escolha_na_lite_leva_quem_registrou_e_com_escolha_a_escolha(conexao, logado, criar_pessoa, monkeypatch):
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    bruno = criar_pessoa(usuario="bruno.teste")
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('fluxo-laminar') RETURNING id").fetchone()[0]
+    conexao.execute("INSERT INTO app.fluxo_laminar (dia, preenchido_por, pagina_id) VALUES (%s, %s, %s)", (DIA, logado, pagina))
+    assert "ana.teste" in _texto(laudos.LAUDOS["fluxo-laminar"].gerar(conexao, pagina, None))
+    conexao.execute(
+        "INSERT INTO app.nomes_no_laudo (laudo, pagina_id, dia, pessoas, escolhido_por) VALUES ('fluxo-laminar', %s, %s, %s, %s)",
+        (pagina, DIA, [bruno], logado),
+    )
+    texto = _texto(laudos.LAUDOS["fluxo-laminar"].gerar(conexao, pagina, None))
+    assert "bruno.teste" in texto and "ana.teste" not in texto
+
+
+def test_meios_e_incubacao_sem_escolha_levam_quem_lancou(conexao, logado, criar_pessoa, monkeypatch):
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    bruno = criar_pessoa(usuario="bruno.teste")
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('meios-OSA') RETURNING id").fetchone()[0]
+    for lote, quem in (("L1", logado), ("L2", bruno), ("L3", logado)):
+        conexao.execute(
+            "INSERT INTO app.lotes_meio (meio, lote, recebido_em, cadastrado_por, pagina_id) VALUES ('OSA', %s, '2026-10-20', %s, %s)",
+            (lote, quem, pagina),
+        )
+    texto = _texto(laudos.LAUDOS["meios-OSA"].gerar(conexao, pagina, None))
+    assert "ana.teste" in texto and "bruno.teste" not in texto  # campo único: só o primeiro
+    # com escolha, vale a escolha
+    conexao.execute(
+        "INSERT INTO app.nomes_no_laudo (laudo, pagina_id, dia, pessoas, escolhido_por) VALUES ('meios-OSA', %s, NULL, %s, %s)",
+        (pagina, [bruno], logado),
+    )
+    texto = _texto(laudos.LAUDOS["meios-OSA"].gerar(conexao, pagina, None))
+    assert "bruno.teste" in texto and "ana.teste" not in texto
+
+
+@pytest.mark.parametrize("laudo", ["contra-embarque", "contra-recebimento"])
+def test_contra_amostra_o_nome_e_de_quem_finalizou_a_folha(conexao, logado, laudo):
+    """O "Nome:" do bloco Analista (o primeiro da linha) é de quem finalizou a folha; aberta, em branco. O Nome do bloco do
+    Responsável (o segundo da linha) e os Vistos nunca são escritos. Modelo FICTÍCIO."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4)
+    c.setFont("Times-Roman", 10)
+    for x, t in ((40, "Nome:"), (150, "Visto:"), (266, "Nome:"), (380, "Visto:")):
+        c.drawString(x, A4[1] - 705, t)
+    c.save()
+    modelo = saida.getvalue()
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (laudo,)).fetchone()[0]
+    assert "ana.teste" not in _texto(laudos.LAUDOS[laudo].gerar(conexao, pagina, modelo))  # folha aberta
+    conexao.execute("UPDATE app.paginas_laudo SET impresso_em = now(), impresso_por = %s WHERE id = %s", (logado, pagina))
+    pdf = laudos.LAUDOS[laudo].gerar(conexao, pagina, modelo)
+    pecas: list[tuple[str, float]] = []
+    for p in PdfReader(io.BytesIO(pdf)).pages:
+        p.extract_text(visitor_text=lambda t, cm, tm, fd, fs: pecas.append((t.strip(), tm[4])) if t.strip() else None)
+    nome = [x for t, x in pecas if t == "ana.teste"]
+    assert len(nome) == 1 and 40 < nome[0] < 150  # entre o primeiro "Nome:" e o primeiro "Visto:"

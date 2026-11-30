@@ -1,3 +1,4 @@
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useState } from "react";
 
 import { useSessao } from "../../sessao";
@@ -175,6 +176,7 @@ function Abertos({ desvios, pode, aoGravar }: { desvios: Aberto[]; pode: boolean
                 Repetição feita
               </button>
             )}
+            {pode && <BotaoExcluir tipo="desvios_tanque" id={d.desvio_id} oQue={`o desvio de ${nome(d)}`} aoExcluir={aoGravar} />}
           </li>
         ))}
       </ul>
