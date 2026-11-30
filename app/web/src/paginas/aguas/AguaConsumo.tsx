@@ -1,3 +1,4 @@
+import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -244,11 +245,11 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
         )}
         <label className="campo campo-hora">
           Data
-          <input type="date" max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
+          <CampoData max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
         </label>
         <label className="campo campo-hora">
           Hora
-          <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
         </label>
         <label className="campo">
           Coletado por (se não foi você)
@@ -714,11 +715,11 @@ function LeituraDaColeta({
           </label>
           <label className="campo campo-hora">
             Data da análise
-            <input type="date" max={hojeSP()} value={analiseDia} onChange={(e) => (setPrevia(null), setAnaliseDia(e.target.value))} />
+            <CampoData max={hojeSP()} value={analiseDia} onChange={(e) => (setPrevia(null), setAnaliseDia(e.target.value))} />
           </label>
           <label className="campo campo-hora">
             Hora
-            <input type="time" value={analiseHora} onChange={(e) => (setPrevia(null), setAnaliseHora(e.target.value))} />
+            <CampoHora value={analiseHora} onChange={(e) => (setPrevia(null), setAnaliseHora(e.target.value))} />
           </label>
           <datalist id={`pessoas-${coleta.id}`}>
             {pessoas.map((p) => (

@@ -1,3 +1,4 @@
+import { CampoData } from "../componentes/CampoData";
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina } from "../componentes/CabecalhoDaPagina";
@@ -470,7 +471,7 @@ function DataInicialDoNavio({ caixa, pode, aoMudar }: { caixa: Caixa; pode: bool
         >
           <label className="campo">
             Data inicial
-            <input type="date" value={data} required onChange={(e) => setData(e.target.value)} />
+            <CampoData value={data} required onChange={(e) => setData(e.target.value)} />
           </label>
           <button type="submit" className="botao botao-principal" disabled={g.enviando || !data}>
             Ver o descarte
@@ -630,7 +631,7 @@ function ArquivarRecebimento({ sugerida, aoGravar }: { sugerida: number | null; 
         </label>
         <label className="campo campo-hora">
           Data
-          <input type="date" required value={campos.data} onChange={muda("data")} />
+          <CampoData required value={campos.data} onChange={muda("data")} />
         </label>
       </div>
       {!g.previa && (

@@ -141,7 +141,7 @@ describe("Admin → Turnos e estufas (APP-028)", () => {
     await userEvent.type(minimo, "34,5");
     await userEvent.clear(within(form).getByLabelText("Máximo (°C)"));
     await userEvent.type(within(form).getByLabelText("Máximo (°C)"), "36,5");
-    await userEvent.type(within(form).getByLabelText("Vale desde (vazio = hoje)"), "2026-10-23");
+    await userEvent.type(within(form).getByLabelText("Vale desde (vazio = hoje)"), "23/10/2026");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(api.chamadas.find((c) => c.rota === "PUT /admin/turnos/estufas/3/faixa")?.corpo).toEqual({ minimo: 34.5, maximo: 36.5, desde: "2026-10-23" });
     await userEvent.click(within(e3).getByRole("button", { name: "Desativar a Estufa 03" }));

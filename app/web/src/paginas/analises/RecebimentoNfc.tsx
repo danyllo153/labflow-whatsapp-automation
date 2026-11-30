@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { Fragment, useState, type FormEvent } from "react";
 
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
@@ -155,7 +156,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
         </label>
         <label className="campo">
           Recebido em
-          <input required type="date" max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => (setCampos({ ...campos, data: e.target.value }), g.voltar())} />
+          <CampoData required max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => (setCampos({ ...campos, data: e.target.value }), g.voltar())} />
         </label>
       </div>
       <p className="texto-secundario">Um lote por linha: o número, fresh ou past e a diluição (10 elevado a 0 até 9).</p>

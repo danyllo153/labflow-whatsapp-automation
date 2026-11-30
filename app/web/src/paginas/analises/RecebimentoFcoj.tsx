@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -479,7 +480,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
         </label>
         <label className="campo">
           Recebido em
-          <input required type="date" max={hojeEmSaoPaulo()} value={campos.data} onChange={mudar("data")} />
+          <CampoData required max={hojeEmSaoPaulo()} value={campos.data} onChange={mudar("data")} />
         </label>
         <label className="campo">
           Compostas
