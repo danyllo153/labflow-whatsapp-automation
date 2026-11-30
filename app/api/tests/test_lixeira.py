@@ -320,7 +320,11 @@ def test_load_que_esta_num_embarque_e_recusado_e_nada_muda(cliente, logado, cone
     load = conexao.execute("SELECT load_id FROM embarque_amostras ORDER BY id LIMIT 1").fetchone()[0]
     antes = _foto(conexao)
     r = cliente.post("/lixeira/excluir", json={"tipo": "loads", "id": load})
-    assert r.status_code == 422 and "amostra do embarque" in r.json()["detail"] and "Exclua antes" in r.json()["detail"]
+    detalhe = r.json().get("detail", "")
+    # o load está ligado à amostra E ao "load do embarque" (embarque_loads, mig. 102): a mensagem cita o primeiro vínculo achado,
+    # e a ordem depende do catálogo do banco; os dois saem com nome amigável (nunca o nome da tabela)
+    assert r.status_code == 422 and ("amostra do embarque" in detalhe or "load do embarque" in detalhe) and "Exclua antes" in detalhe
+    assert "embarque_" not in detalhe
     assert cliente.get("/lixeira/previa", params={"tipo": "loads", "id": load}).status_code == 422  # a prévia já avisa
     assert _foto(conexao) == antes and conexao.execute("SELECT count(*) FROM app.lixeira").fetchone()[0] == 0
 
