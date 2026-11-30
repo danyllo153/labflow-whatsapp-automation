@@ -22,6 +22,7 @@ import argparse
 import contextlib
 import datetime as dt
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -33,6 +34,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -52,6 +54,7 @@ ENDERECO_LOCAL = "127.0.0.1"  # a Lite só escuta neste endereço (app e banco):
 REGISTRO_INICIAL_TELEFONE = "5500000000001"  # registro inicial ("Administrador"): o primeiro nome digitado assume ele (migration 088)
 
 
+SELO_ICONE_GERADO = "icone.ico.gerado"  # sha256 do icone.ico gerado pelo programa: sem ele, o icone.ico é da empresa
 ICONES_DA_LOGO = ("icone.ico", "icone.png", "icone-180.png", "icone-192.png", "icone-512.png")
 
 LEIA_ME_MARCA = """MARCA DESTA INSTALAÇÃO (opcional)
@@ -63,6 +66,10 @@ Coloque aqui os arquivos e reabra o LabFlow (feche no PC servidor e abra de novo
   logo.png     a logo (PNG, até 2 MB; aparece no menu e na tela de entrar). Ao abrir, o programa gera dela,
                sozinho, icone.ico e icone.png (o símbolo da logo num quadrado): o ícone da janela e da aba.
   estilo.css   ajustes de visual (CSS, até 200 KB), aplicados por último
+  icone.ico    o ícone do atalho da área de trabalho (.ico de verdade, até 2 MB); vale no próximo abrir
+  nome-atalho.txt  o nome do atalho (UTF-8, uma linha, até 60 letras, sem \\ / : * ? " < > |); vazio ou inválido: "LabFlow"
+  nome-exportacao.txt  o início do nome dos arquivos baixados (Excel e PDF), mesmas regras: "Empresa X" gera "Empresa X - Leituras.xlsx"
+  nome-janela.txt  o nome na barra de título da janela e na dica do ícone perto do relógio (mesmas regras); vazio ou inválido: "LabFlow"
 
 Tudo é opcional: sem estes arquivos fica o visual do LabFlow. Arquivo com erro é ignorado (o resto vale).
 Esta pasta fica em "dados": a troca da pasta "instalacao" numa atualização não mexe nela.
@@ -874,13 +881,14 @@ class Servidor:
         shutil.rmtree(destino, ignore_errors=True)
         destino.mkdir(parents=True, exist_ok=True)
         achados = []
-        for nome in ("marca.json", "logo.png", "estilo.css", *(ICONES_DA_LOGO if gerou_icone else ())):
+        for nome in ("marca.json", "logo.png", "estilo.css", "nome-exportacao.txt", "nome-janela.txt", *(ICONES_DA_LOGO if gerou_icone else ())):
             with contextlib.suppress(OSError):
-                if (origem / nome).is_file():
+                if (origem / nome).is_file() and not (nome.endswith(".txt") and (origem / nome).stat().st_size > 4096):
                     shutil.copyfile(origem / nome, destino / nome)
                     achados.append(nome)
         if achados:
             log(f"Marca da instalação: {', '.join(achados)}.")
+        atualizar_atalho(INST, self.dados.dir.parent, self.local)  # nome-atalho.txt / icone.ico mudaram? refaz o atalho
         return destino
 
     # --- API
@@ -1270,7 +1278,9 @@ def _recortar_simbolo(imagem):
 def gerar_icone_da_logo(pasta: Path) -> bool:
     """Gera, da `logo.png` da pasta da marca, os icones da janela, da aba e da bandeja: so o SIMBOLO da logo (sem o nome), quadrado
     e centralizado, sem redesenhar. Saidas na mesma pasta (fora do Git): icone.ico (16, 32, 48, 256), icone.png (512) e
-    icone-180/192/512.png. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa."""
+    icone-180/192/512.png. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
+    Um icone.ico posto pela empresa (sem o selo do programa) nunca e apagado nem sobrescrito."""
+    do_usuario = icone_do_usuario(pasta)
     try:
         from PIL import Image
 
@@ -1293,12 +1303,18 @@ def gerar_icone_da_logo(pasta: Path) -> bool:
         base.save(pasta / "icone-512.png")
         for t in (180, 192):
             base.resize((t, t), Image.LANCZOS).save(pasta / f"icone-{t}.png")
-        base.save(pasta / "icone.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+        if not do_usuario:  # icone.ico posto pela empresa vale mais que o gerado: não sobrescreve
+            base.save(pasta / "icone.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+            (pasta / SELO_ICONE_GERADO).write_text(hashlib.sha256((pasta / "icone.ico").read_bytes()).hexdigest(), encoding="ascii")
         return True
     except Exception:
         for nome in ICONES_DA_LOGO:
+            if nome == "icone.ico" and do_usuario:
+                continue
             with contextlib.suppress(OSError):
                 (pasta / nome).unlink()
+        with contextlib.suppress(OSError):
+            (pasta / SELO_ICONE_GERADO).unlink()
         return False
 
 
@@ -1331,7 +1347,8 @@ def iniciar_bandeja(srv: "Servidor", endereco: str):
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Encerrar o LabFlow", encerrar),
         )
-        icone = pystray.Icon("LabFlow", imagem, "LabFlow (aberto neste PC)", menu)
+        titulo = nome_da_janela(srv.local / "marca")
+        icone = pystray.Icon("LabFlow", imagem, titulo + " (aberto neste PC)", menu)
         threading.Thread(target=icone.run, daemon=True).start()
         return icone
     except Exception as erro:
@@ -1403,28 +1420,133 @@ def argumentos_do_atalho(script: Path, raiz: Path) -> str:
     return f'"{script}" --raiz "{pasta}" --oculto'
 
 
-def criar_atalho(programa: Path, raiz: Path) -> bool:
-    """Atalho 'LabFlow' na área de trabalho do usuário (pythonw: sem janela preta). Um PowerShell escondido só para criar o .lnk;
-    os valores vão por variáveis de ambiente (nada de montar comando com texto de caminho). Sem administrador."""
+NOME_ATALHO_PADRAO = "LabFlow"
+NOME_ATALHO_ARQUIVO = "nome-atalho.txt"
+ESTADO_ATALHO = "atalho.json"  # no LOCAL: o nome e o ícone com que o atalho foi feito (para só refazer quando mudar)
+RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def nome_valido_de_atalho(texto: str | None) -> str | None:
+    """Nome do atalho já limpo, ou None se não serve (vazio, longo, caractere proibido em nome de arquivo, '..', nome reservado)."""
+    nome = (texto or "").strip().lstrip("\ufeff").strip()
+    if not nome or len(nome) > 60 or ".." in nome or nome.endswith("."):
+        return None
+    if any(c in nome for c in '\\/:*?"<>|') or any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in nome):
+        return None
+    if nome.split(".")[0].strip().upper() in RESERVADOS_WINDOWS:
+        return None
+    return nome
+
+
+def nome_do_atalho(marca: Path, arquivo: str = NOME_ATALHO_ARQUIVO) -> str:
+    """Lê dados\\marca\\nome-atalho.txt (UTF-8, uma linha). Sem arquivo ou nome inválido: 'LabFlow'."""
+    try:
+        arq = marca / arquivo
+        if arq.is_file() and arq.stat().st_size <= 4096:
+            linhas = [arq.read_text(encoding="utf-8-sig").partition(chr(10))[0].rstrip(chr(13))]  # sem splitlines: U+2028 fica no nome e o recusa
+            return nome_valido_de_atalho(linhas[0] if linhas else "") or NOME_ATALHO_PADRAO
+    except (OSError, UnicodeDecodeError):
+        pass
+    return NOME_ATALHO_PADRAO
+
+
+def nome_da_janela(marca: Path) -> str:
+    """nome-janela.txt (mesmas regras): o nome na dica do ícone perto do relógio; sem ele, 'LabFlow'."""
+    return nome_do_atalho(marca, "nome-janela.txt")
+
+
+def icone_do_usuario(marca: Path) -> bool:
+    """O icone.ico da pasta da marca foi posto pela empresa (e não gerado da logo pelo próprio programa)?"""
+    ico, selo = marca / "icone.ico", marca / SELO_ICONE_GERADO
+    if not ico.is_file():
+        return False
+    try:
+        if ico.stat().st_size > 2 * 1024 * 1024:
+            return True  # grande demais: é da empresa; não lê nada (a cópia para o atalho também recusa)
+        return hashlib.sha256(ico.read_bytes()).hexdigest() != selo.read_text(encoding="ascii").strip()
+    except OSError:
+        return True  # sem selo (ou ilegível): a empresa pôs; nunca apagar nem sobrescrever
+
+
+def copiar_icone_do_atalho(marca: Path, local: Path) -> Path | None:
+    """Copia dados\\marca\\icone.ico (até 2 MB, cabeçalho de .ico) para o PC, para o atalho não depender da rede. Sem ele: None."""
+    ico = marca / "icone.ico"
+    destino = local / "atalho" / "icone.ico"
+    try:
+        if not ico.is_file() or ico.stat().st_size > 2 * 1024 * 1024:
+            raise OSError("sem icone")
+        dados = ico.read_bytes()
+        if dados[:4] != b"\x00\x00\x01\x00":
+            raise OSError("não é .ico")
+        if not destino.is_file() or destino.read_bytes() != dados:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(dados)
+        return destino
+    except OSError:
+        with contextlib.suppress(OSError):
+            destino.unlink()
+        return None
+
+
+def criar_atalho(programa: Path, raiz: Path, nome: str = NOME_ATALHO_PADRAO, icone_marca: Path | None = None,
+                 antigos: tuple[str, ...] = (), local: Path | None = None) -> bool:
+    """Atalho (nome 'LabFlow' ou o da marca) na área de trabalho do usuário (pythonw: sem janela preta). Um PowerShell escondido só
+    para criar o .lnk; os valores vão por variáveis de ambiente (nada de montar comando com texto de caminho). Sem administrador.
+    `antigos`: nomes de atalhos que o próprio LabFlow criou antes; cada um só é apagado se apontar para um pythonw.exe do LOCAL
+    (nosso alvo) com o lite.py nos argumentos."""
     if not EH_WINDOWS:
         return False
     pythonw = programa / "python" / "pythonw.exe"
     script = programa / "lite" / "lite.py"
-    icone = programa / "lite" / "labflow.ico"
+    icone = icone_marca if icone_marca is not None and icone_marca.exists() else programa / "lite" / "labflow.ico"
     comando = (
         "$d=$env:LABFLOW_DESKTOP; if(-not $d){$d=[Environment]::GetFolderPath('Desktop')};"
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'LabFlow.lnk'));"
+        "$sh=New-Object -ComObject WScript.Shell;"
+        "foreach($n in ($env:LF_ANTIGOS -split '\\|')){ if($n){ $f=Join-Path $d ($n+'.lnk'); if(Test-Path -LiteralPath $f){"
+        "$o=$sh.CreateShortcut($f); if($o.TargetPath -like ($env:LF_LOCAL+'\\*pythonw.exe') -and $o.Arguments -like '*lite.py*'){"
+        "Remove-Item -LiteralPath $f -Force}}}};"
+        "$s=$sh.CreateShortcut((Join-Path $d ($env:LF_NOME+'.lnk')));"
         "$s.TargetPath=$env:LF_PY;$s.Arguments=$env:LF_ARGS;$s.WorkingDirectory=$env:LF_DIR;"
-        "$s.IconLocation=$env:LF_ICO;$s.Description='LabFlow';$s.Save()"
+        "$s.IconLocation=$env:LF_ICO;$s.Description=$env:LF_NOME;$s.Save()"
     )
     env = dict(os.environ, LF_PY=str(pythonw), LF_ARGS=argumentos_do_atalho(script, raiz), LF_DIR=str(programa),
-               LF_ICO=str(icone) if icone.exists() else str(pythonw))
+               LF_ICO=str(icone) if icone.exists() else str(pythonw), LF_NOME=nome,
+               LF_ANTIGOS="|".join(n for n in antigos if n != nome and nome_valido_de_atalho(n)),
+               LF_LOCAL=str(local if local is not None else programa.parent))
     try:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", comando],
                            env=env, capture_output=True, text=True, timeout=60, creationflags=SEM_JANELA, stdin=subprocess.DEVNULL)
         return r.returncode == 0
     except Exception as erro:
         log(f"(não consegui criar o atalho na área de trabalho: {erro})")
+        return False
+
+
+def atualizar_atalho(programa: Path, raiz: Path, local: Path, forcar: bool = False) -> bool:
+    """Põe o atalho de acordo com dados\\marca (nome-atalho.txt e icone.ico). Só refaz se o nome ou o ícone mudaram (ou `forcar`).
+    Nome novo: tira o atalho antigo que o próprio LabFlow fez. Nunca levanta erro: o atalho é só conforto."""
+    try:
+        marca = raiz / "dados" / "marca"
+        nome = nome_do_atalho(marca)
+        icone = copiar_icone_do_atalho(marca, local)
+        icone_id = hashlib.sha256(icone.read_bytes()).hexdigest() if icone else ""
+        arq = local / ESTADO_ATALHO
+        try:
+            antes = json.loads(arq.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            antes = {}
+        if not isinstance(antes, dict):
+            antes = {}
+        novo = {"nome": nome, "icone": icone_id, "programa": str(programa)}
+        if not forcar and antes == novo:
+            return False
+        antigos = tuple({NOME_ATALHO_PADRAO, str(antes.get("nome") or "")} - {nome, ""})
+        ok = criar_atalho(programa, raiz, nome, icone, antigos, local)
+        if ok:
+            arq.write_text(json.dumps(novo), encoding="utf-8")
+        return ok
+    except Exception as erro:
+        log(f"(atalho da marca: {erro})")
         return False
 
 
@@ -1474,7 +1596,7 @@ def registrar_instalacao(exe: Path, local: Path) -> None:
     antes = ler_registro(local)
     programa = INST
     aviso_rapido("LabFlow", "Atualizando LabFlow..." if antes else "Preparando o LabFlow neste computador...\nEle abre sozinho em instantes.")
-    criar_atalho(programa, exe.parent)
+    atualizar_atalho(programa, exe.parent, local, forcar=True)
     limpar_programas_antigos(local, programa)
     registro = {"programa": str(programa), "versao": PROGRAMA_VERSAO, "exe": str(exe), "assinatura": assinatura_do_exe(exe)}
     (local / REGISTRO).write_text(json.dumps(registro, indent=1), encoding="utf-8")
@@ -1550,6 +1672,8 @@ def main() -> int:
             atualizar_pelo_exe(novo_exe)
             time.sleep(1)
             return 0
+    if EH_WINDOWS and exe_instalador is None:
+        atualizar_atalho(INST, Path(args.raiz).resolve(), LOCAL)  # a cada abertura: nome/ícone da marca mudaram? refaz o atalho
     srv = Servidor(args, dados, LOCAL)
     if EH_WINDOWS:
         import ctypes

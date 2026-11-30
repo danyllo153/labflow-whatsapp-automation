@@ -60,6 +60,9 @@
 `6. Papéis como no servidor (`labflow_app`, `labflow_leitura`, `labflow_app_web`); o app entra como `labflow_app_web`; PostgreSQL só em 127.0.0.1 (o app entra com a senha do papel, guardada só no PC).
 `7. Fechar: "Encerrar o LabFlow" no ícone perto do relógio (ou ENTER + S na janela, nos testes), ou o X da janela (o Windows dá poucos segundos; o que não couber fica no banco local e volta na próxima abertura no mesmo PC).
 `
+`## Atalho com a marca da empresa
+`- `dados\marca\icone.ico` (opcional) e `dados\marca\nome-atalho.txt` (opcional, UTF-8, uma linha) mudam o ícone e o nome do atalho da área de trabalho. O `.ico` é copiado para `%LOCALAPPDATA%\LabFlowLite\atalho\icone.ico` (o atalho não depende da rede). Nome: sem espaços nas pontas, até 60 caracteres, sem `\ / : * ? " < > |`, `..` ou nome reservado do Windows; inválido ou vazio cai em "LabFlow". A cada abertura o `lite.py` compara nome e ícone com `atalho.json` (no LOCAL) e só refaz o atalho se mudou; ao trocar o nome, apaga o `.lnk` antigo só se apontar para o `pythonw.exe` do LabFlow no LOCAL. Um `icone.ico` posto pela empresa nunca é sobrescrito pelo gerado da logo (o gerado leva o selo `icone.ico.gerado`). `dados\marca\nome-exportacao.txt` (opcional, mesma validação) muda o nome dos arquivos baixados para "<prefixo> - <Assunto>" (ex.: "Empresa X - Leituras.xlsx"); vale só com `LABFLOW_LITE=1` (a Completa não muda) e cobre os Excel de todas as páginas, o Excel do relatório do dia e os PDFs de laudo (`nome_exportacao.py`). Os arquivos ficam em `dados\marca` (fora do Git).
+`
 `## Janela e ícone (01/11)
 `- O LabFlow abre como programa: modo aplicativo do Edge (`--app --start-fullscreen`: tela cheia como o F11, sem barra de endereço; o F11 volta para janela), senão o do Chrome, senão o navegador padrão.
 `- Sempre sem janela preta: o atalho e o `.exe` rodam `pythonw --oculto`.

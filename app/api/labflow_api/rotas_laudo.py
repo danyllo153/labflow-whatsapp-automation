@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from labflow_api import laudo_esterilizacao as laudo
 from labflow_api import laudos
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.nome_exportacao import disposicao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -159,7 +160,7 @@ def baixar_pdf(
         risco = laudos.Tabela(laudo.COLUNAS_X, laudo.TOPO_DAS_LINHAS, laudo.BASE_DAS_LINHAS, laudo.CAPACIDADE).traco_das_vazias(len(linhas))
         if risco:
             pdf = laudos.riscar(pdf, [risco])
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="laudo-esterilizacao-{laudo_id}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"laudo-esterilizacao-{laudo_id}", f"laudo esterilizacao {laudo_id}", "pdf", "inline")})
 
 
 @roteador.post("/{laudo_id}/finalizar", response_model=Laudos)

@@ -25,6 +25,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel
 
+from labflow_api.nome_exportacao import nome_da_janela
+
 aviso = logging.getLogger("labflow.marca")
 
 NOME_PADRAO = "LabFlow"
@@ -106,17 +108,19 @@ class Marca(BaseModel):
     cor_secundaria: str | None
     logo: bool
     estilo: bool
+    nome_janela: str | None = None  # só na Lite, de nome-janela.txt: o título da janela
 
 
 roteador = APIRouter(prefix="/marca", tags=["sistema"])
 SEM_CACHE = {"Cache-Control": "no-cache"}  # muda só quando o app é reaberto, mas o navegador confere
 
 
-@roteador.get("", response_model=Marca)
+@roteador.get("", response_model=Marca, response_model_exclude_defaults=True)  # sem nome_janela: a resposta é a de sempre
 def ver_marca(resposta: Response) -> Marca:
     m = marca()
     resposta.headers.update(SEM_CACHE)
-    return Marca(nome=m.nome, cor_principal=m.cor_principal, cor_secundaria=m.cor_secundaria, logo=m.logo is not None, estilo=m.estilo is not None)
+    return Marca(nome=m.nome, cor_principal=m.cor_principal, cor_secundaria=m.cor_secundaria, logo=m.logo is not None, estilo=m.estilo is not None,
+                 nome_janela=nome_da_janela())
 
 
 @roteador.get("/logo.png")

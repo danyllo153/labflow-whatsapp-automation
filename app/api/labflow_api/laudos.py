@@ -29,6 +29,7 @@ from reportlab.pdfgen import canvas
 
 from labflow_api import laudo_esterilizacao
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.nome_exportacao import disposicao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
 
@@ -719,7 +720,7 @@ def baixar_pdf(
             risco = encaixar(laudo.traco, modelo).traco_das_vazias(usadas)
             if risco:
                 pdf = riscar(pdf, [risco])
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}-{pagina_id}.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposicao(f"{nome}-{pagina_id}", f"{nome} {pagina_id}", "pdf", "inline")})
 
 
 @roteador.post("/{nome}/{pagina_id}/finalizar", response_model=Laudos)
