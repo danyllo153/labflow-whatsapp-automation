@@ -11,18 +11,18 @@ describe("Relatório diário em Excel", () => {
     const de = screen.getByLabelText("De");
     const ate = screen.getByLabelText("Até");
     await userEvent.clear(de);
-    await userEvent.type(de, "2026-10-01");
+    await userEvent.type(de, "01/10/2026");
     await userEvent.clear(ate);
-    await userEvent.type(ate, "2026-10-03");
+    await userEvent.type(ate, "03/10/2026");
     expect(screen.getByRole("link", { name: "Relatório de período (Excel)" })).toHaveAttribute("href", "/relatorio-diario/excel?de=2026-10-01&ate=2026-10-03");
   });
 
   it("não deixa baixar com a data final antes da inicial", async () => {
     render(<RelatorioDiarioExcel dia="2026-10-05" />);
     await userEvent.clear(screen.getByLabelText("De"));
-    await userEvent.type(screen.getByLabelText("De"), "2026-10-09");
+    await userEvent.type(screen.getByLabelText("De"), "09/10/2026");
     await userEvent.clear(screen.getByLabelText("Até"));
-    await userEvent.type(screen.getByLabelText("Até"), "2026-10-03");
+    await userEvent.type(screen.getByLabelText("Até"), "03/10/2026");
     expect(screen.queryByRole("link", { name: "Relatório de período (Excel)" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("A data inicial é depois da final");
     expect(screen.getByRole("button", { name: "Relatório de período (Excel)" })).toBeDisabled();

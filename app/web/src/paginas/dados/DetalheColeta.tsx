@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -208,7 +209,7 @@ function Corrigir({ coleta: c, coletor, aoTerminar }: { coleta: Coleta; coletor:
         </label>
         <label className="campo">
           Data da coleta
-          <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <CampoData value={data} onChange={(e) => setData(e.target.value)} />
         </label>
         {!coletor && (
           <label className="campo">

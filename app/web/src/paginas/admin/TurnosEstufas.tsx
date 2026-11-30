@@ -1,3 +1,4 @@
+import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
@@ -157,11 +158,11 @@ function Horarios({ turnos, aoMudar }: { turnos: Horario[]; aoMudar: Muda }) {
             <strong className="nome-turno">{t.nome}</strong>
             <label className="campo campo-hora">
               <span className="so-leitor">Início de {t.nome}</span>
-              <input type="time" required value={v.inicio} onChange={(e) => mudar(t.id, "inicio", e.target.value)} />
+              <CampoHora required value={v.inicio} onChange={(e) => mudar(t.id, "inicio", e.target.value)} />
             </label>
             <label className="campo campo-hora">
               <span className="so-leitor">Fim de {t.nome}</span>
-              <input type="time" required value={v.fim} onChange={(e) => mudar(t.id, "fim", e.target.value)} />
+              <CampoHora required value={v.fim} onChange={(e) => mudar(t.id, "fim", e.target.value)} />
             </label>
           </div>
         );
@@ -470,7 +471,7 @@ function LinhaEstufa({ estufa: e, aoMudar }: { estufa: EstufaAdmin; aoMudar: Mud
             </label>
             <label className="campo">
               Vale desde (vazio = hoje)
-              <input type="date" value={desde} onChange={(x) => setDesde(x.target.value)} />
+              <CampoData value={desde} onChange={(x) => setDesde(x.target.value)} />
             </label>
           </div>
           {e.historico.length > 0 && (

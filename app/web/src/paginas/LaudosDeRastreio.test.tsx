@@ -104,7 +104,7 @@ describe("Meios e lotes (APP-036)", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: /Corrigir a data de início/ }));
     const form = screen.getByRole("form", { name: "Corrigir desde quando o lote de OSA está em uso" });
-    await userEvent.type(within(form).getByLabelText("Em uso desde"), "2026-10-01");
+    await userEvent.type(within(form).getByLabelText("Em uso desde"), "01/10/2026");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar a data" }));
     expect(api.chamadas.find((c) => c.rota === "PUT /meios/OSA/em-uso-desde")?.corpo).toEqual({ desde: "2026-10-01" });
   });

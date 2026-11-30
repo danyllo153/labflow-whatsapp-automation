@@ -1,3 +1,4 @@
+import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 
@@ -236,8 +237,7 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
       <div className="linha-formulario">
         <label className="campo campo-hora">
           Data da coleta
-          <input
-            type="date"
+          <CampoData
             max={hojeSP()}
             value={dia}
             onChange={(e) => {
@@ -248,11 +248,11 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
         </label>
         <label className="campo campo-hora">
           Hora
-          <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
         </label>
         <label className="campo campo-hora">
           Dia da análise
-          <input type="date" min={dia} value={analise} onChange={(e) => setAnalise(e.target.value)} />
+          <CampoData min={dia} value={analise} onChange={(e) => setAnalise(e.target.value)} />
         </label>
       </div>
       <label className="campo">
@@ -362,15 +362,15 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar, aoExcluir }: 
                   </label>
                   <label className="campo campo-hora">
                     Data da coleta
-                    <input type="date" max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
+                    <CampoData max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
                   </label>
                   <label className="campo campo-hora">
                     Hora
-                    <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+                    <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
                   </label>
                   <label className="campo campo-hora">
                     Dia da análise
-                    <input type="date" min={dia} value={analise} onChange={(e) => setAnalise(e.target.value)} />
+                    <CampoData min={dia} value={analise} onChange={(e) => setAnalise(e.target.value)} />
                   </label>
                   <label className="campo">
                     Observação

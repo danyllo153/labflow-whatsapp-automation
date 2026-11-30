@@ -1,3 +1,4 @@
+import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 
@@ -250,11 +251,11 @@ function NovaColeta({ aoGravar }: { aoGravar: (d: AguaDoProcesso) => void }) {
       <div className="linha-formulario">
         <label className="campo campo-hora">
           Data
-          <input type="date" max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
+          <CampoData max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
         </label>
         <label className="campo campo-hora">
           Hora
-          <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
         </label>
       </div>
       <p className="texto-secundario">Pontos coletados (desmarque o que não foi coletado):</p>
@@ -357,11 +358,11 @@ function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar, aoExcluir }: { c
                   <div className="linha-formulario">
                     <label className="campo campo-hora">
                       Data
-                      <input type="date" max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
+                      <CampoData max={hojeSP()} value={dia} onChange={(e) => setDia(e.target.value)} />
                     </label>
                     <label className="campo campo-hora">
                       Hora
-                      <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+                      <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
                     </label>
                     <label className="campo">
                       Observação

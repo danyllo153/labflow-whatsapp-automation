@@ -1325,7 +1325,7 @@ def abrir_janela(endereco: str) -> None:
         for exe in candidatos:
             if exe.is_file():
                 with contextlib.suppress(OSError):
-                    subprocess.Popen([str(exe), f"--app={endereco}", "--window-size=1280,800", "--window-position=80,40", "--new-window"],
+                    subprocess.Popen([str(exe), f"--app={endereco}", "--lang=pt-BR", "--window-size=1280,800", "--window-position=80,40", "--new-window"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      creationflags=SEM_JANELA)
                     return

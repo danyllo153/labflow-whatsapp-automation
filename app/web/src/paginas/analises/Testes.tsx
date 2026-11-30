@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { useEffect, useMemo, useState } from "react";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 
@@ -341,7 +342,7 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
       <div className="linha-formulario">
         <label className="campo">
           Data
-          <input type="date" max={hojeEmSaoPaulo()} value={data} onChange={(e) => (setData(e.target.value), g.voltar())} />
+          <CampoData max={hojeEmSaoPaulo()} value={data} onChange={(e) => (setData(e.target.value), g.voltar())} />
         </label>
       </div>
       {lista.dados && lista.dados.length === 0 && <p className="texto-secundario">Nenhuma composta esperando o caldo (últimos 60 dias).</p>}
