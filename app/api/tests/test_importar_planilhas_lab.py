@@ -6,7 +6,8 @@ arquivo, load ou fábrica de verdade entra no teste.
 
 import io
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from openpyxl import Workbook
@@ -15,7 +16,8 @@ from labflow_api import importar_planilhas_lab as lab
 
 SENHA = "Senha-de-teste-1"
 BASE = "/paginas/importar-resultados"
-HOJE = date.today()
+# "hoje" de Brasília, como o app (o PC/CI pode estar em UTC: à noite o dia de lá já é o seguinte)
+HOJE = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 RECENTE = HOJE - timedelta(days=30)
 ANTIGO = HOJE - timedelta(days=800)
 
@@ -56,7 +58,7 @@ def tab_lab(abas: dict | None = None, extras=True) -> bytes:
     livro = Workbook()
     livro.remove(livro.active)
     abas = abas or {
-        "Load 90001": [
+        "Load 95001": [
             [RECENTE, "Lotes 1-3,5,6", "-", "-"],
             [RECENTE, "Lotes 7-9", "+", "+"],
             [RECENTE + timedelta(days=1), "1 - 4", "-", None],
@@ -67,7 +69,7 @@ def tab_lab(abas: dict | None = None, extras=True) -> bytes:
             [RECENTE, "Lotes 7-9", "+", "+"],  # repetida (mesma composta e dia)
             [HOJE + timedelta(days=40), "Lotes 20-21", "-", None],  # futuro
         ],
-        "Load 90002 (2026) - FÁB B": [[RECENTE, "Lotes 1-2", "-", "-"]],
+        "Load 95002 (2026) - FÁB B": [[RECENTE, "Lotes 1-2", "-", "-"]],
     }
     for nome, linhas in abas.items():
         aba_tab(livro, nome, linhas, fab="FÁBRICA B" if "FÁB B" in nome else "FÁBRICA A")
@@ -75,7 +77,7 @@ def tab_lab(abas: dict | None = None, extras=True) -> bytes:
         ws = livro.create_sheet("RELATORIO SAFRA")
         ws.append(["Análise de TAB"])
         ws.append([None, "Resultados totais ", "107", "0"])
-        aba_tab(livro, "Load 90003", [], com_cabecalho=False)  # parece load mas não tem o cabeçalho
+        aba_tab(livro, "Load 95003", [], com_cabecalho=False)  # parece load mas não tem o cabeçalho
         livro.create_sheet("LIMÃO").append(["algo"])
     return salvar(livro)
 
@@ -89,11 +91,11 @@ def coliformes_lab(linhas=None, extras=True) -> bytes:
     base = livro.create_sheet("Base Análise")
     base.append(["Mês", "Data", "Fábrica", "Load", "Lote(s)", "Item", "Coliformes", "E. coli", "Situação", "Origem"])
     for l in linhas or [
-        ["JANEIRO", RECENTE, "FAB1", "90011", "1,2,5,6", "2748", "neg", "neg", "Conforme", "JANEIRO!C7"],
-        ["JANEIRO", RECENTE, "FAB1", "90011", "35 - 39", "2796", "Pos.", "neg", "Não conforme", "JANEIRO!C8"],
-        ["JANEIRO", RECENTE, "fab2", "90012", "42", "2748", "neg", "neg", "Conforme", "JANEIRO!C9"],
-        ["JANEIRO", ANTIGO, "FAB1", "90013", "1", "2748", "neg", "neg", "Conforme", "JANEIRO!C10"],
-        ["JANEIRO", RECENTE, "FAB1", "90014", "3", "2748", "talvez", "neg", "Conforme", "JANEIRO!C11"],
+        ["JANEIRO", RECENTE, "FAB1", "95011", "1,2,5,6", "2748", "neg", "neg", "Conforme", "JANEIRO!C7"],
+        ["JANEIRO", RECENTE, "FAB1", "95011", "35 - 39", "2796", "Pos.", "neg", "Não conforme", "JANEIRO!C8"],
+        ["JANEIRO", RECENTE, "fab2", "95012", "42", "2748", "neg", "neg", "Conforme", "JANEIRO!C9"],
+        ["JANEIRO", ANTIGO, "FAB1", "95013", "1", "2748", "neg", "neg", "Conforme", "JANEIRO!C10"],
+        ["JANEIRO", RECENTE, "FAB1", "95014", "3", "2748", "talvez", "neg", "Conforme", "JANEIRO!C11"],
         ["JANEIRO", RECENTE, "FAB1", None, "3", "2748", "neg", "neg", "Conforme", "JANEIRO!C12"],
     ]:
         base.append(l)
@@ -107,14 +109,14 @@ def nfc_lab(linhas=None, extras=True) -> bytes:
     ws.append([])
     ws.append([None, "DATA DA COLETA", "LOAD", "FÁBRICA", "TIPO DE SUCO", "LOTE", "C.T. 48h", "B.L 120h", "LOG CT", "LOG BL"])
     for l in linhas or [
-        [None, RECENTE, 90021, "FÁBRICA A", "PASTEURIZADO", "15 ", 1300, 290, 3.11, 2.46],
-        [None, RECENTE, 90021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],
-        [None, RECENTE, 90022, " fábrica b ", "FRESH", 3, 104, None, 2.0, None],
-        [None, RECENTE, 90023, "FÁBRICA A", "FRESH", 3, None, None, None, None],  # sem contagem
-        [None, RECENTE, 90024, "FÁBRICA A", "CONGELADO", 3, 10, 10, 1, 1],  # tipo não reconhecido
-        [None, RECENTE, 90025, "FÁBRICA A", "FRESH", "x", 10, 10, 1, 1],  # lote inválido
-        [None, ANTIGO, 90026, "FÁBRICA A", "FRESH", 4, 10, 10, 1, 1],  # antes de um ano
-        [None, RECENTE, 90021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],  # repetida
+        [None, RECENTE, 95021, "FÁBRICA A", "PASTEURIZADO", "15 ", 1300, 290, 3.11, 2.46],
+        [None, RECENTE, 95021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],
+        [None, RECENTE, 95022, " fábrica b ", "FRESH", 3, 104, None, 2.0, None],
+        [None, RECENTE, 95023, "FÁBRICA A", "FRESH", 3, None, None, None, None],  # sem contagem
+        [None, RECENTE, 95024, "FÁBRICA A", "CONGELADO", 3, 10, 10, 1, 1],  # tipo não reconhecido
+        [None, RECENTE, 95025, "FÁBRICA A", "FRESH", "x", 10, 10, 1, 1],  # lote inválido
+        [None, ANTIGO, 95026, "FÁBRICA A", "FRESH", 4, 10, 10, 1, 1],  # antes de um ano
+        [None, RECENTE, 95021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],  # repetida
     ]:
         ws.append(l)
     if extras:
@@ -140,11 +142,11 @@ def test_tab_do_laboratorio_previa_nao_grava_e_conta(cliente, logado, conexao):
     assert p["a_partir_de"] == (HOJE - timedelta(days=365)).isoformat()
     assert (p["novas"], p["repetidas_no_arquivo"], p["fora_do_periodo"]) == (5, 1, 1)
     assert p["positivas_novas"] == 1
-    assert p["abas_lidas"] == 2 and p["abas_puladas"] == 3 and sorted(p["nomes_abas_puladas"]) == ["LIMÃO", "Load 90003", "RELATORIO SAFRA"]
+    assert p["abas_lidas"] == 2 and p["abas_puladas"] == 3 and sorted(p["nomes_abas_puladas"]) == ["LIMÃO", "Load 95003", "RELATORIO SAFRA"]
     assert p["com_erro"] == 3
     motivos = " | ".join(m["motivo"] for m in p["motivos"])
     assert "Sem resultado de TAB" in motivos and "não reconhecido" in motivos and "futuro" in motivos
-    assert all(e["aba"] == "Load 90001" for e in p["erros"])
+    assert all(e["aba"] == "Load 95001" for e in p["erros"])
     assert conexao.execute("SELECT count(*) FROM app.resultados_importados").fetchone()[0] == 0
 
 
@@ -157,11 +159,11 @@ def test_tab_do_laboratorio_grava_guarda_como_veio_e_nao_duplica(cliente, logado
         "SELECT load_ou_tanque, alvo, fabrica, resultado, observacao, origem, fonte FROM bi.testes WHERE fonte = 'Importado' ORDER BY teste_id"
     ).fetchall()
     alvos = {(l[0], l[1]) for l in linhas}
-    assert ("90001", "Composta, lotes 1-3,5,6") in alvos and ("90001", "Composta, lotes 1 - 4") in alvos and ("90001", "Composta, lotes Bomba 1") in alvos
+    assert ("95001", "Composta, lotes 1-3,5,6") in alvos and ("95001", "Composta, lotes 1 - 4") in alvos and ("95001", "Composta, lotes Bomba 1") in alvos
     positivo = next(l for l in linhas if l[1] == "Composta, lotes 7-9")
     assert positivo[3:6] == ("Positivo", "Item 9999; Guaiacol +", "Recebimento")
-    assert {l[2] for l in linhas if l[0] == "90001"} == {"FÁBRICA A"}
-    assert next(l for l in linhas if l[0] == "90002")[2] == "FÁBRICA B"
+    assert {l[2] for l in linhas if l[0] == "95001"} == {"FÁBRICA A"}
+    assert next(l for l in linhas if l[0] == "95002")[2] == "FÁBRICA B"
     # de novo: nada novo (anti-duplicado)
     g2 = gravar(cliente, tab_lab(), "tab").json()
     assert (g2["importacao_id"], g2["importadas"]) == (None, 0)
@@ -206,7 +208,7 @@ def test_tab_muitas_abas_e_rapido(cliente, logado):
 
 def test_texto_perigoso_e_formula_nao_viram_nada(cliente, logado):
     logado()
-    abas = {"Load 90001": [[RECENTE, "=HYPERLINK(\"http://x\")", "-", None], [RECENTE, "Lotes 1-2", "-", None]]}
+    abas = {"Load 95001": [[RECENTE, "=HYPERLINK(\"http://x\")", "-", None], [RECENTE, "Lotes 1-2", "-", None]]}
     p = previa(cliente, tab_lab(abas, extras=False), "tab").json()
     assert p["novas"] == 1 and p["com_erro"] == 1  # a fórmula (sem valor guardado) não é lida nem executada
 
@@ -223,7 +225,7 @@ def test_coliformes_do_laboratorio(cliente, logado, conexao):
     ).fetchall()
     assert len(linhas) == 3
     pos = next(l for l in linhas if l[3] == "Positivo")
-    assert pos[:3] == ("90011", "Composta, lotes 35 - 39", "FAB1") and pos[4] == "Item 2796; E. coli neg"
+    assert pos[:3] == ("95011", "Composta, lotes 35 - 39", "FAB1") and pos[4] == "Item 2796; E. coli neg"
     assert any(l[2] == "FAB2" for l in linhas)  # sigla minúscula vira maiúscula
     assert gravar(cliente, coliformes_lab(), "coliformes").json()["importacao_id"] is None
 
@@ -244,16 +246,16 @@ def test_nfc_do_laboratorio_entra_no_historico(cliente, logado, conexao):
     ).fetchall()
     assert len(linhas) == 5  # dois testes por registro; o terceiro só tem o C.T
     por = {(l[0], l[1], l[2], l[4]): l for l in linhas}
-    assert por[("90021", 15, "Pasteurizado", "C.T 48h")][5:8] == ("1300", 1300, "=")
-    assert por[("90021", 15, "Pasteurizado", "B.L 120h")][5] == "290"
-    assert por[("90021", 49, "Fresh", "C.T 48h")][5:8] == ("<10", 10, "<")
-    assert por[("90021", 49, "Fresh", "B.L 120h")][5] == "0"
-    assert ("90022", 3, "Fresh", "B.L 120h") not in por
-    assert por[("90022", 3, "Fresh", "C.T 48h")][3] == "FÁBRICA B"  # como veio, normalizado
+    assert por[("95021", 15, "Pasteurizado", "C.T 48h")][5:8] == ("1300", 1300, "=")
+    assert por[("95021", 15, "Pasteurizado", "B.L 120h")][5] == "290"
+    assert por[("95021", 49, "Fresh", "C.T 48h")][5:8] == ("<10", 10, "<")
+    assert por[("95021", 49, "Fresh", "B.L 120h")][5] == "0"
+    assert ("95022", 3, "Fresh", "B.L 120h") not in por
+    assert por[("95022", 3, "Fresh", "C.T 48h")][3] == "FÁBRICA B"  # como veio, normalizado
     assert all(l[8] and l[9] == "Lido" for l in linhas)
     # a tela de Recebimento NFC e o gráfico mostram
     lista = cliente.get("/paginas/recebimento-nfc", params={"por_pagina": 200}).json()
-    assert {l["load"] for l in lista["linhas"]} >= {"90021", "90022"}
+    assert {l["load"] for l in lista["linhas"]} >= {"95021", "95022"}
     assert cliente.get("/paginas/recebimento-nfc/excel").status_code == 200
     assert gravar(cliente, nfc_lab(), "nfc").json()["importacao_id"] is None  # sem duplicar
 
@@ -293,7 +295,7 @@ def test_o_modelo_do_app_continua_valendo_e_ignora_a_data(cliente, logado):
     ws = livro.active
     ws.title = "Resultados TAB"
     ws.append(imp.CABECALHOS)
-    ws.append([ANTIGO, None, "Recebimento", "90001", None, None, "Composta", None, "Negativo", None, None, None])
+    ws.append([ANTIGO, None, "Recebimento", "95001", None, None, "Composta", None, "Negativo", None, None, None])
     p = previa(cliente, salvar(livro), "tab", a_partir_de=HOJE.isoformat()).json()
     assert p["formato"] == "Modelo do app" and p["a_partir_de"] is None and p["novas"] == 1
 
@@ -302,3 +304,38 @@ def test_arquivo_ruim_continua_recusado(cliente, logado):
     logado()
     assert previa(cliente, b"nao e planilha", "nfc").status_code == 422
     assert previa(cliente, nfc_lab(), "nfc", a_partir_de="1999-01-01").status_code == 422
+
+
+# ---------------------------------------------------------------- xlsx forjado (DoS)
+def _forjar_dimensao(conteudo: bytes) -> bytes:
+    """Troca a dimensão declarada de cada aba por A1:XFD1048576 (o que faria cada linha ter 16 mil células no openpyxl read_only)."""
+    import re
+    import zipfile
+
+    saida = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(conteudo)) as origem, zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as destino:
+        for item in origem.infolist():
+            dados = origem.read(item.filename)
+            if item.filename.startswith("xl/worksheets/sheet"):
+                dados = re.sub(rb'<dimension ref="[^"]*"\s*/>', b'<dimension ref="A1:XFD1048576"/>', dados)
+            destino.writestr(item, dados)
+    return saida.getvalue()
+
+
+def test_xlsx_com_dimensao_forjada_le_so_as_primeiras_colunas(cliente, logado):
+    logado()
+    forjado = _forjar_dimensao(tab_lab())
+    assert forjado != tab_lab()
+    t = time.time()
+    r = previa(cliente, forjado, "tab")
+    assert r.status_code == 200, r.text
+    assert (r.json()["novas"], r.json()["repetidas_no_arquivo"]) == (5, 1)
+    assert time.time() - t < 10
+    # tabela única (Coliformes): o cabeçalho também lê só as primeiras colunas
+    r2 = previa(cliente, _forjar_dimensao(coliformes_lab()), "coliformes")
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["novas"] >= 1
+    # modelo do app (importar_resultados)
+    from labflow_api import importar_resultados as imp
+
+    assert imp.MAX_COLUNAS == lab.MAX_COLUNAS == 40

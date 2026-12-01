@@ -1,12 +1,20 @@
 -- Desfaz a 118: bi.recebimento_nfc volta ao desenho da 027 (sem a coluna fonte e sem os resultados importados), a tabela do NFC
 -- importado some e as constraints voltam ao da 116. ATENCAO: somem as importações de NFC recebimento e as importações de TAB e
--- Coliformes com alvo maior que 40 caracteres (as da planilha do laboratório), e a Lixeira das importações. Backup antes. Se o app
+-- Coliformes com alvo maior que 40 caracteres (as da planilha do laboratório), e as entradas da Lixeira dessas importações (as de TAB/Coliformes curtas ficam). Backup antes. Se o app
 -- já lê a coluna fonte ou importa NFC, tire isso do app antes.
 --   psql -U labflow_app -d labflow -v ON_ERROR_STOP=1 -f 118_app_importar_planilhas_lab_desfazer.sql
 
 BEGIN;
 
-DELETE FROM app.lixeira WHERE tipo = 'importacoes_resultados';
+-- Só as entradas da Lixeira que passariam a ser impossíveis de restaurar sem a 118 (importação de NFC recebimento ou com alvo > 40
+-- caracteres); as importações de TAB e Coliformes do desenho antigo (da 116) continuam na Lixeira e restauráveis.
+DELETE FROM app.lixeira l
+ WHERE l.tipo = 'importacoes_resultados'
+   AND EXISTS (
+       SELECT 1
+         FROM jsonb_array_elements(l.dados -> 'tabelas') t, jsonb_array_elements(t -> 'linhas') r
+        WHERE (t ->> 'tabela' LIKE '%importacoes_resultados' AND r ->> 'teste' = 'NFC recebimento')
+           OR (t ->> 'tabela' LIKE '%resultados_importados' AND length(r ->> 'alvo') > 40));
 
 DROP VIEW IF EXISTS bi.recebimento_nfc;
 CREATE VIEW bi.recebimento_nfc AS

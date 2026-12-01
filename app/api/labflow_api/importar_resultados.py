@@ -27,6 +27,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 LIMITE_BYTES = 5 * 1024 * 1024  # o arquivo enviado
 LIMITE_DESCOMPACTADO = 60 * 1024 * 1024  # a soma do que há dentro do zip (bomba de zip)
 LIMITE_LINHAS = 15_000  # linhas com conteúdo (abaixo dos 20 mil do fecho da Lixeira, que recusa mais que isso de uma vez)
+MAX_COLUNAS = 40  # só lê até a coluna 40 (xlsx forjado com dimensão enorme não estoura a memória)
 ERROS_MOSTRADOS = 100
 
 TESTES = {"tab": "TAB", "coliformes": "Coliformes", "nfc": "NFC recebimento"}
@@ -264,7 +265,7 @@ def _ler_grade(conteudo: bytes, teste: str) -> list[tuple[int, list[Any]]]:
             dica = f" Esta parece ser a do {outro}." if any(n.strip().lower() == f"resultados {outro}".lower() for n in livro.sheetnames) else ""
             raise ArquivoRecusado(f"Não achei a aba \"Resultados {teste}\". Use o modelo do {teste} (Baixar modelo).{dica}")
         folha = livro[nome]
-        linhas = folha.iter_rows(values_only=False)
+        linhas = folha.iter_rows(max_col=MAX_COLUNAS, values_only=False)
         try:
             cabecalho = next(linhas)
         except StopIteration:

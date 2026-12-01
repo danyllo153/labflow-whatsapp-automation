@@ -35,6 +35,7 @@ from labflow_api.importar_resultados import (
 
 LIMITE_ABAS = 3000  # a de TAB do laboratório tem ~1.100
 LIMITE_LINHAS_LIDAS = 200_000  # o que se lê da planilha (antes do filtro de data); acima disso o arquivo é recusado
+MAX_COLUNAS = 40  # só lê até a coluna 40: um xlsx forjado com dimensão A1:XFD1048576 faria cada linha ter 16 mil células
 DIAS_PADRAO = 365  # "importar a partir de": o último ano
 
 NFC = "NFC recebimento"
@@ -234,7 +235,7 @@ def _ler_aba_tab(folha, aba: str, lido: LidoLab, vistos: dict, cadastro: dict[st
     suf = re.search(r"-\s*([A-Za-zÀ-ÿ]{2,20})\s*$", aba)
     topo: list[tuple[int, list[Any]]] = []
     cab = None
-    corpo = folha.iter_rows(values_only=True)
+    corpo = folha.iter_rows(max_col=MAX_COLUNAS, values_only=True)
     for n, linha in enumerate(corpo, start=1):
         valores = list(linha)
         if any(normalizar(v) == "DATA DA ANALISE" for v in valores if v is not None):
@@ -326,7 +327,7 @@ def _ler_aba_tab(folha, aba: str, lido: LidoLab, vistos: dict, cadastro: dict[st
 # ---------------------------------------------------------------- tabela única (Coliformes "Base Análise" e NFC "Geral")
 def _achar_cabecalho(folha, procurados: dict[str, tuple[str, ...]], max_linhas: int = 20):
     """Acha a linha de títulos e a posição de cada coluna. Devolve (posições, linhas_seguintes) ou None."""
-    linhas = folha.iter_rows(values_only=True)
+    linhas = folha.iter_rows(max_col=MAX_COLUNAS, values_only=True)
     for n, linha in enumerate(linhas, start=1):
         achados = {}
         for i, v in enumerate(linha):
