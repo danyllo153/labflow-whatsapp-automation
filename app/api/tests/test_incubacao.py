@@ -107,12 +107,13 @@ def test_tab_e_coliformes_nao_entram(cliente, logado, conexao):
 
 def test_dias_fechados_entram_na_folha_em_ordem_e_o_pdf(cliente, dados):
     paginas = cliente.get("/laudos/incubacao").json()["paginas"]
-    assert len(paginas) == 1 and (paginas[0]["linhas"], paginas[0]["capacidade"]) == (2, 7)  # 10 e 11/03; hoje (12) ainda não
+    assert len(paginas) == 1 and (paginas[0]["linhas"], paginas[0]["capacidade"]) == (2, 7)  # 10 e 11/03; hoje (12) sem amostra
     assert (paginas[0]["de"], paginas[0]["ate"]) == ("2031-03-10", "2031-03-11")
+    assert paginas[0]["parcial"] is True  # a leitura de 240 h (20/03) ainda não chegou
     assert cliente.get("/incubacao", params={"dia": DIA.isoformat()}).json()["na_folha"] is True
     pdf = cliente.get(f"/laudos/incubacao/{paginas[0]['id']}/pdf")
     texto = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
-    assert "TQ: 38, 40 (N)" in texto and "10/03/31" in texto and "OSA-77" in texto and "20/03" in texto
+    assert "TQ: 38, 40 (N)" in texto and "10/03/31" in texto and "OSA-77" in texto and "12/03" in texto and "20/03" not in texto  # 240 h por vir: em branco
     # listar de novo não duplica os dias
     assert cliente.get("/laudos/incubacao").json()["paginas"][0]["linhas"] == 2
 
@@ -169,3 +170,64 @@ def test_folha_finalizada_fecha_cada_bloco_vazio_com_traco_e_hifens():
     assert (x0, x1) == (ri.COLUNAS[0], ri.COLUNAS[1]) and y0 > y1  # só na descrição, de baixo à esquerda para cima à direita
     assert len(celulas) == (ri.BLOCOS_POR_FOLHA - 1) * 9 and {c.texto for c in celulas} == {"-"}
     assert ri.encerramento(ri.BLOCOS_POR_FOLHA) == ([], [])
+
+
+def _hoje_em(monkeypatch, dia):
+    monkeypatch.setattr(rotas_turno, "_agora", lambda con: datetime(dia.year, dia.month, dia.day, 10, tzinfo=FUSO))
+
+
+def test_recebimento_de_hoje_aparece_na_folha_sem_leitura_e_vai_se_completando(cliente, dados, conexao, monkeypatch):
+    """30/11: o que entra em incubação hoje já está na folha de hoje (sem esperar fechar nem ler), as leituras por vir ficam
+    em branco e o dia nunca é duplicado."""
+    hoje = date(2031, 3, 12)
+    item = conexao.execute("SELECT id FROM itens WHERE codigo = '99902'").fetchone()[0]
+    load = conexao.execute("INSERT INTO loads (numero, item_id) VALUES ('94321', %s) RETURNING id", (item,)).fetchone()[0]
+    conexao.execute("INSERT INTO recebimento_lotes (load_id, lote, data_recebimento) VALUES (%s, 7, %s)", (load, hoje))
+    folha = cliente.get("/laudos/incubacao").json()["paginas"]
+    assert len(folha) == 1 and folha[0]["linhas"] == 3 and folha[0]["ate"] == "2031-03-12" and folha[0]["parcial"] is True
+    dia = cliente.get("/incubacao", params={"dia": hoje.isoformat()}).json()
+    assert dia["na_folha"] is True and dia["parcial"] is True and dia["amostras"] == ["REC: 94321 (7)."]
+
+    def texto_pdf():
+        pdf = cliente.get(f"/laudos/incubacao/{folha[0]['id']}/pdf")
+        assert pdf.status_code == 200
+        return PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+
+    t = texto_pdf()
+    assert "REC: 94321 (7)" in t and "12/03/31" in t and "14/03" not in t and "15/03" not in t  # nada lido ainda
+    _hoje_em(monkeypatch, date(2031, 3, 14))  # a leitura de 48 h chegou: o que foi lido aparece
+    t = texto_pdf()
+    assert "14/03" in t and "15/03" not in t and "17/03" not in t
+    assert cliente.get("/laudos/incubacao").json()["paginas"][0]["linhas"] == 3  # sem duplicar
+    _hoje_em(monkeypatch, date(2031, 3, 25))  # tudo lido: igual ao laudo completo de sempre
+    assert cliente.get("/laudos/incubacao").json()["paginas"][0]["parcial"] is False
+    t = texto_pdf()
+    assert all(d in t for d in ("14/03", "15/03", "17/03", "20/03"))
+
+
+def test_tabela_encaixa_nas_linhas_do_modelo_e_sem_modelo_fica_a_medida():
+    """30/11: modelo com a tabela mais abaixo (y=181 a 663,4): descrição e datas caem na linha certa; sem modelo, a medida fixa."""
+    import io as _io
+    from reportlab.pdfgen import canvas
+
+    from labflow_api import laudos, rotas_incubacao as ri
+
+    buf = _io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595.32, 841.92))
+    passo = (663.4 - 181.0) / 28
+    for k in range(0, 29, 4):  # como no papel: só as linhas entre os blocos cruzam a folha toda
+        c.line(ri.COLUNAS[0], 841.92 - (181.0 + k * passo), ri.COLUNAS[-1], 841.92 - (181.0 + k * passo))
+    c.showPage()
+    c.save()
+    modelo = buf.getvalue()
+    tabela = ri.tabela_do_modelo(modelo)
+    assert abs(tabela.topo - 181.0) < 0.6 and abs(tabela.base - 663.4) < 0.6
+    assert ri.tabela_do_modelo(None) is ri.TABELA
+    dia = ri.DiaDeIncubacao(
+        dia=DIA, amostras=["TQ: 38 (N)."], meios={"OSA": "A", "PDA": "B", "PCA": "-", "Wort": "-"},
+        leituras={"48h": None, "72h": None, "120h": None, "240h": None}, na_folha=True,
+    )
+    celulas = ri._celulas_do_dia(dia, 1, 1, tabela)
+    descricao = next(x for x in celulas if x.texto == "TQ: 38 (N).")
+    assert abs(descricao.topo - (181.0 + 4 * passo)) < 0.6  # primeira linha do 2º bloco
+    assert abs(next(x for x in celulas if x.texto == "A").topo - (181.0 + 4 * passo)) < 0.6

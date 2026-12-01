@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
@@ -295,7 +296,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
         </label>
         <label className="campo">
           Data
-          <input required type="date" max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => mudar({ data: e.target.value })} />
+          <CampoData required max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => mudar({ data: e.target.value })} />
         </label>
       </div>
       {!g.previa && (

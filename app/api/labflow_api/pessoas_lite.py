@@ -130,7 +130,7 @@ def criar_pessoa(con: psycopg.Connection, nome: str, assumir_o_registro_inicial:
                         status.HTTP_409_CONFLICT, com_marca("Falta o registro inicial do LabFlow. Feche e abra o LabFlow de novo.")
                     )
                 uid = con.execute(
-                    "SELECT id FROM cadastrar_usuario(%s, %s, 'Analista', %s)", (nome, _telefone_marcador(con), quem)
+                    "SELECT id FROM cadastrar_usuario(%s, %s, 'Admin', %s)", (nome, _telefone_marcador(con), quem)
                 ).fetchone()[0]
                 usuario = usuario_do_nome(con, nome)
                 con.execute("INSERT INTO app.credenciais (usuario_id, usuario, trocar_senha) VALUES (%s, %s, false)", (uid, usuario))

@@ -103,7 +103,7 @@ describe("Arquivo de contra-amostras (PB21)", () => {
     const form = within(conteudo).getByRole("form", { name: "Escolher a data inicial" });
     const campo = within(form).getByLabelText("Data inicial");
     await userEvent.clear(campo);
-    await userEvent.type(campo, "2026-10-30");
+    await userEvent.type(campo, "30/10/2026");
     await userEvent.click(within(form).getByRole("button", { name: "Ver o descarte" }));
     expect(await within(conteudo).findByText(/A caixa libera em 30\/10\/2028/)).toBeInTheDocument();
     expect(api.chamadas.find((c) => c.rota === "POST /arquivo/data-inicial")?.corpo).toEqual({ numero: 27, data: "2026-10-30", previa: true });

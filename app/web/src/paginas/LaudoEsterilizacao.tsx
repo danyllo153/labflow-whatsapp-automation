@@ -23,6 +23,7 @@ export interface PaginaDoLaudo {
   impresso_em: string | null;
   de: string | null;
   ate: string | null;
+  parcial?: boolean;
 }
 
 export interface DadosLaudos {
@@ -160,6 +161,14 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
                   <span className={p.cheia ? "etiqueta etiqueta-nao-ok" : "etiqueta etiqueta-pendente"}>
                     {p.cheia ? "Cheia: imprimir" : "Em preenchimento"}
                   </span>
+                  {p.parcial && (
+                    <>
+                      {" "}
+                      <span className="etiqueta etiqueta-neutra" title="Falta ler alguma amostra: o PDF sai com as leituras por vir em branco">
+                        Em andamento
+                      </span>
+                    </>
+                  )}
                 </span>
                 <span className="acoes-linha">
                   <a className="acao-laudo" href={`${config.base}/${p.id}/pdf`} target="_blank" rel="noreferrer" aria-label={`Abrir o PDF da página ${p.numero}`}>

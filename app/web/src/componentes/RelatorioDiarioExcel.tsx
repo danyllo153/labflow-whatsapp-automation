@@ -1,3 +1,4 @@
+import { CampoData } from "./CampoData";
 import { useState } from "react";
 
 import { hojeEmSaoPaulo } from "../paginas/analises/comum";
@@ -23,11 +24,11 @@ export default function RelatorioDiarioExcel({ dia }: { dia?: string }) {
       <div className="linha-formulario">
         <label className="campo campo-hora">
           De
-          <input type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} />
+          <CampoData value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} />
         </label>
         <label className="campo campo-hora">
           Até
-          <input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} />
+          <CampoData value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} />
         </label>
         {periodoValido ? (
           <a className="botao botao-simples" href={`/relatorio-diario/excel?de=${de}&ate=${ate}`} download>

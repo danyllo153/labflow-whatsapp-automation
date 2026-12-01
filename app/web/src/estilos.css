@@ -4460,3 +4460,44 @@ h2 {
   gap: 8px;
   min-height: 40px;
 }
+
+/* Campo de data DD/MM/AAAA com calendário (componentes/CampoData.tsx) */
+.campo-data {
+  position: relative;
+  display: block;
+}
+.campo-data > input[type="text"] {
+  padding-right: 44px;
+}
+.campo-data-calendario {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--texto);
+  cursor: pointer;
+}
+.campo-data-calendario:hover:not(:disabled),
+.campo-data-calendario:focus-visible {
+  background: var(--laranja-suave);
+}
+.campo-data .campo-data-nativo {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}

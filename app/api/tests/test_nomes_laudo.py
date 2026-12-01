@@ -183,6 +183,41 @@ def test_so_quem_lanca_escolhe_os_nomes_403(cliente, conexao, criar_pessoa, folh
     assert cliente.put(f"/laudos-nomes/fluxo-laminar/{folha_do_fluxo}", json={"dia": "2026-10-20", "pessoas": []}).status_code == 403
 
 
+@pytest.mark.parametrize("meio", ["OSA", "PDA", "PCA", "Wort"])
+def test_meios_o_nome_vai_na_caixa_nome_do_analista_e_nao_ao_lado_do_titulo_analista(conexao, logado, monkeypatch, meio):
+    """30/11 (bug do Danyllo): no modelo dos meios o título "Analista" fica uma linha ACIMA de "Nome:"; o nome saía ao lado do título.
+    Modelo FICTÍCIO com a mesma disposição: título "Analista" / "Resp.pela Correta Aplicação" e, abaixo, Nome: Visto: Nome: Visto:."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    monkeypatch.setenv("LABFLOW_LITE", "1")
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4)
+    c.setFont("Times-Roman", 12)
+    c.drawString(165, A4[1] - 674, "Analista")
+    c.drawString(379, A4[1] - 674, "Resp.pela Correta Aplicação")
+    for x, t in ((45, "Nome:"), (186, "Visto:"), (314, "Nome:"), (449, "Visto:")):
+        c.drawString(x, A4[1] - 688, t)
+    c.save()
+    laudo = f"meios-{meio}"
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (laudo,)).fetchone()[0]
+    conexao.execute(
+        "INSERT INTO app.nomes_no_laudo (laudo, pagina_id, dia, pessoas, escolhido_por) VALUES (%s, %s, NULL, %s, %s)",
+        (laudo, pagina, [logado], logado),
+    )
+    pdf = laudos.LAUDOS[laudo].gerar(conexao, pagina, saida.getvalue())
+    pecas: list[tuple[str, float, float]] = []
+    tamanhos: dict[str, float] = {}
+    for p in PdfReader(io.BytesIO(pdf)).pages:
+        p.extract_text(visitor_text=lambda t, cm, tm, fd, fs: (pecas.append((t.strip(), tm[4], tm[5])), tamanhos.update({t.strip(): fs * abs(tm[0])})) if t.strip() else None)
+    assert abs(tamanhos["ana.teste"] - tamanhos["Nome:"]) < 0.3, tamanhos  # 01/12: o nome sai do tamanho da letra do rótulo "Nome:"
+    nome = [(x, y) for t, x, y in pecas if t == "ana.teste"]
+    assert len(nome) == 1, pecas
+    (nx, ny), = nome
+    assert 45 + 25 < nx < 186  # depois do "Nome:" da caixa do Analista e antes do "Visto:"
+    assert abs(ny - (A4[1] - 688)) < 4  # na linha do "Nome:", não na do título "Analista" (14 pt acima)
+
+
 # --- o nome que sai quando ninguém escolheu: quem registrou (Lite) -------------------------------------------------------
 
 

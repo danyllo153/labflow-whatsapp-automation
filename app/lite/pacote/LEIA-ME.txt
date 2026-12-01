@@ -65,6 +65,13 @@ MODELOS DOS LAUDOS (opcional)
   contra-embarque, contra-recebimento, recebimento-fcoj. Ao abrir, o LabFlow guarda cada um que ainda não foi
   enviado pela tela (nunca troca um já enviado). PDF inválido ou com outro nome é ignorado; o resto abre normal.
 
+RELATORIO DIARIO EM EXCEL (opcional)
+  O modelo da planilha do laboratório (uma aba chamada "modelo", sem dados) vem no pacote em
+  dados\modelos\relatorio-diario.xlsx. Com ele, o Excel do dia e o de período (botões "Exportar Excel" em Leituras do dia
+  e "Relatório de período" no Turno) saem no modelo: uma aba por dia, com as cores e o layout da empresa. Sem o arquivo,
+  o LabFlow monta o mesmo layout sem as cores (e escreve um aviso em %LOCALAPPDATA%\LabFlowLite\lite.log). O modelo é lido
+  a cada exportação: trocar o arquivo vale na hora, sem reabrir.
+
 SE ALGO NÃO ABRIR
   O LabFlow avisa numa janelinha. Os detalhes ficam em
   %LOCALAPPDATA%\LabFlowLite\lite.log (cole esse endereço na barra do Explorador).

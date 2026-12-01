@@ -1,3 +1,4 @@
+import { CampoData } from "../../componentes/CampoData";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
@@ -218,7 +219,7 @@ function LinhaDoLote({ lote, aoMudar, aoExcluir }: { lote: LoteRecebido; aoMudar
               </label>
               <label className="campo campo-hora">
                 Data do recebimento
-                <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+                <CampoData value={data} onChange={(e) => setData(e.target.value)} />
               </label>
           </div>
           <label className="campo">

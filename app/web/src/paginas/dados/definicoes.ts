@@ -42,7 +42,7 @@ export interface DefinicaoDePagina {
   grupo: "Geral" | "NFC" | "FCOJ" | "Testes"; // como a lista de páginas agrupa (pedidos de 23 e 24/10)
   oculta?: boolean; // não aparece na lista, mas o endereço continua abrindo (links antigos)
   linkDaLinha?: (linha: Record<string, unknown>) => string; // tocar na linha abre a página do item
-  importar?: "tab" | "coliformes"; // botões Baixar modelo e Importar resultados (29/11): só quem registra resultado
+  importar?: "tab" | "coliformes" | "nfc"; // botões Baixar modelo e Importar resultados (29/11): só quem registra resultado
   fixos?: Record<string, string>; // filtro sempre aplicado na API (ex.: uma página por teste, 24/10)
   semResumo?: boolean; // sem o cartão "Por situação" (barras) em cima da tabela (Tanques, 28/11)
   agrupar?: "tanques" | "drops"; // lado a lado (27/11): uma linha por tanque e coleta, as análises em colunas (ladoALado.ts)
@@ -438,6 +438,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     caminho: "recebimento-nfc",
     grupo: "NFC",
     titulo: "Recebimento NFC",
+    importar: "nfc",
     descricao: "Lotes de NFC recebidos: fresh e pasteurizado, diluição e C.T/B.L já multiplicados.",
     api: "/paginas/recebimento-nfc",
     resultado: { tipo: "tendencia", data: "recebido em" },

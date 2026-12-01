@@ -10,6 +10,7 @@ Layout (colunas C = análise, D = itens, E:F mescladas = situação):
   NFC navio normal (43-47), stress (50-54) e drops (57-59).
 """
 
+import logging
 import os
 from copy import copy
 from datetime import date
@@ -21,6 +22,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
+registro = logging.getLogger("labflow.relatorio_diario")
 NOME_DO_MOLDE = "relatorio-diario.xlsx"
 ABA_DO_MOLDE = "modelo"
 
@@ -53,7 +55,10 @@ def pasta_dos_modelos() -> Path | None:
 def caminho_do_molde() -> Path | None:
     pasta = pasta_dos_modelos()
     arquivo = pasta / NOME_DO_MOLDE if pasta else None
-    return arquivo if arquivo and arquivo.is_file() and not arquivo.is_symlink() else None
+    if arquivo and arquivo.is_file() and not arquivo.is_symlink():
+        return arquivo
+    registro.warning("Molde %s não encontrado em %s: o Excel sai no layout montado por código (sem as cores da empresa).", NOME_DO_MOLDE, pasta)
+    return None
 
 
 # --- texto de cada célula -----------------------------------------------------------------------------------------------------

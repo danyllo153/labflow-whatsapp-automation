@@ -386,7 +386,7 @@ def depois_do_rotulo(
     abaixo_de: float = 0.0, tamanho: float = 10.0,
 ) -> Celula | None:
     """Célula logo depois de um rótulo do modelo enviado (o "Nome" do rodapé da incubação, o "Analista / Responsável" dos
-    meios; 086, 27/11): a primeira linha abaixo de `abaixo_de` com um dos rótulos; o texto vai até o próximo rótulo da
+    meios; 086, 27/11): o primeiro rótulo da lista que houver abaixo de `abaixo_de`; o texto vai até o próximo rótulo da
     linha (ex.: "Visto"). Sem modelo, ou sem o rótulo nele, vai em `padrao` (x0, x1, topo, base)."""
     if not texto:
         return None
@@ -396,10 +396,12 @@ def depois_do_rotulo(
             linhas = letras_do_modelo(modelo)
         except Exception:
             linhas = []
-    for linha in linhas:
-        if not linha or linha[0].y < abaixo_de:
-            continue
-        for rotulo in rotulos:
+    # `rotulos` em ordem de preferência: o primeiro rótulo que existir em qualquer linha abaixo de `abaixo_de` vale (nos meios,
+    # "Nome" da caixa do Analista vem antes do título "Analista" da caixa, que fica uma linha acima: 30/11)
+    for rotulo in rotulos:
+        for linha in linhas:
+            if not linha or linha[0].y < abaixo_de:
+                continue
             achado = achar(linha, rotulo)
             if achado is None:
                 continue
@@ -407,8 +409,9 @@ def depois_do_rotulo(
             depois = [le for le in linha if le.x0 > ultima.x1 + 6 and not le.letra.isspace() and le.letra not in ":_./"]
             x0 = ultima.x1 + 2
             x1 = max(depois[0].x0 - 4 if depois else 565.0, x0 + 60)
+            tamanho = min(max(ultima.tamanho, 9.0), 12.5)  # a letra do próprio rótulo ("Nome:"), medida no PDF; 01/12: o nome sai do mesmo tamanho
             meio = ultima.y - tamanho / 3  # o _desenhar põe a linha de base em meio + tamanho/3: a mesma do rótulo
-            return Celula(texto, x0, x1, meio - 6, meio + 6, centro=False, tamanho=tamanho, fixo=True)
+            return Celula(texto, x0, x1, meio - tamanho / 2 - 1, meio + tamanho / 2 + 1, centro=False, tamanho=tamanho, fixo=True)
     x0, x1, topo, base = padrao
     return Celula(texto, x0, x1, topo, base, centro=False, tamanho=tamanho, fixo=True)
 
@@ -505,6 +508,8 @@ class Laudo:
     linhas_por_unidade: int = 1
     # folha com mais de uma tabela (os blocos dos laudos semanais da água): os traços da folha finalizada, um por bloco
     riscos: Callable[[psycopg.Connection, int, bytes | None], list[tuple[float, float, float, float]]] | None = None
+    # a folha ainda tem leitura por chegar (incubação): a lista mostra o selo "Em andamento"
+    parcial: Callable[[psycopg.Connection, int], bool] | None = None
 
 
 LAUDOS: dict[str, Laudo] = {}
@@ -544,6 +549,7 @@ class Pagina(BaseModel):
     impresso_em: str | None
     de: date | None
     ate: date | None
+    parcial: bool = False  # folha "em andamento": falta ler alguma amostra (selo na lista)
 
 
 # --- prazo de guarda (01/11): o rodapé de cada modelo diz por quanto tempo a folha finalizada fica guardada ("...arquivado
@@ -656,7 +662,7 @@ def _listar(con: psycopg.Connection, pessoa: PessoaLogada, laudo: Laudo) -> Laud
                 id=pagina_id, numero=n, linhas=linhas, capacidade=laudo.capacidade, cheia=linhas >= laudo.capacidade,
                 impresso=impresso_em is not None, impresso_por=por,
                 impresso_em=impresso_em.astimezone(FUSO).strftime("%d/%m %H:%M") if impresso_em else None,
-                de=_dia(de), ate=_dia(ate),
+                de=_dia(de), ate=_dia(ate), parcial=bool(laudo.parcial and laudo.parcial(con, pagina_id)),
             )
         )
     paginas.sort(key=lambda p: (p.impresso, -p.id))

@@ -1,3 +1,4 @@
+import { CampoHora } from "../componentes/CampoData";
 import { useState, type FormEvent } from "react";
 
 import { enviarJson } from "../api";
@@ -44,12 +45,12 @@ export function CorrigirHorario(props: { entrada: Entrada; titulo: string; aoTer
       <div className="linha-formulario">
         <label className="campo campo-hora">
           Entrada
-          <input type="time" required value={horaEntrada} onChange={(e) => setHoraEntrada(e.target.value)} />
+          <CampoHora required value={horaEntrada} onChange={(e) => setHoraEntrada(e.target.value)} />
         </label>
         {entrada.saida && (
           <label className="campo campo-hora">
             Saída
-            <input type="time" required value={horaSaida} onChange={(e) => setHoraSaida(e.target.value)} />
+            <CampoHora required value={horaSaida} onChange={(e) => setHoraSaida(e.target.value)} />
           </label>
         )}
       </div>

@@ -7,13 +7,20 @@ import BotaoExcluir from "../../componentes/BotaoExcluir";
  * Importar resultados antigos de TAB e Coliformes (29/11): "Baixar modelo" (o app gera o .xlsx na hora) e "Importar resultados".
  * A importação faz uma PRÉVIA antes de gravar (quantas linhas entram, quantas já existem e quais têm erro) e só grava no
  * "Importar" da própria tela (nada de janela do navegador). Desfazer: excluir a importação (vai para a Lixeira).
+ * 30/11: lê DIRETO as planilhas que o laboratório já usa (TAB, Coliformes e Controle de Log NFC), reconhecidas sozinhas; nelas só entra o
+ * que for de "Importar a partir de" em diante (padrão: 1 ano atrás). O NFC recebimento só importa a planilha do laboratório (sem modelo).
  * Todo texto vem da API e entra pelo React (nunca innerHTML).
  */
-export type TesteImportavel = "tab" | "coliformes";
+export type TesteImportavel = "tab" | "coliformes" | "nfc";
 
 interface ErroDeLinha {
   linha: number;
   motivo: string;
+  aba?: string | null;
+}
+interface MotivoContado {
+  motivo: string;
+  quantidade: number;
 }
 interface Exemplo {
   linha: number;
@@ -23,6 +30,7 @@ interface Exemplo {
   alvo: string;
   fabrica: string | null;
   resultado: string;
+  aba?: string | null;
 }
 export interface PreviaDaImportacao {
   teste: string;
@@ -39,6 +47,13 @@ export interface PreviaDaImportacao {
   periodo_de: string | null;
   periodo_ate: string | null;
   exemplos: Exemplo[];
+  formato: string;
+  a_partir_de: string | null;
+  fora_do_periodo: number;
+  motivos: MotivoContado[];
+  abas_lidas: number;
+  abas_puladas: number;
+  nomes_abas_puladas: string[];
 }
 interface Gravado {
   importacao_id: number | null;
@@ -56,11 +71,18 @@ interface Importacao {
 }
 
 const BASE = "/paginas/importar-resultados";
-const NOME = { tab: "TAB", coliformes: "Coliformes" } as const;
+const NOME = { tab: "TAB", coliformes: "Coliformes", nfc: "NFC recebimento" } as const;
 const TIPO_BINARIO = "application/octet-stream";
 
 function dia(iso: string | null): string {
   return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+}
+
+/** Um ano atrás (aaaa-mm-dd), o padrão de "Importar a partir de". */
+function umAnoAtras(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /**
@@ -75,6 +97,7 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [feito, setFeito] = useState("");
+  const [aPartirDe, setAPartirDe] = useState(umAnoAtras);
   const [lista, setLista] = useState<Importacao[] | null>(null);
   const [listaAberta, setListaAberta] = useState(false);
 
@@ -97,7 +120,7 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     if (entrada.current) entrada.current.value = "";
   }
 
-  async function escolher(f: File | undefined) {
+  async function escolher(f: File | undefined, de: string = aPartirDe) {
     if (!f) return;
     setAberto(true);
     setArquivo(f);
@@ -106,7 +129,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     setFeito("");
     setOcupado(true);
     try {
-      setPrevia(await enviarArquivo<PreviaDaImportacao>(`${BASE}/${teste}/previa`, f, "POST", TIPO_BINARIO));
+      const consulta = de ? `?a_partir_de=${encodeURIComponent(de)}` : "";
+      setPrevia(await enviarArquivo<PreviaDaImportacao>(`${BASE}/${teste}/previa${consulta}`, f, "POST", TIPO_BINARIO));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível ler a planilha.");
     } finally {
@@ -114,12 +138,17 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     }
   }
 
+  function mudarData(de: string) {
+    setAPartirDe(de);
+    if (arquivo && de) void escolher(arquivo, de);
+  }
+
   async function importar() {
     if (!arquivo) return;
     setOcupado(true);
     setErro("");
     try {
-      const r = await enviarArquivo<Gravado>(`${BASE}/${teste}/gravar?arquivo=${encodeURIComponent(arquivo.name)}`, arquivo, "POST", TIPO_BINARIO);
+      const r = await enviarArquivo<Gravado>(`${BASE}/${teste}/gravar?arquivo=${encodeURIComponent(arquivo.name)}${aPartirDe ? `&a_partir_de=${encodeURIComponent(aPartirDe)}` : ""}`, arquivo, "POST", TIPO_BINARIO);
       fechar();
       setFeito(r.importadas > 0 ? `${r.importadas} resultado(s) importado(s). Os gráficos e a lista já mostram.` : r.texto);
       aoMudar();
@@ -133,10 +162,17 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
 
   const botoes = (
     <>
-      <a className="botao-icone" href={`${BASE}/${teste}/modelo`} download title={`Baixar o modelo do ${NOME[teste]} (Excel)`}>
-        Baixar modelo
-      </a>
-      <button type="button" className="botao-icone" onClick={() => entrada.current?.click()} title="Importar resultados antigos de uma planilha">
+      {teste !== "nfc" && (
+        <a className="botao-icone" href={`${BASE}/${teste}/modelo`} download title={`Baixar o modelo do ${NOME[teste]} (Excel)`}>
+          Baixar modelo
+        </a>
+      )}
+      <button
+        type="button"
+        className="botao-icone"
+        onClick={() => entrada.current?.click()}
+        title="Importar resultados de uma planilha: a do laboratório ou o modelo do app"
+      >
         Importar resultados
       </button>
       <button type="button" className="botao-icone" aria-pressed={listaAberta} onClick={() => setListaAberta(!listaAberta)} title="Ver e desfazer as importações já feitas">
@@ -171,7 +207,15 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
           <div className="importar-previa" aria-live="polite">
             <p>
               Arquivo: <strong>{arquivo?.name}</strong>
+              {previa && <span className="texto-secundario"> · reconhecido: {previa.formato}</span>}
             </p>
+            {(!previa || previa.a_partir_de) && (
+              <label className="importar-data">
+                Importar a partir de{" "}
+                <input type="date" value={aPartirDe} min="2000-01-01" disabled={ocupado} onChange={(e) => mudarData(e.target.value)} />
+                <span className="texto-secundario"> (o padrão é 1 ano atrás; escolha uma data mais antiga para trazer mais)</span>
+              </label>
+            )}
             {ocupado && !previa && !erro && <p className="carregando">Lendo a planilha...</p>}
             {erro && (
               <p className="mensagem-erro" role="alert">
@@ -186,7 +230,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
                     {previa.novas > 0 && (
                       <span className="texto-secundario">
                         {" "}
-                        ({previa.positivas_novas} {previa.positivas_novas === 1 ? "positivo" : "positivos"}, de {dia(previa.periodo_de)} a {dia(previa.periodo_ate)})
+                        ({previa.teste !== "NFC recebimento" && `${previa.positivas_novas} ${previa.positivas_novas === 1 ? "positivo" : "positivos"}, `}de{" "}
+                        {dia(previa.periodo_de)} a {dia(previa.periodo_ate)})
                       </span>
                     )}
                   </li>
@@ -202,7 +247,34 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
                   <li className={previa.com_erro > 0 ? "importar-com-erro" : undefined}>
                     <strong>{previa.com_erro}</strong> {previa.com_erro === 1 ? "linha com erro (não entra)" : "linhas com erro (não entram)"}
                   </li>
+                  {previa.a_partir_de && (
+                    <li>
+                      <strong>{previa.fora_do_periodo}</strong> {previa.fora_do_periodo === 1 ? "linha é de antes" : "linhas são de antes"} de {dia(previa.a_partir_de)} (não
+                      entram: mude a data acima para trazer)
+                    </li>
+                  )}
+                  {previa.abas_puladas > 0 && (
+                    <li>
+                      <strong>{previa.abas_puladas}</strong> {previa.abas_puladas === 1 ? "aba não segue o formato e foi pulada" : "abas não seguem o formato e foram puladas"}
+                      {previa.nomes_abas_puladas.length > 0 && (
+                        <span className="texto-secundario">
+                          {" "}
+                          ({previa.nomes_abas_puladas.join(", ")}
+                          {previa.abas_puladas > previa.nomes_abas_puladas.length ? ", ..." : ""})
+                        </span>
+                      )}
+                    </li>
+                  )}
                 </ul>
+                {previa.motivos.length > 1 && (
+                  <ul className="importar-contagem texto-secundario" aria-label="Linhas com erro por motivo">
+                    {previa.motivos.map((m) => (
+                      <li key={m.motivo}>
+                        {m.quantidade} × {m.motivo}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {previa.exemplos.length > 0 && (
                   <div className="tabela-rolagem">
                     <table className="tabela-dados">
@@ -220,8 +292,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
                       </thead>
                       <tbody>
                         {previa.exemplos.map((e) => (
-                          <tr key={e.linha}>
-                            <td>{e.linha}</td>
+                          <tr key={`${e.aba ?? ""}-${e.linha}`}>
+                            <td>{e.aba ? `${e.aba} · ${e.linha}` : e.linha}</td>
                             <td>{dia(e.data_coleta)}</td>
                             <td>{e.origem}</td>
                             <td>{e.referencia}</td>
@@ -246,8 +318,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
                       </thead>
                       <tbody>
                         {previa.erros.map((e) => (
-                          <tr key={e.linha}>
-                            <td>{e.linha}</td>
+                          <tr key={`${e.aba ?? ""}-${e.linha}-${e.motivo}`}>
+                            <td>{e.aba ? `${e.aba} · ${e.linha}` : e.linha}</td>
                             <td className="importar-motivo">{e.motivo}</td>
                           </tr>
                         ))}

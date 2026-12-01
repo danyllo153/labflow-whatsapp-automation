@@ -19,6 +19,7 @@ export interface DiaDeIncubacao {
   meios: Record<string, string | null>;
   leituras: Record<string, string | null>;
   na_folha: boolean;
+  parcial?: boolean;
 }
 
 const MEIOS = ["OSA", "PDA", "PCA", "Wort"];
@@ -34,7 +35,7 @@ const LAUDO = {
   titulo: "Laudo de incubação e leitura",
   rotulo: "Laudo de incubação e leitura",
   explicacao:
-    "Um dia de incubação por bloco, 7 por folha. O dia entra na folha no dia seguinte, quando fecha. Em \"Quem vai no laudo\" você escolhe o Nome do responsável; o Visto é à mão.",
+    "Um dia de incubação por bloco, 7 por folha. O dia entra na folha já no dia do plaqueamento; as leituras que ainda não chegaram ficam em branco e o PDF vai se completando. Em \"Quem vai no laudo\" você escolhe o Nome do responsável; o Visto é à mão.",
   unidade: "dias",
   nomes: "incubacao",
 };
@@ -91,7 +92,7 @@ export default function IncubacaoLeitura() {
               <h2>
                 Incubação de {dm(dados.dia)}{" "}
                 <span className={dados.na_folha ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>
-                  {dados.na_folha ? "Na folha" : dados.dia === hoje ? "Entra na folha amanhã" : "Ainda fora da folha"}
+                  {dados.na_folha ? (dados.parcial ? "Na folha · Em andamento" : "Na folha") : dados.dia === hoje ? "Entra na folha ao abrir o laudo" : "Ainda fora da folha"}
                 </span>
               </h2>
               {dados.amostras.length === 0 ? (

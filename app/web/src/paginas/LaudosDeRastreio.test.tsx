@@ -104,7 +104,7 @@ describe("Meios e lotes (APP-036)", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: /Corrigir a data de início/ }));
     const form = screen.getByRole("form", { name: "Corrigir desde quando o lote de OSA está em uso" });
-    await userEvent.type(within(form).getByLabelText("Em uso desde"), "2026-10-01");
+    await userEvent.type(within(form).getByLabelText("Em uso desde"), "01/10/2026");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar a data" }));
     expect(api.chamadas.find((c) => c.rota === "PUT /meios/OSA/em-uso-desde")?.corpo).toEqual({ desde: "2026-10-01" });
   });
@@ -274,8 +274,13 @@ describe("Incubação e leitura (APP-040)", () => {
     const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
     expect(within(cartao).getByText("Baias 08, 10")).toBeInTheDocument();
     expect(within(cartao).queryByText("1000002")).not.toBeInTheDocument(); // os lotes saíram da tela (25/10); o laudo usa o lote em uso
-    expect(within(cartao).getByText("Entra na folha amanhã")).toBeInTheDocument();
+    expect(within(cartao).getByText("Entra na folha ao abrir o laudo")).toBeInTheDocument();
     expect(within(cartao).getByText(/Ler em: .*27\/10/)).toBeInTheDocument();
     expect(within(cartao).getByRole("link", { name: "Meios e lotes" })).toHaveAttribute("href", "/meios-lotes");
+  });
+  it("dia já na folha com leitura por vir mostra o selo Em andamento", async () => {
+    abrir("/incubacao", { "GET /incubacao": () => ({ status: 200, corpo: { ...INCUBACAO, na_folha: true, parcial: true } }) });
+    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
+    expect(within(cartao).getByText("Na folha · Em andamento")).toBeInTheDocument();
   });
 });

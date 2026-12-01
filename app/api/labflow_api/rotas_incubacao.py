@@ -21,7 +21,8 @@ Regras (PB10 e o padrão de escrita do Danyllo, 24/10):
 - meios: C.T. em OSA (suco, NFC, tanques e água do processo); B.L. em PDA (todos); PCA só com baia ou linha (a água do
   processo NÃO usa PCA neste laudo); Wort só com tanque (terra ou navio). Meio sem amostra sai "-", e a leitura também;
 - leituras: OSA/PCA 48 h (+2 dias), PDA 72 h (+3) e 120 h (+5), Wort 240 h (+10); o lote é o que estava em uso NAQUELE dia;
-- o dia entra na folha quando fecha (no dia seguinte), na ordem; o conteúdo é lido na hora de gerar o PDF. Texto que não
+- o dia entra na folha desde o dia do plaqueamento (30/11: não espera fechar nem terminar a leitura), na ordem; as datas
+  de leitura que ainda não chegaram saem em branco e o dia/folha fica "em andamento"; o conteúdo é lido na hora de gerar o PDF. Texto que não
   cabe nas 4 linhas continua no bloco de baixo, com a mesma data, os mesmos lotes e as mesmas leituras (o bloco nunca
   ganha linha a mais). O Nome do responsável é quem foi escolhido para a folha ("Quem vai no laudo", 086); sem
   escolha, em branco. O Visto é à mão.
@@ -62,6 +63,8 @@ class DiaDeIncubacao(BaseModel):
     meios: dict[str, str | None]  # meio -> lote em uso no dia ("-" quando o meio não foi usado; None = sem lote marcado)
     leituras: dict[str, date | None]  # "48h", "72h", "120h", "240h" -> dia da leitura (None = "-")
     na_folha: bool  # o dia já tem lugar numa folha do laudo
+    parcial: bool = False  # ainda falta chegar o dia de alguma leitura (o dia entra na folha desde o plaqueamento)
+    pendentes: list[str] = []  # as leituras ("48h"...) cujo dia ainda não chegou: ficam em branco no PDF
 
 
 def _hoje(con: psycopg.Connection) -> date:
@@ -222,7 +225,11 @@ def montar_dia(con: psycopg.Connection, dia: date, na_folha: bool | None = None)
     leituras = {rotulo: (dia + timedelta(days=d) if any(m in usados for m in quais) else None) for rotulo, d, quais in LEITURAS}
     if na_folha is None:
         na_folha = con.execute("SELECT 1 FROM app.incubacao_dias WHERE dia = %s", (dia,)).fetchone() is not None
-    return DiaDeIncubacao(dia=dia, amostras=_linhas(texto), meios=meios, leituras=leituras, na_folha=na_folha)
+    hoje = _hoje(con)
+    pendentes = [r for r, d in leituras.items() if d is not None and d > hoje]
+    return DiaDeIncubacao(
+        dia=dia, amostras=_linhas(texto), meios=meios, leituras=leituras, na_folha=na_folha, parcial=bool(pendentes), pendentes=pendentes
+    )
 
 
 def _blocos(con: psycopg.Connection, dia: date) -> int:
@@ -247,7 +254,7 @@ def distribuir(con: psycopg.Connection) -> None:
                 UNION SELECT (coletada_em AT TIME ZONE 'America/Sao_Paulo')::date FROM app.coletas_agua_processo WHERE excluida_em IS NULL
                 UNION SELECT analisada_em FROM app.coletas_superficie WHERE excluida_em IS NULL
             ) d
-            WHERE dia >= %(inicio)s AND dia < %(hoje)s AND dia NOT IN (SELECT dia FROM app.incubacao_dias)
+            WHERE dia >= %(inicio)s AND dia <= %(hoje)s AND dia NOT IN (SELECT dia FROM app.incubacao_dias)
             ORDER BY dia
             """,
             {"inicio": inicio, "hoje": hoje},
@@ -296,13 +303,29 @@ def ver_dia(
 COLUNAS = (33.8, 210.4, 245.8, 281.3, 316.8, 352.0, 408.9, 458.6, 494.0, 530.4, 564.8)
 TABELA = laudos.Tabela(colunas=COLUNAS, topo=163.4, base=645.0, linhas=BLOCOS_POR_FOLHA * LINHAS_POR_BLOCO)
 LINHA_DO_NOME = (33.8, 352.0, 655.0, 670.0)  # sem modelo (ou sem o rótulo nele): logo abaixo da tabela
+BLOCOS_DA_TABELA = laudos.Tabela(colunas=COLUNAS, topo=TABELA.topo, base=TABELA.base, linhas=BLOCOS_POR_FOLHA)
+
+
+def tabela_do_modelo(modelo: bytes | None) -> laudos.Tabela:
+    """A tabela de 28 linhas nas divisas do modelo enviado. No papel, só as linhas entre os blocos cruzam a folha toda (as de
+    dentro ficam só na coluna da descrição), então o app encaixa os 7 blocos e reparte cada um em 4 linhas iguais.
+    Sem modelo (ou sem as linhas dele): a medida fixa."""
+    blocos = laudos.encaixar(BLOCOS_DA_TABELA, modelo)
+    if blocos is BLOCOS_DA_TABELA:
+        return TABELA
+    divisas = [
+        blocos.y(b) + i * (blocos.y(b + 1) - blocos.y(b)) / LINHAS_POR_BLOCO for b in range(BLOCOS_POR_FOLHA) for i in range(LINHAS_POR_BLOCO)
+    ] + [blocos.base]
+    return laudos.Tabela(COLUNAS, divisas[0], blocos.base, TABELA.linhas, tuple(divisas))
+
+
 DEMONSTRACAO = laudos.demonstracao(
     "Controle de Incubação e Leitura", TABELA,
     ("Descrição das amostras", "OSA", "PDA", "PCA", "Wort", "Incubação", "48h", "72h", "120h", "240h"),
 )
 
 
-def _celulas_do_dia(dia: DiaDeIncubacao, bloco: int, blocos: int) -> list[laudos.Celula]:
+def _celulas_do_dia(dia: DiaDeIncubacao, bloco: int, blocos: int, tabela: laudos.Tabela = TABELA) -> list[laudos.Celula]:
     """O texto corre pelas linhas dos blocos do dia; cada bloco repete a data, os lotes e as leituras (continuação)."""
     cabem = blocos * LINHAS_POR_BLOCO
     # a descrição sai sempre em Times 10 (26/10): o dia já tem os blocos de que precisa (distribuir); só um dia maior que
@@ -311,29 +334,28 @@ def _celulas_do_dia(dia: DiaDeIncubacao, bloco: int, blocos: int) -> list[laudos
     if len(amostras) > cabem:
         amostras = amostras[: cabem - 1] + [f"(+{len(amostras) - cabem + 1} linhas: ver o app)"]
     celulas = [
-        dataclasses.replace(TABELA.celula(texto, bloco * LINHAS_POR_BLOCO + i, 0, centro=False, tamanho=tamanho), fixo=True)
+        dataclasses.replace(tabela.celula(texto, bloco * LINHAS_POR_BLOCO + i, 0, centro=False, tamanho=tamanho), fixo=True)
         for i, texto in enumerate(amostras)
     ]
     textos = [
         *(dia.meios[m] or "" for m in MEIOS),
         dia.dia.strftime("%d/%m/%y"),
-        *(d.strftime("%d/%m") if d else "-" for d in dia.leituras.values()),
+        # leitura que ainda não chegou fica em branco (a folha vai se completando); sem amostra no meio, "-"
+        *("" if r in dia.pendentes else (d.strftime("%d/%m") if d else "-") for r, d in dia.leituras.items()),
     ]
     for b in range(bloco, bloco + blocos):
-        topo = TABELA.topo + b * LINHAS_POR_BLOCO * TABELA.altura
-        base = topo + LINHAS_POR_BLOCO * TABELA.altura
+        topo, base = tabela.y(b * LINHAS_POR_BLOCO), tabela.y((b + 1) * LINHAS_POR_BLOCO)
         for i, texto in enumerate(textos, start=1):
             celulas.append(laudos.Celula(texto, COLUNAS[i], COLUNAS[i + 1], topo, base, tamanho=7.5))
     return celulas
 
 
-def encerramento(usados: int) -> tuple[list[laudos.Celula], list[tuple[float, float, float, float]]]:
+def encerramento(usados: int, tabela: laudos.Tabela = TABELA) -> tuple[list[laudos.Celula], list[tuple[float, float, float, float]]]:
     """A folha finalizada (modelo do Danyllo, 01/11): cada bloco vazio leva um traço na descrição das amostras (do canto de
     baixo à esquerda ao de cima à direita) e "-" nos lotes, na data da incubação e nas datas de leitura."""
     celulas, riscos = [], []
     for b in range(usados, BLOCOS_POR_FOLHA):
-        topo = TABELA.topo + b * LINHAS_POR_BLOCO * TABELA.altura
-        base = topo + LINHAS_POR_BLOCO * TABELA.altura
+        topo, base = tabela.y(b * LINHAS_POR_BLOCO), tabela.y((b + 1) * LINHAS_POR_BLOCO)
         riscos.append((COLUNAS[0], base, COLUNAS[1], topo))
         celulas += [laudos.Celula("-", COLUNAS[i], COLUNAS[i + 1], topo, base, tamanho=7.5) for i in range(1, len(COLUNAS) - 1)]
     return celulas, riscos
@@ -341,14 +363,15 @@ def encerramento(usados: int) -> tuple[list[laudos.Celula], list[tuple[float, fl
 
 def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
     celulas, usados = [], 0
+    tabela = tabela_do_modelo(modelo)  # as linhas do modelo enviado (sem modelo, a medida fixa)
     for dia, bloco, blocos in con.execute(
         "SELECT dia, bloco, blocos FROM app.incubacao_dias WHERE pagina_id = %s ORDER BY bloco", (pagina_id,)
     ).fetchall():
-        celulas += _celulas_do_dia(montar_dia(con, dia, True), bloco, blocos)
+        celulas += _celulas_do_dia(montar_dia(con, dia, True), bloco, blocos, tabela)
         usados = max(usados, bloco + blocos)
     riscos = []
     if laudos.finalizada(con, pagina_id):
-        fechar, riscos = encerramento(usados)
+        fechar, riscos = encerramento(usados, tabela)
         celulas += fechar
     # o Nome do rodapé: quem foi escolhido para a folha (086); sem escolha, quem marcou entrada no turno nos dias da folha (o primeiro).
     # O Visto fica em branco (assinatura à mão).
@@ -365,17 +388,25 @@ def _gerar(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> byt
             {"p": pagina_id},
         )
     ]
+    desvio = tabela.base - TABELA.base  # o rodapé anda junto com a tabela do modelo enviado
+    linha_do_nome = (LINHA_DO_NOME[0], LINHA_DO_NOME[1], LINHA_DO_NOME[2] + desvio, LINHA_DO_NOME[3] + desvio)
     nome = laudos.depois_do_rotulo(
-        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, quem), LINHA_DO_NOME, abaixo_de=TABELA.base
+        modelo, ("Nome",), nomes_laudo.no_pdf(con, NOME, pagina_id, None, quem), linha_do_nome, abaixo_de=tabela.base
     )
     if nome:
         celulas.append(nome)
     return laudos.preencher(modelo, DEMONSTRACAO, celulas, riscos=riscos)
 
 
+def _parcial(con: psycopg.Connection, pagina_id: int) -> bool:
+    return any(
+        montar_dia(con, dia, True).parcial for (dia,) in con.execute("SELECT dia FROM app.incubacao_dias WHERE pagina_id = %s", (pagina_id,))
+    )
+
+
 laudos.registrar(
     laudos.Laudo(
-        nome=NOME, titulo="Controle de incubação e leitura", modelo="incubacao", capacidade=BLOCOS_POR_FOLHA,
+        nome=NOME, parcial=_parcial, titulo="Controle de incubação e leitura", modelo="incubacao", capacidade=BLOCOS_POR_FOLHA,
         contar_sql="SELECT coalesce(sum(blocos), 0), min(dia), max(dia) FROM app.incubacao_dias WHERE pagina_id = %s",
         gerar=_gerar, preparar=distribuir,  # o encerramento é do próprio laudo (blocos com traço e "-", 01/11)
     )

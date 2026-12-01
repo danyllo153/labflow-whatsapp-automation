@@ -1,3 +1,4 @@
+import { CampoData } from "../componentes/CampoData";
 import { AVISO_FOLHA_FINALIZADA, FormularioDeCorrecao } from "../componentes/BotaoCorrigir";
 import BotaoExcluir from "../componentes/BotaoExcluir";
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
@@ -207,7 +208,7 @@ function NovoLote({ meio, aoGravar }: { meio: string; aoGravar: (d: MeiosELotes)
         </label>
         <label className="campo campo-hora">
           Recebido em
-          <input type="date" max={hoje} value={recebido} onChange={(e) => setRecebido(e.target.value)} />
+          <CampoData max={hoje} value={recebido} onChange={(e) => setRecebido(e.target.value)} />
         </label>
         <label className="campo campo-hora">
           Estado de conservação
@@ -410,7 +411,7 @@ function CorrigirDesde({ meio, aoMudar }: { meio: string; aoMudar: (d: MeiosELot
       </p>
       <label className="campo campo-hora">
         Em uso desde
-        <input type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} />
+        <CampoData required value={desde} onChange={(e) => setDesde(e.target.value)} />
       </label>
       {erro && (
         <p className="mensagem-erro" role="alert">
