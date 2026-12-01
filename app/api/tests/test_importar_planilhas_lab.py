@@ -1,0 +1,304 @@
+"""Importar direto as planilhas do laboratório (migration 118): TAB, Coliformes e NFC recebimento.
+
+As planilhas são FICTÍCIAS, geradas aqui com a mesma estrutura das reais (load 9xxxx, fábrica "FÁBRICA A"): nenhuma planilha, nome de
+arquivo, load ou fábrica de verdade entra no teste.
+"""
+
+import io
+import time
+from datetime import date, timedelta
+
+import pytest
+from openpyxl import Workbook
+
+from labflow_api import importar_planilhas_lab as lab
+
+SENHA = "Senha-de-teste-1"
+BASE = "/paginas/importar-resultados"
+HOJE = date.today()
+RECENTE = HOJE - timedelta(days=30)
+ANTIGO = HOJE - timedelta(days=800)
+
+
+@pytest.fixture
+def logado(cliente, criar_pessoa):
+    def _logar(cargo="Analista", usuario=None):
+        usuario = usuario or f"{cargo.lower()}.lab"
+        uid = criar_pessoa(usuario=usuario, cargo=cargo)
+        cliente.cookies.clear()
+        assert cliente.post("/login", json={"usuario": usuario, "senha": SENHA}).status_code == 200
+        return uid
+
+    return _logar
+
+
+def salvar(livro: Workbook) -> bytes:
+    saida = io.BytesIO()
+    livro.save(saida)
+    return saida.getvalue()
+
+
+def aba_tab(livro, nome, linhas, fab="FÁBRICA A", item="9999", com_cabecalho=True):
+    ws = livro.create_sheet(nome)
+    ws.append(["Análise de TAB"])
+    ws.append([None, None, "Item:", item, None, "FAB:", fab])
+    ws.append(["Método II - IFU "])
+    ws.append([])
+    if com_cabecalho:
+        ws.append(["Data da análise", "Composta", "Resultado"])
+        ws.append([None, None, "TAB", "Guaiacol"])
+    for l in linhas:
+        ws.append(l)
+    return ws
+
+
+def tab_lab(abas: dict | None = None, extras=True) -> bytes:
+    livro = Workbook()
+    livro.remove(livro.active)
+    abas = abas or {
+        "Load 90001": [
+            [RECENTE, "Lotes 1-3,5,6", "-", "-"],
+            [RECENTE, "Lotes 7-9", "+", "+"],
+            [RECENTE + timedelta(days=1), "1 - 4", "-", None],
+            [RECENTE + timedelta(days=1), "Bomba 1", "-", None],
+            [ANTIGO, "Lotes 1-5", "-", "-"],  # antes de um ano: só entra se a data for mais antiga
+            [RECENTE, "Lotes 10-12", None, None],  # sem resultado
+            [RECENTE, "Lotes 13-14", "programado", None],  # não reconhecido
+            [RECENTE, "Lotes 7-9", "+", "+"],  # repetida (mesma composta e dia)
+            [HOJE + timedelta(days=40), "Lotes 20-21", "-", None],  # futuro
+        ],
+        "Load 90002 (2026) - FÁB B": [[RECENTE, "Lotes 1-2", "-", "-"]],
+    }
+    for nome, linhas in abas.items():
+        aba_tab(livro, nome, linhas, fab="FÁBRICA B" if "FÁB B" in nome else "FÁBRICA A")
+    if extras:
+        ws = livro.create_sheet("RELATORIO SAFRA")
+        ws.append(["Análise de TAB"])
+        ws.append([None, "Resultados totais ", "107", "0"])
+        aba_tab(livro, "Load 90003", [], com_cabecalho=False)  # parece load mas não tem o cabeçalho
+        livro.create_sheet("LIMÃO").append(["algo"])
+    return salvar(livro)
+
+
+def coliformes_lab(linhas=None, extras=True) -> bytes:
+    livro = Workbook()
+    ws = livro.active
+    ws.title = "Análise Mensal"
+    if extras:
+        livro.create_sheet("JANEIRO").append(["Mês", "Data"])
+    base = livro.create_sheet("Base Análise")
+    base.append(["Mês", "Data", "Fábrica", "Load", "Lote(s)", "Item", "Coliformes", "E. coli", "Situação", "Origem"])
+    for l in linhas or [
+        ["JANEIRO", RECENTE, "FAB1", "90011", "1,2,5,6", "2748", "neg", "neg", "Conforme", "JANEIRO!C7"],
+        ["JANEIRO", RECENTE, "FAB1", "90011", "35 - 39", "2796", "Pos.", "neg", "Não conforme", "JANEIRO!C8"],
+        ["JANEIRO", RECENTE, "fab2", "90012", "42", "2748", "neg", "neg", "Conforme", "JANEIRO!C9"],
+        ["JANEIRO", ANTIGO, "FAB1", "90013", "1", "2748", "neg", "neg", "Conforme", "JANEIRO!C10"],
+        ["JANEIRO", RECENTE, "FAB1", "90014", "3", "2748", "talvez", "neg", "Conforme", "JANEIRO!C11"],
+        ["JANEIRO", RECENTE, "FAB1", None, "3", "2748", "neg", "neg", "Conforme", "JANEIRO!C12"],
+    ]:
+        base.append(l)
+    return salvar(livro)
+
+
+def nfc_lab(linhas=None, extras=True) -> bytes:
+    livro = Workbook()
+    ws = livro.active
+    ws.title = "Geral"
+    ws.append([])
+    ws.append([None, "DATA DA COLETA", "LOAD", "FÁBRICA", "TIPO DE SUCO", "LOTE", "C.T. 48h", "B.L 120h", "LOG CT", "LOG BL"])
+    for l in linhas or [
+        [None, RECENTE, 90021, "FÁBRICA A", "PASTEURIZADO", "15 ", 1300, 290, 3.11, 2.46],
+        [None, RECENTE, 90021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],
+        [None, RECENTE, 90022, " fábrica b ", "FRESH", 3, 104, None, 2.0, None],
+        [None, RECENTE, 90023, "FÁBRICA A", "FRESH", 3, None, None, None, None],  # sem contagem
+        [None, RECENTE, 90024, "FÁBRICA A", "CONGELADO", 3, 10, 10, 1, 1],  # tipo não reconhecido
+        [None, RECENTE, 90025, "FÁBRICA A", "FRESH", "x", 10, 10, 1, 1],  # lote inválido
+        [None, ANTIGO, 90026, "FÁBRICA A", "FRESH", 4, 10, 10, 1, 1],  # antes de um ano
+        [None, RECENTE, 90021, "FÁBRICA A", "FRESH", 49, "<10", 0, 1, "#NUM!"],  # repetida
+    ]:
+        ws.append(l)
+    if extras:
+        livro.create_sheet("FÁBRICA A PAST.").append(["subconjunto"])
+    return salvar(livro)
+
+
+def previa(cliente, conteudo, teste, **params):
+    return cliente.post(f"{BASE}/{teste}/previa", params=params, content=conteudo)
+
+
+def gravar(cliente, conteudo, teste, **params):
+    return cliente.post(f"{BASE}/{teste}/gravar", params={"arquivo": "lab.xlsx", **params}, content=conteudo)
+
+
+# ---------------------------------------------------------------- TAB
+def test_tab_do_laboratorio_previa_nao_grava_e_conta(cliente, logado, conexao):
+    logado()
+    r = previa(cliente, tab_lab(), "tab")
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["formato"] == lab.FORMATO_LAB["TAB"]
+    assert p["a_partir_de"] == (HOJE - timedelta(days=365)).isoformat()
+    assert (p["novas"], p["repetidas_no_arquivo"], p["fora_do_periodo"]) == (5, 1, 1)
+    assert p["positivas_novas"] == 1
+    assert p["abas_lidas"] == 2 and p["abas_puladas"] == 3 and sorted(p["nomes_abas_puladas"]) == ["LIMÃO", "Load 90003", "RELATORIO SAFRA"]
+    assert p["com_erro"] == 3
+    motivos = " | ".join(m["motivo"] for m in p["motivos"])
+    assert "Sem resultado de TAB" in motivos and "não reconhecido" in motivos and "futuro" in motivos
+    assert all(e["aba"] == "Load 90001" for e in p["erros"])
+    assert conexao.execute("SELECT count(*) FROM app.resultados_importados").fetchone()[0] == 0
+
+
+def test_tab_do_laboratorio_grava_guarda_como_veio_e_nao_duplica(cliente, logado, conexao):
+    logado()
+    g = gravar(cliente, tab_lab(), "tab")
+    assert g.status_code == 201, g.text
+    assert g.json()["importadas"] == 5
+    linhas = conexao.execute(
+        "SELECT load_ou_tanque, alvo, fabrica, resultado, observacao, origem, fonte FROM bi.testes WHERE fonte = 'Importado' ORDER BY teste_id"
+    ).fetchall()
+    alvos = {(l[0], l[1]) for l in linhas}
+    assert ("90001", "Composta, lotes 1-3,5,6") in alvos and ("90001", "Composta, lotes 1 - 4") in alvos and ("90001", "Composta, lotes Bomba 1") in alvos
+    positivo = next(l for l in linhas if l[1] == "Composta, lotes 7-9")
+    assert positivo[3:6] == ("Positivo", "Item 9999; Guaiacol +", "Recebimento")
+    assert {l[2] for l in linhas if l[0] == "90001"} == {"FÁBRICA A"}
+    assert next(l for l in linhas if l[0] == "90002")[2] == "FÁBRICA B"
+    # de novo: nada novo (anti-duplicado)
+    g2 = gravar(cliente, tab_lab(), "tab").json()
+    assert (g2["importacao_id"], g2["importadas"]) == (None, 0)
+    # a lista de resultados e os gráficos já enxergam
+    lista = cliente.get("/paginas/testes", params={"teste": "TAB", "por_pagina": 200}).json()
+    assert sum(1 for l in lista["linhas"] if l["fonte"] == "Importado") == 5
+
+
+def test_tab_a_partir_de_mais_antigo_traz_mais(cliente, logado):
+    logado()
+    p = previa(cliente, tab_lab(), "tab", a_partir_de=(ANTIGO - timedelta(days=1)).isoformat()).json()
+    assert (p["novas"], p["fora_do_periodo"]) == (6, 0)
+    p2 = previa(cliente, tab_lab(), "tab", a_partir_de=(RECENTE + timedelta(days=1)).isoformat()).json()
+    assert p2["novas"] == 2  # só os dois do dia seguinte
+
+
+def test_tab_lab_lixeira_desfaz_e_restaura(cliente, logado, conexao):
+    logado()
+    gravar(cliente, tab_lab(), "tab")
+    lote = cliente.get(f"{BASE}/tab").json()[0]["id"]
+    r = cliente.post("/lixeira/excluir", json={"tipo": "importacoes_resultados", "id": lote})
+    assert r.status_code == 201, r.text
+    assert conexao.execute("SELECT count(*) FROM bi.testes WHERE fonte = 'Importado'").fetchone()[0] == 0
+    assert cliente.post(f"/lixeira/{r.json()['lixeira_id']}/restaurar").status_code == 200
+    assert conexao.execute("SELECT count(*) FROM bi.testes WHERE fonte = 'Importado'").fetchone()[0] == 5
+
+
+def test_tab_muitas_abas_e_rapido(cliente, logado):
+    """Parecido com a planilha real (mais de mil abas): precisa abrir e ler em poucos segundos."""
+    logado()
+    livro = Workbook()
+    livro.remove(livro.active)
+    for i in range(1100):
+        aba_tab(livro, f"Load {91000 + i}", [[RECENTE, "Lotes 1-5", "-", "-"], [RECENTE, "Lotes 6-10", "+" if i % 7 == 0 else "-", None]])
+    conteudo = salvar(livro)
+    t = time.time()
+    r = previa(cliente, conteudo, "tab")
+    assert r.status_code == 200, r.text
+    assert r.json()["novas"] == 2200 and r.json()["abas_lidas"] == 1100
+    assert time.time() - t < 60
+
+
+def test_texto_perigoso_e_formula_nao_viram_nada(cliente, logado):
+    logado()
+    abas = {"Load 90001": [[RECENTE, "=HYPERLINK(\"http://x\")", "-", None], [RECENTE, "Lotes 1-2", "-", None]]}
+    p = previa(cliente, tab_lab(abas, extras=False), "tab").json()
+    assert p["novas"] == 1 and p["com_erro"] == 1  # a fórmula (sem valor guardado) não é lida nem executada
+
+
+# ---------------------------------------------------------------- Coliformes
+def test_coliformes_do_laboratorio(cliente, logado, conexao):
+    logado()
+    p = previa(cliente, coliformes_lab(), "coliformes").json()
+    assert p["formato"] == lab.FORMATO_LAB["Coliformes"]
+    assert (p["novas"], p["fora_do_periodo"], p["com_erro"], p["positivas_novas"], p["abas_puladas"]) == (3, 1, 2, 1, 0)
+    assert gravar(cliente, coliformes_lab(), "coliformes").json()["importadas"] == 3
+    linhas = conexao.execute(
+        "SELECT load_ou_tanque, alvo, fabrica, resultado, observacao FROM bi.testes WHERE fonte = 'Importado' AND teste = 'Coliformes' ORDER BY alvo"
+    ).fetchall()
+    assert len(linhas) == 3
+    pos = next(l for l in linhas if l[3] == "Positivo")
+    assert pos[:3] == ("90011", "Composta, lotes 35 - 39", "FAB1") and pos[4] == "Item 2796; E. coli neg"
+    assert any(l[2] == "FAB2" for l in linhas)  # sigla minúscula vira maiúscula
+    assert gravar(cliente, coliformes_lab(), "coliformes").json()["importacao_id"] is None
+
+
+# ---------------------------------------------------------------- NFC
+def test_nfc_do_laboratorio_entra_no_historico(cliente, logado, conexao):
+    logado()
+    p = previa(cliente, nfc_lab(), "nfc").json()
+    assert p["formato"] == lab.FORMATO_LAB[lab.NFC] and p["teste"] == "NFC recebimento"
+    assert (p["novas"], p["repetidas_no_arquivo"], p["fora_do_periodo"], p["com_erro"]) == (3, 1, 1, 3)
+    assert conexao.execute("SELECT count(*) FROM app.resultados_nfc_importados").fetchone()[0] == 0
+    g = gravar(cliente, nfc_lab(), "nfc")
+    assert g.status_code == 201, g.text
+    assert g.json()["importadas"] == 3
+    linhas = conexao.execute(
+        "SELECT load, lote, amostra, fabrica, analise, resultado, valor_final, sinal, lido, situacao, fonte FROM bi.recebimento_nfc "
+        "WHERE fonte = 'Importado' ORDER BY load, lote, amostra, analise"
+    ).fetchall()
+    assert len(linhas) == 5  # dois testes por registro; o terceiro só tem o C.T
+    por = {(l[0], l[1], l[2], l[4]): l for l in linhas}
+    assert por[("90021", 15, "Pasteurizado", "C.T 48h")][5:8] == ("1300", 1300, "=")
+    assert por[("90021", 15, "Pasteurizado", "B.L 120h")][5] == "290"
+    assert por[("90021", 49, "Fresh", "C.T 48h")][5:8] == ("<10", 10, "<")
+    assert por[("90021", 49, "Fresh", "B.L 120h")][5] == "0"
+    assert ("90022", 3, "Fresh", "B.L 120h") not in por
+    assert por[("90022", 3, "Fresh", "C.T 48h")][3] == "FÁBRICA B"  # como veio, normalizado
+    assert all(l[8] and l[9] == "Lido" for l in linhas)
+    # a tela de Recebimento NFC e o gráfico mostram
+    lista = cliente.get("/paginas/recebimento-nfc", params={"por_pagina": 200}).json()
+    assert {l["load"] for l in lista["linhas"]} >= {"90021", "90022"}
+    assert cliente.get("/paginas/recebimento-nfc/excel").status_code == 200
+    assert gravar(cliente, nfc_lab(), "nfc").json()["importacao_id"] is None  # sem duplicar
+
+
+def test_nfc_lixeira_leva_e_devolve(cliente, logado, conexao):
+    logado()
+    gravar(cliente, nfc_lab(), "nfc")
+    lote = cliente.get(f"{BASE}/nfc").json()[0]["id"]
+    r = cliente.post("/lixeira/excluir", json={"tipo": "importacoes_resultados", "id": lote})
+    assert r.status_code == 201, r.text
+    assert conexao.execute("SELECT count(*) FROM bi.recebimento_nfc WHERE fonte = 'Importado'").fetchone()[0] == 0
+    assert cliente.post(f"/lixeira/{r.json()['lixeira_id']}/restaurar").status_code == 200
+    assert conexao.execute("SELECT count(*) FROM bi.recebimento_nfc WHERE fonte = 'Importado'").fetchone()[0] == 5
+
+
+def test_nfc_nao_tem_modelo(cliente, logado):
+    logado()
+    assert cliente.get(f"{BASE}/nfc/modelo").status_code == 404
+
+
+# ---------------------------------------------------------------- reconhecer o formato e cuidar do arquivo
+def test_planilha_de_outro_teste_da_dica(cliente, logado):
+    logado()
+    r = previa(cliente, coliformes_lab(), "tab")
+    assert r.status_code == 422 and "Coliformes" in r.json()["detail"]
+    r = previa(cliente, nfc_lab(), "coliformes")
+    assert r.status_code == 422 and "NFC" in r.json()["detail"]
+    r = previa(cliente, tab_lab(), "nfc")
+    assert r.status_code == 422 and "TAB" in r.json()["detail"]
+
+
+def test_o_modelo_do_app_continua_valendo_e_ignora_a_data(cliente, logado):
+    from labflow_api import importar_resultados as imp
+
+    logado()
+    livro = Workbook()
+    ws = livro.active
+    ws.title = "Resultados TAB"
+    ws.append(imp.CABECALHOS)
+    ws.append([ANTIGO, None, "Recebimento", "90001", None, None, "Composta", None, "Negativo", None, None, None])
+    p = previa(cliente, salvar(livro), "tab", a_partir_de=HOJE.isoformat()).json()
+    assert p["formato"] == "Modelo do app" and p["a_partir_de"] is None and p["novas"] == 1
+
+
+def test_arquivo_ruim_continua_recusado(cliente, logado):
+    logado()
+    assert previa(cliente, b"nao e planilha", "nfc").status_code == 422
+    assert previa(cliente, nfc_lab(), "nfc", a_partir_de="1999-01-01").status_code == 422

@@ -29,7 +29,7 @@ LIMITE_DESCOMPACTADO = 60 * 1024 * 1024  # a soma do que há dentro do zip (bomb
 LIMITE_LINHAS = 15_000  # linhas com conteúdo (abaixo dos 20 mil do fecho da Lixeira, que recusa mais que isso de uma vez)
 ERROS_MOSTRADOS = 100
 
-TESTES = {"tab": "TAB", "coliformes": "Coliformes"}
+TESTES = {"tab": "TAB", "coliformes": "Coliformes", "nfc": "NFC recebimento"}
 ORIGENS = ("Recebimento", "Embarque", "Tank farm")
 TIPOS_DE_AMOSTRA = ("Composta", "Lote")
 RESULTADOS = ("Positivo", "Negativo")
@@ -187,6 +187,7 @@ class Linha:
     feito_por: str | None
     observacao: str | None
     chave: str = ""
+    aba: str = ""  # só a planilha do laboratório (uma aba por load): onde a linha estava; não vai para o banco
 
 
 @dataclass

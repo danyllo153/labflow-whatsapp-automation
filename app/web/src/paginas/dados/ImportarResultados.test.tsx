@@ -25,6 +25,32 @@ const PREVIA: PreviaDaImportacao = {
   periodo_de: "2024-03-12",
   periodo_ate: "2024-05-20",
   exemplos: [{ linha: 2, data_coleta: "2024-03-12", origem: "Recebimento", referencia: "90001", alvo: "Composta", fabrica: "FÁBRICA A", resultado: "Negativo" }],
+  formato: "Modelo do app",
+  a_partir_de: null,
+  fora_do_periodo: 0,
+  motivos: [],
+  abas_lidas: 1,
+  abas_puladas: 0,
+  nomes_abas_puladas: [],
+};
+
+const PREVIA_LAB: PreviaDaImportacao = {
+  ...PREVIA,
+  formato: "Planilha de Análise de TAB do laboratório",
+  a_partir_de: "2025-11-30",
+  fora_do_periodo: 40,
+  abas_lidas: 12,
+  abas_puladas: 2,
+  nomes_abas_puladas: ["RESUMO TESTE", "ABA AVULSA"],
+  erros: [
+    { linha: 8, motivo: "Sem resultado de TAB (ainda em branco).", aba: "Load 90001" },
+    { linha: 9, motivo: "Resultado de TAB não reconhecido.", aba: "Load 90002" },
+  ],
+  com_erro: 2,
+  motivos: [
+    { motivo: "Sem resultado de TAB (ainda em branco).", quantidade: 5 },
+    { motivo: "Resultado de TAB não reconhecido.", quantidade: 1 },
+  ],
 };
 
 function abrir(pessoa: unknown = ANALISTA, previa: unknown = PREVIA, previaStatus = 200) {
@@ -96,7 +122,7 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     expect(within(erro).getByText("5")).toBeInTheDocument();
     // a prévia não grava
     expect(chamadas.some((c) => c.url.includes("/gravar"))).toBe(false);
-    expect(chamadas.find((c) => c.url.endsWith("/tab/previa"))?.metodo).toBe("POST");
+    expect(chamadas.find((c) => c.url.startsWith("/paginas/importar-resultados/tab/previa"))?.metodo).toBe("POST");
 
     await u.click(within(painel).getByRole("button", { name: "Importar 3 resultados" }));
     await waitFor(() => expect(chamadas.some((c) => c.url.startsWith("/paginas/importar-resultados/tab/gravar?arquivo=antigos.xlsx"))).toBe(true));
@@ -145,5 +171,41 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     expect(await within(painel).findByText(/3 resultados importados/)).toBeInTheDocument();
     await u.click(within(painel).getByRole("button", { name: "Excluir" }));
     await waitFor(() => expect(chamadas.some((c) => c.url === "/lixeira/excluir" && c.metodo === "POST")).toBe(true));
+  });
+
+  it("planilha do laboratório: mostra o formato, a data de corte (1 ano atrás), abas puladas e erros por motivo; mudar a data refaz a prévia", async () => {
+    const chamadas = abrir(ANALISTA, PREVIA_LAB);
+    await screen.findByRole("link", { name: "Baixar modelo" });
+    const u = userEvent.setup();
+    await u.upload(screen.getByLabelText("Planilha de resultados"), planilha("lab.xlsx"));
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    expect(await within(painel).findByText(/reconhecido: Planilha de Análise de TAB do laboratório/)).toBeInTheDocument();
+    expect(within(painel).getByText(/linhas são de antes de 30\/11\/2025/)).toBeInTheDocument();
+    expect(within(painel).getByText(/abas não seguem o formato e foram puladas/)).toBeInTheDocument();
+    expect(within(painel).getByText(/RESUMO TESTE, ABA AVULSA/)).toBeInTheDocument();
+    expect(within(painel).getByText(/5 × Sem resultado de TAB/)).toBeInTheDocument();
+    expect(within(painel).getByText("Load 90001 · 8")).toBeInTheDocument();
+    // o padrão é um ano atrás e vai na consulta
+    const campo = within(painel).getByLabelText(/Importar a partir de/) as HTMLInputElement;
+    const umAno = new Date();
+    umAno.setFullYear(umAno.getFullYear() - 1);
+    expect(campo.value).toBe(`${umAno.getFullYear()}-${String(umAno.getMonth() + 1).padStart(2, "0")}-${String(umAno.getDate()).padStart(2, "0")}`);
+    expect(chamadas.find((c) => c.url.startsWith("/paginas/importar-resultados/tab/previa?a_partir_de=" + campo.value))).toBeTruthy();
+    // mudar a data lê de novo, sem gravar
+    await u.clear(campo);
+    await u.type(campo, "2020-01-01");
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/paginas/importar-resultados/tab/previa?a_partir_de=2020-01-01")).toBe(true));
+    expect(chamadas.some((c) => c.url.includes("/gravar"))).toBe(false);
+    await u.click(await within(painel).findByRole("button", { name: "Importar 3 resultados" }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/paginas/importar-resultados/tab/gravar?arquivo=lab.xlsx&a_partir_de=2020-01-01")).toBe(true));
+  });
+
+  it("no modelo do app não aparece a data de corte", async () => {
+    abrir();
+    await screen.findByRole("link", { name: "Baixar modelo" });
+    await userEvent.setup().upload(screen.getByLabelText("Planilha de resultados"), planilha());
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    await within(painel).findByText(/resultados entram/);
+    expect(within(painel).queryByLabelText(/Importar a partir de/)).toBeNull();
   });
 });
