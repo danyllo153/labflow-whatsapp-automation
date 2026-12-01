@@ -28,7 +28,7 @@ def test_totais_batem_com_as_views_do_power_bi(cliente, logado, conexao):
     logado()
     corpo = cliente.get("/pendencias-hoje").json()
     # fora das views bi.*: o Stress por fazer e as compostas esperando análise vêm da vw_pendencias_do_dia (PB22)
-    extras = lambda sit: sum(1 for i in corpo["itens"] if i["situacao"] == sit and i["tipo"] in ("Análise Stress", "Composta"))  # noqa: E731
+    extras = lambda sit: sum(1 for i in corpo["itens"] if i["situacao"] == sit and i["tipo"] in ("Análise Stress", "Análise Normal", "Composta"))  # noqa: E731
     assert corpo["vence_hoje"] - extras("Vence hoje") == _nas_views(conexao, "Vence hoje") > 0
     assert corpo["atrasados"] - extras("Atrasado") == _nas_views(conexao, "Atrasado") > 0
     assert len(corpo["itens"]) == corpo["vence_hoje"] + corpo["atrasados"]
@@ -78,7 +78,7 @@ def test_filtro_por_bloco_e_situacao(cliente, logado, conexao):
         conexao.execute(f"SELECT count(*) FROM {v} WHERE situacao = 'Atrasado' AND origem = 'Terra'").fetchone()[0]
         for v in ["bi.drops", "bi.leituras_nfc"]
     ) + conexao.execute("SELECT count(*) FROM bi.testes WHERE situacao = 'Atrasado' AND origem = 'Tank farm'").fetchone()[0]
-    stress = sum(1 for i in so_drops_terra["itens"] if i["tipo"] == "Análise Stress")  # da vw_pendencias_do_dia (PB22)
+    stress = sum(1 for i in so_drops_terra["itens"] if i["tipo"] in ("Análise Stress", "Análise Normal"))  # da vw_pendencias_do_dia (PB22)
     assert so_drops_terra["atrasados"] - stress == esperado
 
 
@@ -140,3 +140,64 @@ def test_stress_por_fazer_e_coliformes_para_estriar(cliente, logado, conexao):
     stress = [i for i in itens if i["tipo"] == "Análise Stress" and "9961" in i["referencia"]]
     assert len(stress) == 1 and stress[0]["situacao"] == "Atrasado" and stress[0]["bloco"] == "NFC Tank farm"
     assert not any("Coliformes · para espalhar" in i["analise"] for i in itens)  # o Coliformes no caldo é estriado
+
+
+def _coletar(cliente, origem, tanques, data, navio=""):
+    r = cliente.post("/analises/tanques/coleta", json={"origem": origem, "navio": navio, "tanques": tanques, "data": str(data), "previa": False})
+    assert r.status_code == 200, r.text
+
+
+def _do_tanque(cliente, tanque, tipo):
+    itens = cliente.get("/pendencias-hoje").json()["itens"]
+    return [i for i in itens if i["tipo"] == tipo and f"tanque {tanque} " in i["referencia"].lower() + " "]
+
+
+def test_tanque_terra_coletado_hoje_aparece_em_para_analisar(cliente, logado, conexao):
+    """30/11: o tanque coletado hoje, sem o Normal analisado, é "Para analisar" no Início (antes só o Stress entrava)."""
+    logado()
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    _coletar(cliente, "terra", "9971", hoje)
+    achados = _do_tanque(cliente, "9971", "Análise Normal")
+    assert len(achados) == 1
+    t = achados[0]
+    assert (t["bloco"], t["situacao"], t["prevista"], t["analise"]) == ("NFC Tank farm", "Vence hoje", str(hoje), "Normal · para analisar")
+    assert t["grupo"] == "Normal · para analisar"
+
+
+def test_tanque_de_navio_coletado_ontem_aparece_atrasado(cliente, logado, conexao):
+    logado()
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    _coletar(cliente, "navio", "1C, 2P", hoje - __import__("datetime").timedelta(days=1), navio="NAVIO TESTE 1")
+    achados = _do_tanque(cliente, "1c", "Análise Normal")
+    assert len(achados) == 1 and achados[0]["bloco"] == "NFC Navio" and achados[0]["situacao"] == "Atrasado"
+    assert achados[0]["grupo"] == "NAVIO TESTE 1 · Normal"
+
+
+def test_coleta_com_data_futura_so_aparece_no_dia(cliente, logado, conexao):
+    """A data errada (30/12 em vez de 30/11) tirava o tanque do Para analisar: com data futura ele ainda não vence."""
+    logado()
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    _coletar(cliente, "terra", "9972", hoje + __import__("datetime").timedelta(days=30))
+    assert _do_tanque(cliente, "9972", "Análise Normal") == []
+
+
+def test_tanque_com_o_normal_feito_sai_do_normal(cliente, logado, conexao):
+    logado()
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    _coletar(cliente, "terra", "9973", hoje)
+    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tanques": "9973", "frasco": "Normal", "data": str(hoje), "previa": False})
+    assert r.status_code == 200, r.text
+    assert _do_tanque(cliente, "9973", "Análise Normal") == []
+    # o Stress é 24 h depois do Normal: hoje ainda não vence, então não entra em Para analisar
+    assert _do_tanque(cliente, "9973", "Análise Stress") == []
+
+
+def test_stress_entra_quando_chega_o_dia(cliente, logado, conexao):
+    logado()
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    ontem = hoje - __import__("datetime").timedelta(days=1)
+    _coletar(cliente, "terra", "9974", ontem)
+    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tanques": "9974", "frasco": "Normal", "data": str(ontem), "previa": False})
+    assert r.status_code == 200, r.text
+    achados = _do_tanque(cliente, "9974", "Análise Stress")
+    assert len(achados) == 1 and achados[0]["situacao"] == "Vence hoje" and achados[0]["prevista"] == str(hoje)

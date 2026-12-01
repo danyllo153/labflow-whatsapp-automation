@@ -81,6 +81,22 @@ SELECT * FROM (
     LEFT JOIN navios n ON n.id = c.navio_id
     LEFT JOIN vw_compostas v ON p.tabela = 'compostas' AND v.id = p.ref_id
     WHERE p.grupo IN ('Tanques', 'Compostas')
+      -- o Stress de tanque só entra quando chega o dia dele (24 h depois do Normal); antes disso fica fora
+      AND (p.grupo <> 'Tanques' OR p.prevista <= (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+    UNION ALL
+    -- tanque coletado (terra ou navio) ainda sem o frasco Normal analisado: é a primeira análise, no dia da coleta.
+    -- Coleta com data futura só entra quando o dia chega; a janela de 30 dias é a mesma do bloco do Turno.
+    SELECT CASE c.origem WHEN 'terra' THEN 'NFC Tank farm' ELSE 'NFC Navio' END,
+           'Análise Normal',
+           CASE WHEN c.origem = 'terra' THEN 'Tanque ' || c.tanque
+                ELSE n.nome || ' ' || n.viagem || ' · tanque ' || c.tanque END
+             || ' (coleta ' || to_char(c.data_coleta, 'DD/MM') || ')',
+           'Normal · para analisar', c.data_coleta,
+           CASE WHEN c.data_coleta < (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN 'Atrasado' ELSE 'Vence hoje' END
+    FROM coletas c LEFT JOIN navios n ON n.id = c.navio_id
+    WHERE c.data_coleta BETWEEN (now() AT TIME ZONE 'America/Sao_Paulo')::date - 30
+                            AND (now() AT TIME ZONE 'America/Sao_Paulo')::date
+      AND NOT EXISTS (SELECT 1 FROM analises a WHERE a.coleta_id = c.id AND a.frasco = 'Normal')
     UNION ALL
     SELECT 'Recebimento NFC', 'C.T/B.L', 'Load ' || load || ' · lote ' || lote, analise, prevista, situacao
     FROM bi.recebimento_nfc
@@ -122,6 +138,8 @@ def agrupar(bloco: str, tipo: str, referencia: str, analise: str) -> tuple[str, 
         return f"{navio} · {'Drops' if tipo == 'Drop' else tipo}", f"{tanque} · {analise}"
     if tipo in ("C.T/B.L", "Leitura de NFC") or analise.startswith(tipo):
         rotulo = analise or tipo
+    elif tipo.startswith("Análise "):  # Normal ou Stress do tanque: "Normal · para analisar"
+        rotulo = analise
     elif tipo == "Drop":
         rotulo = f"Drop {analise}"
     else:

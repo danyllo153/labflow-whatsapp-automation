@@ -107,7 +107,7 @@ export default function TabelaDePendencias({
             <tbody>
               {linhas.map((l) => {
                 const v = visualDo(l.itens[0]);
-                const destino = destinoDe(l.itens[0]);
+                const destino = destinoDe(l.itens[0], l.itens);
                 return (
                   <tr key={l.chave}>
                     <td>

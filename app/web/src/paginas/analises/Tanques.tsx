@@ -1,5 +1,6 @@
 import { CampoData } from "../../componentes/CampoData";
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useSessao } from "../../sessao";
@@ -267,10 +268,12 @@ function CamposDeTanque({
   campos,
   mudar,
   extra,
+  permitirFuturo = false,
 }: {
   campos: { origem: string; navio: string; tanques: string; data: string };
   mudar: (c: Partial<typeof campos>) => void;
   extra?: ReactNode;
+  permitirFuturo?: boolean; // a coleta aceita data futura, mas só depois de um aviso na tela (ver ColetaDeTanque)
 }) {
   return (
     <>
@@ -296,7 +299,7 @@ function CamposDeTanque({
         </label>
         <label className="campo">
           Data
-          <CampoData required max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => mudar({ data: e.target.value })} />
+          <CampoData required max={permitirFuturo ? undefined : hojeEmSaoPaulo()} value={campos.data} onChange={(e) => mudar({ data: e.target.value })} />
         </label>
       </div>
     </>
@@ -307,7 +310,9 @@ function CamposDeTanque({
 export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; aoGravar: () => void; coletor: boolean }) {
   const [campos, setCampos] = useState({ origem: origem as string, navio: "", tanques: "", data: hojeEmSaoPaulo(), coletado_por: "" });
   const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
-  const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
+  const [confirmouFuturo, setConfirmouFuturo] = useState(false);
+  const futura = !!campos.data && campos.data > hojeEmSaoPaulo();
+  const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), c.data !== undefined && setConfirmouFuturo(false), g.voltar());
   return (
     <form
       className="cartao"
@@ -319,7 +324,22 @@ export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; 
     >
       <h2>Registrar coleta</h2>
       <p className="texto-secundario">Cria os drops D5, D10 e D15 e a amostra de arquivo (bag na terra, pote no navio).</p>
-      <CamposDeTanque campos={campos} mudar={mudar} />
+      <CamposDeTanque campos={campos} mudar={mudar} permitirFuturo />
+      {futura && (
+        <div className="aviso-turno-faixa" role="alert">
+          <p>
+            <strong>Data no futuro, confirma?</strong> A coleta fica marcada para {campos.data.split("-").reverse().join("/")} e só aparece
+            em "Para analisar" nesse dia.
+          </p>
+          {!confirmouFuturo ? (
+            <button type="button" className="botao botao-simples botao-pequeno" onClick={() => setConfirmouFuturo(true)}>
+              Sim, a data está certa
+            </button>
+          ) : (
+            <p className="texto-secundario">Data confirmada.</p>
+          )}
+        </div>
+      )}
       {!coletor && (
         <label className="campo">
           Coletado por (se não foi você)
@@ -327,7 +347,7 @@ export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; 
         </label>
       )}
       {!g.previa && (
-        <button type="submit" className="botao botao-principal" disabled={g.enviando}>
+        <button type="submit" className="botao botao-principal" disabled={g.enviando || (futura && !confirmouFuturo)}>
           Revisar
         </button>
       )}
@@ -337,7 +357,16 @@ export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; 
 }
 
 function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ origem: origem as string, navio: "", tanques: "", data: hojeEmSaoPaulo(), frasco: "Normal" });
+  // o "Abrir" do Início traz o frasco, o navio e os tanques (?frasco=Normal&navio=...&tanques=44, 45)
+  const [params] = useSearchParams();
+  const frascoDoEndereco = params.get("frasco") === "Stress" ? "Stress" : "Normal";
+  const [campos, setCampos] = useState({
+    origem: origem as string,
+    navio: origem === "navio" ? (params.get("navio") ?? "").slice(0, 40) : "",
+    tanques: (params.get("tanques") ?? "").slice(0, 200),
+    data: hojeEmSaoPaulo(),
+    frasco: frascoDoEndereco,
+  });
   const g = useGravacao("/analises/tanques/analise", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   return (

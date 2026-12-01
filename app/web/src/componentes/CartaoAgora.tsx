@@ -46,9 +46,29 @@ interface Destaque {
 
 const COD_DA_ANALISE: Record<string, string> = { "C.T 48h": "CT", "B.L 72h": "BL72", "B.L 120h": "BL120" };
 
+/** A análise de tanque (Normal ou Stress) por fazer: a tela de marcar a análise, já com o frasco, o navio e os tanques. */
+export function ehAnaliseDeTanque(p: Pendencia): boolean {
+  return p.tipo === "Análise Normal" || p.tipo === "Análise Stress";
+}
+
+export function caminhoDaAnaliseDeTanque(itens: Pendencia[]): string {
+  const primeiro = itens[0];
+  const navio = primeiro.bloco === "NFC Navio";
+  const frasco = primeiro.tipo === "Análise Stress" ? "Stress" : "Normal";
+  const tanques: string[] = [];
+  for (const i of itens) {
+    const t = /tanque (\S+)/i.exec(i.referencia)?.[1];
+    if (t && !tanques.includes(t)) tanques.push(t);
+  }
+  const params = new URLSearchParams({ aba: "analise", frasco, tanques: tanques.join(", ") });
+  if (navio) params.set("navio", primeiro.referencia.split(" · ")[0]);
+  return `/analises/${navio ? "tanques-navio" : "tanques-terra"}?${params.toString()}`;
+}
+
 /** O app da análise (Fase E) na aba do que falta fazer, e o botão com a ação; águas e superfícies seguem nas páginas. */
-export function destinoDe(p: Pendencia): { caminho: string; acao: string | null } {
+export function destinoDe(p: Pendencia, grupo: Pendencia[] = [p]): { caminho: string; acao: string | null } {
   const texto = `${p.tipo} ${p.analise} ${p.grupo ?? ""}`;
+  if (ehAnaliseDeTanque(p)) return { caminho: caminhoDaAnaliseDeTanque(grupo), acao: "Marcar a análise" };
   if (/howard/i.test(texto)) return { caminho: "/analises/howard", acao: null };
   if (/coliforme|\bTAB\b/i.test(texto)) {
     const espalhar = /para espalhar/.test(p.grupo ?? "");
@@ -91,12 +111,19 @@ export function familiaDe(p: Pendencia): Pick<Destaque, "cor" | "icone"> {
 /** Os 3 grupos com mais coisa para hoje (atrasados primeiro), com o bloco na frente quando o grupo sozinho é vago. */
 export function destaquesDoDia(itens: Pendencia[]): Destaque[] {
   const grupos = new Map<string, Destaque>();
+  const delas = new Map<string, Pendencia[]>();
   for (const p of itens) {
     const grupo = p.grupo ?? p.analise ?? p.tipo;
     const nome = p.bloco.startsWith("FCOJ") ? `${p.bloco.replace("FCOJ ", "")} · ${grupo}` : grupo;
     const d = grupos.get(nome) ?? { nome, n: 0, atrasados: 0, ...destinoDe(p), ...familiaDe(p) };
     d.n += 1;
     if (p.situacao === "Atrasado") d.atrasados += 1;
+    if (ehAnaliseDeTanque(p)) {
+      // o botão leva à análise já com todos os tanques do grupo
+      const doGrupo = [...(delas.get(nome) ?? []), p];
+      delas.set(nome, doGrupo);
+      d.caminho = caminhoDaAnaliseDeTanque(doGrupo);
+    }
     grupos.set(nome, d);
   }
   return [...grupos.values()].sort((a, b) => b.atrasados - a.atrasados || b.n - a.n).slice(0, 3);

@@ -32,7 +32,12 @@ function dia(data: string | null): string {
 
 /** Os primeiros tanques, lotes ou compostas do grupo numa linha, para ver sem precisar abrir (26/10). */
 export function resumoDos(itens: Pendencia[]): string {
-  const nomes = [...new Set(itens.map((i) => i.item ?? i.referencia))];
+  // análise de tanque: mostra o prazo (o Normal é no dia da coleta; o Stress, 24 h depois) em DD/MM/AAAA
+  const prazo = (i: Pendencia) => {
+    const [a, m, d] = i.prevista?.split("-") ?? [];
+    return i.tipo.startsWith("Análise ") && d ? ` · prazo ${d}/${m}/${a}` : "";
+  };
+  const nomes = [...new Set(itens.map((i) => (i.item ?? i.referencia) + prazo(i)))];
   return nomes.length > 4
     ? `${nomes.slice(0, 4).join(", ")} e mais ${nomes.length - 4}`
     : nomes.join(", ");
