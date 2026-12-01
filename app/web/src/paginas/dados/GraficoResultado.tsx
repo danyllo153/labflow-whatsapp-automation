@@ -235,6 +235,7 @@ export default function GraficoResultado({
         borderWidth: forma === "line" ? 2.5 : 1,
         tension: 0,
         barThickness: 6,
+        minBarLength: 6, // "<1" e valores no pé do eixo viram coluna curta, mas visível
         clip: 8, // o ponto no começo do eixo (ex.: <10) aparece inteiro
       };
     }),

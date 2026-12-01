@@ -72,25 +72,45 @@ export const FABRICAS = ["AQA", "CON", "COL", "UCH", "ITA", "TMG"]; // fábricas
 // --fabrica-1 a --fabrica-6, uma versão para o claro e outra, mais clara, para o escuro); estas são as reservas (testes, sem tema).
 const CORES_DAS_FABRICAS = ["#1f6fb5", "#e08a00", "#0f8b8d", "#7d5ba6", "#c2410c", "#5a6677"];
 export const COR_SEM_FABRICA = "#8a9a2b";
-export const COR_OUTRA_FABRICA = "#7b8494"; // fábrica que não é uma das seis (ex.: vinda de uma importação): cinza, com o próprio nome
+export const COR_OUTRA_FABRICA = "#7b8494"; // reserva de fábrica sem cor própria
+// fábrica que não é uma das seis (ex.: vinda de uma importação, com o nome por extenso): uma cor própria e ESTÁVEL, tirada do nome
+// (a mesma fábrica tem sempre a mesma cor na tabela e em todos os gráficos: TAB, Coliformes, NFC). Seis cores extras da mesma
+// família da paleta (paleta.css: --fabrica-x1 a --fabrica-x6, claro e escuro). Nenhum nome real mora no código.
+const CORES_EXTRAS = ["#a8326b", "#4d7c0f", "#8b5e34", "#be123c", "#4338ca", "#0e7490"];
 
-/** Nome da variável do tema da fábrica: --fabrica-1..6, --fabrica-outra (sigla desconhecida) ou --fabrica-sem (sem fábrica). */
+function semFabrica(fabrica: string | null | undefined): boolean {
+  return fabrica == null || fabrica.trim() === "" || fabrica === "Sem fábrica";
+}
+
+/** Posição (0 a 5) da cor extra de um nome: a mesma para o mesmo nome, sem acento, maiúscula ou espaço a mais (hash FNV-1a). */
+export function indiceExtraDaFabrica(nome: string): number {
+  const t = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  return h % CORES_EXTRAS.length;
+}
+
+/** Nome da variável do tema da fábrica: --fabrica-1..6 (as seis siglas), --fabrica-x1..x6 (outras, pelo nome) ou --fabrica-sem. */
 function variavelDaFabrica(fabrica: string | null | undefined): string {
-  if (fabrica == null || fabrica === "") return "--fabrica-sem";
-  const i = FABRICAS.indexOf(fabrica);
-  return i < 0 ? "--fabrica-outra" : `--fabrica-${i + 1}`;
+  if (semFabrica(fabrica)) return "--fabrica-sem";
+  const i = FABRICAS.indexOf(fabrica as string);
+  return i < 0 ? `--fabrica-x${indiceExtraDaFabrica(fabrica as string) + 1}` : `--fabrica-${i + 1}`;
+}
+
+function reservaDaFabrica(fabrica: string | null | undefined): string {
+  if (semFabrica(fabrica)) return COR_SEM_FABRICA;
+  const i = FABRICAS.indexOf(fabrica as string);
+  return i < 0 ? CORES_EXTRAS[indiceExtraDaFabrica(fabrica as string)] : CORES_DAS_FABRICAS[i];
 }
 
 /** Para o HTML (style): acompanha o tema sozinho. */
 export function varDaFabrica(fabrica: string | null | undefined): string {
-  const reserva = fabrica == null || fabrica === "" ? COR_SEM_FABRICA : FABRICAS.indexOf(fabrica) < 0 ? COR_OUTRA_FABRICA : CORES_DAS_FABRICAS[FABRICAS.indexOf(fabrica)];
-  return `var(${variavelDaFabrica(fabrica)}, ${reserva})`;
+  return `var(${variavelDaFabrica(fabrica)}, ${reservaDaFabrica(fabrica)})`;
 }
 
 /** Para o canvas dos gráficos (que não entende var()): a cor do tema de agora. */
 export function corDaFabrica(fabrica: string | null | undefined): string {
-  const i = FABRICAS.indexOf(fabrica ?? "");
-  const reserva = fabrica == null || fabrica === "" ? COR_SEM_FABRICA : i < 0 ? COR_OUTRA_FABRICA : CORES_DAS_FABRICAS[i];
+  const reserva = reservaDaFabrica(fabrica);
   if (typeof window === "undefined") return reserva;
   return getComputedStyle(document.documentElement).getPropertyValue(variavelDaFabrica(fabrica)).trim() || reserva;
 }
