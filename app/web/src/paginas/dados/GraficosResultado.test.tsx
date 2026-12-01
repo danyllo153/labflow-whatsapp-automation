@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import GraficoResultado, { coresDasSeries, estadoDo, faixaNormal, type PontoResultado } from "./GraficoResultado";
+import GraficoResultado, { coresDasSeries, estadoDo, faixaNormal, textoDoDia, type PontoResultado } from "./GraficoResultado";
 import TabPositivos, { agruparPorReferencia, contarPorMes, fabricasDaContagem, mesPadrao, topoDoEixo, type TabPositivo } from "./TabPositivos";
-import { corDaFabrica, varDaFabrica } from "./definicoes";
+import { corDaFabrica, indiceExtraDaFabrica, varDaFabrica } from "./definicoes";
 
 function ponto(dia: number, valor: number, extra: Partial<PontoResultado> = {}): PontoResultado {
   return {
@@ -97,6 +97,39 @@ describe("Tendência do resultado", () => {
     expect(JSON.parse(screen.getByRole("img", { name: /Tendência de CON/ }).getAttribute("data-series")!)).toEqual([["CON", 1]]);
   });
 
+  it("Por fábrica mostra também as fábricas que vieram de importação (nome por extenso), em cinza, e não só as seis (30/11)", async () => {
+    const pontos = [
+      ponto(1, 14000, { fabrica: "AQA" }),
+      ponto(2, 31000, { fabrica: "FABRICA ALFA" }),
+      ponto(3, 5600, { fabrica: "FABRICA ALFA" }),
+      ponto(4, 900, { fabrica: null }),
+    ];
+    servir({ "/paginas/recebimento-nfc/resultados": { alertas: {}, pontos, cortado: false } });
+    render(<GraficoResultado api="/paginas/recebimento-nfc" consulta="" rotuloData="recebido em" />);
+    await screen.findByRole("img", { name: /Tendência/ });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Por fábrica" }));
+    const grafico = screen.getByRole("img", { name: /Tendência de AQA, Sem fábrica, FABRICA ALFA/ });
+    expect(JSON.parse(grafico.getAttribute("data-series")!)).toEqual([["AQA", 1], ["Sem fábrica", 1], ["FABRICA ALFA", 2]]);
+  });
+
+  it("fábrica fora das seis tem cor própria e estável (pelo nome); as seis e a sem fábrica seguem a paleta (30/11)", () => {
+    expect(varDaFabrica("AQA")).toContain("--fabrica-1");
+    expect(varDaFabrica("TMG")).toContain("--fabrica-6");
+    expect(varDaFabrica(null)).toContain("--fabrica-sem");
+    expect(varDaFabrica("Sem fábrica")).toContain("--fabrica-sem");
+    expect(varDaFabrica("FABRICA ALFA")).toMatch(/--fabrica-x[1-6]/);
+    expect(varDaFabrica("FABRICA ALFA")).toBe(varDaFabrica("  fábrica  alfa "));
+    expect(corDaFabrica("FABRICA ALFA")).toBe(corDaFabrica("FABRICA ALFA"));
+    const usadas = new Set(["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8"].map(indiceExtraDaFabrica));
+    expect(usadas.size).toBeGreaterThan(2); // nomes diferentes se espalham pelas cores extras
+  });
+
+  it("o eixo do tempo leva o ano (DD/MM/AA) quando o período passa de um ano", () => {
+    const dia = Date.UTC(2018, 8, 24) / 86_400_000;
+    expect(textoDoDia(dia)).toBe("24/09");
+    expect(textoDoDia(dia, true)).toBe("24/09/18");
+  });
+
   it("sem alerta (NFC) não mostra a legenda do alerta; sem leitura avisa", async () => {
     servir({ "/paginas/recebimento-nfc/resultados": { alertas: {}, pontos: [ponto(1, 14000, { diluicao: "10⁻³" })], cortado: false } });
     render(<GraficoResultado api="/paginas/recebimento-nfc" consulta="" rotuloData="recebido em" />);
@@ -178,13 +211,13 @@ describe("TAB positivos no ano: ajustes de 29/11", () => {
     expect(topoDoEixo(0)).toBe(4);
   });
 
-  it("fábrica fora das seis aparece, com o próprio nome e cor neutra, antes de Sem fábrica", () => {
+  it("fábrica fora das seis aparece, com o próprio nome e cor própria estável, antes de Sem fábrica", () => {
     const c = contarPorMes([p("2026-03-04"), p("2026-03-05", { fabrica: "FÁBRICA A" }), p("2026-03-06", { fabrica: null }), p("2026-03-07", { fabrica: "CON" })]);
     expect(fabricasDaContagem(c)).toEqual(["AQA", "CON", "FÁBRICA A", "Sem fábrica"]);
-    expect(corDaFabrica("FÁBRICA A")).toBe(corDaFabrica("OUTRA QUALQUER"));
+    expect(corDaFabrica("FÁBRICA A")).toBe(corDaFabrica("fábrica  a"));
     expect(corDaFabrica("FÁBRICA A")).not.toBe(corDaFabrica("AQA"));
     expect(varDaFabrica("AQA")).toMatch(/^var\(--fabrica-1,/);
-    expect(varDaFabrica("FÁBRICA A")).toMatch(/^var\(--fabrica-outra,/);
+    expect(varDaFabrica("FÁBRICA A")).toMatch(/^var\(--fabrica-x[1-6],/);
     expect(varDaFabrica(null)).toMatch(/^var\(--fabrica-sem,/);
   });
 

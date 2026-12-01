@@ -78,8 +78,10 @@ export function diaDe(data: string): number {
   return Date.UTC(+data.slice(0, 4), +data.slice(5, 7) - 1, +data.slice(8, 10)) / DIA_MS;
 }
 
-function textoDoDia(dia: number): string {
-  return formatar(new Date(dia * DIA_MS).toISOString().slice(0, 10), "data").slice(0, 5);
+/** DD/MM, ou DD/MM/AA quando o período passa de um ano (senão 24/09 de 2018 e de 2026 ficam iguais no eixo). */
+export function textoDoDia(dia: number, comAno = false): string {
+  const t = formatar(new Date(dia * DIA_MS).toISOString().slice(0, 10), "data");
+  return comAno ? `${t.slice(0, 6)}${t.slice(8, 10)}` : t.slice(0, 5);
 }
 
 /** Faixa normal: média dos últimos 30 dias (até a última leitura da série) ± 2 desvios, em log; sem "<". */
@@ -175,7 +177,11 @@ export default function GraficoResultado({
     if (comparando) {
       const daAnalise = dados.pontos.filter((p) => p.analise === analiseDaComparacao);
       const presentes = new Set(daAnalise.map((p) => p.fabrica ?? "Sem fábrica"));
-      const nomes = [...FABRICAS, "Sem fábrica"].filter((f) => presentes.has(f));
+      // as seis fábricas travadas primeiro; o que veio de uma importação (nome por extenso, outra sigla) entra depois, em cinza,
+      // com o próprio nome (antes essas leituras sumiam do "Por fábrica" e sobrava só o que foi lançado no app)
+      const conhecidas = [...FABRICAS, "Sem fábrica"];
+      const outras = [...presentes].filter((f) => !conhecidas.includes(f)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+      const nomes = [...conhecidas.filter((f) => presentes.has(f)), ...outras];
       return nomes.map((nome) => {
         const pontos = daAnalise.filter((p) => (p.fabrica ?? "Sem fábrica") === nome);
         const faixa = faixaNormal(pontos);
@@ -229,6 +235,7 @@ export default function GraficoResultado({
         borderWidth: forma === "line" ? 2.5 : 1,
         tension: 0,
         barThickness: 6,
+        minBarLength: 6, // "<1" e valores no pé do eixo viram coluna curta, mas visível
         clip: 8, // o ponto no começo do eixo (ex.: <10) aparece inteiro
       };
     }),
@@ -266,15 +273,22 @@ export default function GraficoResultado({
   });
 
   // o eixo começa na potência de 10 logo abaixo do menor valor (o "<1" fica no 1)
+  const dias = dados.pontos.map((p) => diaDe(p.data));
+  const comAno = dias.length > 0 && Math.max(...dias) - Math.min(...dias) > 365;
   const menor = Math.max(1, Math.min(...dados.pontos.map((p) => p.valor)));
-  const inicioDoEixo = 10 ** Math.floor(Math.log10(menor));
+  // em colunas, o valor 1 (ou "<1") no pé do eixo teria altura zero e a coluna sumiria: o eixo começa uma potência abaixo
+  const inicioDoEixo = 10 ** (Math.floor(Math.log10(menor)) - (forma === "bar" && menor <= 1 ? 1 : 0));
+  // o eixo do tempo cobre só o período dos pontos (com uma folga), nunca um intervalo maior que o dos dados
+  const folga = dias.length > 0 ? Math.max(1, Math.round((Math.max(...dias) - Math.min(...dias)) * 0.03)) : 1;
+  const xMin = dias.length > 0 ? Math.min(...dias) - folga : undefined;
+  const xMax = dias.length > 0 ? Math.max(...dias) + folga : undefined;
 
   const opcoes: ChartOptions<"line" | "bar"> = {
     maintainAspectRatio: false,
     animation: false,
     interaction: { mode: "nearest", intersect: true },
     scales: {
-      x: { type: "linear", grid: { display: false }, ticks: { color: secundario, stepSize: 1, maxRotation: 0, autoSkipPadding: 16, callback: (v) => textoDoDia(Number(v)) } },
+      x: { type: "linear", min: xMin, max: xMax, grid: { display: false }, ticks: { color: secundario, stepSize: 1, maxRotation: 0, autoSkipPadding: 16, callback: (v) => textoDoDia(Number(v), comAno) } },
       y:
         dados.escala === "linear"
           ? { type: "linear", beginAtZero: true, grid: { color: borda }, title: { display: true, text: dados.unidade ?? "", color: secundario }, ticks: { color: secundario } }

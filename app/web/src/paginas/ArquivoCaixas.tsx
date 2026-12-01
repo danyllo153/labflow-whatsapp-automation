@@ -244,7 +244,6 @@ interface Faixa {
 
 interface FaixasDaApi {
   faixas: Faixa[];
-  liberacao: { tipo: Tipo; ativa: boolean }[];
   pode_configurar: boolean;
 }
 
@@ -252,12 +251,12 @@ interface Importada {
   texto: string;
   familias: number;
   caixas_importadas: number;
+  vencidas?: number;
   ignoradas: Record<string, number>;
   sem_amostra: number;
 }
 
 const MOTIVOS: Record<string, string> = {
-  ja_vencidas: "já vencidas",
   ja_existiam: "já cadastradas",
   fora_das_faixas: "fora das faixas",
   sem_data: "sem data de descarte",
@@ -265,14 +264,8 @@ const MOTIVOS: Record<string, string> = {
   sem_navio_ou_viagem: "sem navio ou viagem",
 };
 
-const ROTULO_LIBERACAO: Record<Tipo, string> = {
-  navio: "Caixas de navio (embarque)",
-  tanque: "Bags dos tanques terra",
-  recebimento: "Caixas do recebimento",
-};
-
-/** A tela de configuração (Admin): a faixa de caixas de cada navio, a importação da planilha do laboratório e a liberação
- * sozinha da caixa no dia do descarte. Os nomes dos navios são cadastrados aqui (nada vem no código). */
+/** A tela de configuração (Admin): a faixa de caixas de cada navio, a importação da planilha do laboratório (nada
+ * se descarta sozinho). Os nomes dos navios são cadastrados aqui (nada vem no código). */
 export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
   const [dados, setDados] = useState<FaixasDaApi | null>(null);
   const [erro, setErro] = useState("");
@@ -321,18 +314,6 @@ export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
     } catch (e) {
       setTirando(null);
       setErro(mensagem(e, "Não foi possível tirar a faixa."));
-    }
-  }
-
-  async function liberar(tipo: Tipo, ativa: boolean) {
-    setErro("");
-    try {
-      const r = await enviarJson<{ texto: string }>("/arquivo/liberacao", { tipo, ativa }, "PUT");
-      setAviso(`${ROTULO_LIBERACAO[tipo]}: ${r.texto}`);
-      await carregar();
-      aoMudar();
-    } catch (e) {
-      setErro(mensagem(e, "Não foi possível mudar a liberação."));
     }
   }
 
@@ -482,19 +463,6 @@ export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
         )}
       </section>
 
-      <section className="cartao" aria-label="Liberar sozinha no dia do descarte">
-        <h2>Liberar sozinha no dia do descarte</h2>
-        <p className="texto-secundario">Ligado: a caixa (ou a bag) fica livre sozinha na data de descarte. Desligado: ela fica vermelha em &quot;Para descartar&quot; até alguém descartar.</p>
-        <ul className="lista-simples">
-          {dados.liberacao.map((l) => (
-            <li key={l.tipo} className="linha-turno">
-              <label>
-                <input type="checkbox" checked={l.ativa} onChange={(e) => void liberar(l.tipo, e.target.checked)} /> {ROTULO_LIBERACAO[l.tipo]}
-              </label>
-            </li>
-          ))}
-        </ul>
-      </section>
       <Recados erro={erro} feito={aviso} />
     </div>
   );

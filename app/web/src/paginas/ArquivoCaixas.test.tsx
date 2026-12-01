@@ -59,7 +59,7 @@ function abrir(pode: string[]) {
     "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [BAG] }] } }),
     "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: BAG, folhas_nfc: [{ pagina_id: 9, finalizada: true }], rastreio: "/paginas/tanques-terra/77" } }),
     "POST /arquivo/descartar-manual": () => ({ status: 200, corpo: { ok: true, previa: true, texto: "Bag do tanque 34 marcada como descartada.", dados: {} } }),
-    "GET /arquivo/faixas": () => ({ status: 200, corpo: { pode_configurar: true, faixas: [{ nome: "NAVIO A", de: 901, ate: 903, caixas: 3, ocupadas: 1 }], liberacao: [{ tipo: "navio", ativa: true }, { tipo: "recebimento", ativa: false }, { tipo: "tanque", ativa: true }] } }),
+    "GET /arquivo/faixas": () => ({ status: 200, corpo: { pode_configurar: true, faixas: [{ nome: "NAVIO A", de: 901, ate: 903, caixas: 3, ocupadas: 1 }] } }),
     "PUT /arquivo/faixas": () => ({ status: 200, corpo: { ok: true, texto: "Faixa de NAVIO B (caixas 910 a 912) criada.", dados: {} } }),
   });
   render(

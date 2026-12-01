@@ -71,6 +71,16 @@ describe("Arquivo de contra-amostras (PB21)", () => {
     expect(await screen.findByText(/A caixa fica disponível/)).toBeInTheDocument();
   });
 
+  it("a caixa vencida fica vermelha e clicar nela só abre o cartão: nada é descartado sozinho (30/11)", async () => {
+    const api = abrir();
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    const cartao = within(grade).getByRole("button", { name: "Caixa 121, Recebimento, Vencida" });
+    expect(cartao).toHaveClass("caixa-vencida");
+    await userEvent.click(cartao);
+    await screen.findByRole("article", { name: "Caixa 121 · Recebimento" });
+    expect(api.chamadas.filter((c) => c.rota.startsWith("POST") || c.rota.startsWith("PUT") || c.rota.startsWith("DELETE"))).toEqual([]);
+  });
+
   it("a busca mostra em qual caixa está o load", async () => {
     abrir();
     const busca = await screen.findByRole("search", { name: "Procurar load no arquivo" });
