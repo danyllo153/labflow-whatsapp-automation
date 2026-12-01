@@ -66,6 +66,32 @@ def test_nfc_usa_o_valor_com_diluicao_e_nao_tem_alerta(cliente, logado, conexao)
     assert p["diluicao"]
 
 
+def test_nfc_grafico_le_so_ct_e_bl_120h_e_traz_o_importado_com_a_data_da_coleta(cliente, logado, conexao):
+    logado()
+    load_id = conexao.execute("SELECT id FROM loads ORDER BY id LIMIT 1").fetchone()[0]
+    rid = conexao.execute(
+        "INSERT INTO recebimento_nfc (load_id, lote, amostra, diluicao, data_recebimento) VALUES (%s, 7, 'fresh', 3, CURRENT_DATE - 2) RETURNING id",
+        (load_id,),
+    ).fetchone()[0]
+    for analise, valor in (("CT", 14000), ("BL72", 70), ("BL120", 300)):
+        conexao.execute(
+            "INSERT INTO contagens_nfc (analise, recebimento_nfc_id, sinal, valor, valor_lido, diluicao) VALUES (%s, %s, '=', %s, %s, 3)",
+            (analise, rid, valor, valor // 1000 or 1),
+        )
+    uid = conexao.execute("INSERT INTO usuarios (telefone, nome, cargo) VALUES ('55000000008777', 'imp teste', 'Admin') RETURNING id").fetchone()[0]
+    imp = conexao.execute(
+        "INSERT INTO app.importacoes_resultados (teste, arquivo, linhas, importado_por) VALUES ('NFC recebimento', 'x.xlsx', 1, %s) RETURNING id", (uid,)
+    ).fetchone()[0]
+    conexao.execute(
+        "INSERT INTO app.resultados_nfc_importados (importacao_id, chave, linha, data_coleta, load, fabrica, lote, amostra, ct_sinal, ct, bl_sinal, bl) "
+        "VALUES (%s, 'k-fic-1', 1, DATE '2019-03-26', '555', 'FABRICA ALFA', 15, 'Fresh', '=', 56000000, '=', 8610000)", (imp,),
+    )
+    pontos = cliente.get("/paginas/recebimento-nfc/resultados").json()["pontos"]
+    assert {p["analise"] for p in pontos} == {"C.T 48h", "B.L 120h"}  # o B.L 72h fica de fora do gráfico (segue na tabela)
+    antigo = [p for p in pontos if p["fabrica"] == "FABRICA ALFA"]
+    assert sorted((p["analise"], p["valor"], p["data"]) for p in antigo) == [("B.L 120h", 8610000, "2019-03-26"), ("C.T 48h", 56000000, "2019-03-26")]
+
+
 def test_tab_positivos_do_ano_batem_com_a_view(cliente, logado, conexao):
     logado()
     ano = _conta(conexao, "SELECT coalesce(max(extract(year FROM data_feito))::int, 2026) FROM bi.testes WHERE teste = 'TAB' AND positivo")

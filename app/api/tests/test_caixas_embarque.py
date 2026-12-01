@@ -146,24 +146,26 @@ def test_importar_planilha_ficticia_faixas_e_caixas_ocupadas(cliente, logado, ho
     r = cliente.put("/arquivo/importar-planilha", content=_planilha(hoje))
     assert r.status_code == 200, r.text
     r = r.json()
-    assert r["familias"] == 3 and r["caixas_importadas"] == 3 and r["sem_amostra"] == 2
-    assert r["ignoradas"]["ja_vencidas"] == 1 and r["ignoradas"]["fora_das_faixas"] == 1
-    assert "3 caixas importadas" in r["texto"]
+    assert r["familias"] == 3 and r["caixas_importadas"] == 4 and r["sem_amostra"] == 2
+    assert r["vencidas"] == 1 and r["ignoradas"]["fora_das_faixas"] == 1 and "ja_vencidas" not in r["ignoradas"]
+    assert "4 caixas importadas" in r["texto"] and "1 já vencida" in r["texto"]
 
     faixas = {f["nome"]: f for f in cliente.get("/arquivo/faixas").json()["faixas"]}
     assert (faixas["O.GAMA"]["de"], faixas["O.GAMA"]["ate"]) == (154, 156)  # 146 a 153 são do recebimento
-    assert faixas["O.ALFA"]["ocupadas"] == 2 and faixas["O.BETA"]["ocupadas"] == 1
+    assert faixas["O.ALFA"]["ocupadas"] == 3 and faixas["O.BETA"]["ocupadas"] == 1
     c = _caixa(cliente, "navio", 931)
     assert (c["navio"], c["viagem"], c["situacao"], c["descarte_em"]) == ("O.ALFA", "221", "Em uso", str(hoje + timedelta(days=300)))
     assert _caixa(cliente, "navio", 951)["descarte_em"] == str(hoje + timedelta(days=100))
-    assert _caixa(cliente, "navio", 933)["situacao"] == "Disponível"
+    c = _caixa(cliente, "navio", 933)  # a que já venceu na planilha nasce vencida (vermelha), não livre (cinza)
+    assert (c["navio"], c["viagem"], c["situacao"], c["descarte_em"]) == ("O.ALFA", "223", "Vencida", str(hoje - timedelta(days=5)))
 
     again = cliente.put("/arquivo/importar-planilha", content=_planilha(hoje)).json()  # repetir não duplica nada
-    assert again["caixas_importadas"] == 0 and again["ignoradas"]["ja_existiam"] == 3
+    assert again["caixas_importadas"] == 0 and again["ignoradas"]["ja_existiam"] == 4
+    assert _caixa(cliente, "navio", 933)["situacao"] == "Vencida"  # e abrir a tela de novo não descarta nada
 
-    # o embarque seguinte da família vai direto para a próxima caixa livre da faixa (a 931 e a 932 já estão ocupadas)
+    # o embarque seguinte da família vai direto para a próxima caixa livre da faixa (a 931, a 932 e a 933 já estão ocupadas)
     texto = _coleta(cliente, "O.ALFA 224", hoje, previa=True)["texto"]
-    assert "Caixa do arquivo: 933 (a próxima livre da faixa)" in texto
+    assert "Caixa do arquivo: 934 (a próxima livre da faixa)" in texto
 
 
 def test_importar_so_admin_e_recusa_arquivo_que_nao_e_planilha(cliente, logado, hoje):
@@ -235,24 +237,24 @@ def test_marcar_caixa_do_recebimento_como_descartada_e_desfazer(cliente, logado,
     assert _caixa(cliente, "recebimento", 142)["itens"] == 1
 
 
-def test_caixa_vencida_se_libera_sozinha_e_o_admin_desliga(cliente, logado, conexao, hoje):
+def test_caixa_vencida_fica_vermelha_e_nao_se_descarta_sozinha(cliente, logado, conexao, hoje):
     _ocupar(conexao, 962, "NAVIO A", "8", hoje - timedelta(days=1))
     _ocupar(conexao, 963, "NAVIO A", "9", hoje - timedelta(days=2))
     logado()
-    assert cliente.put("/arquivo/liberacao", json={"tipo": "navio", "ativa": False}).status_code == 200
-    assert _caixa(cliente, "navio", 962)["situacao"] == "Vencida"  # desligado: fica em "Para descartar"
-    assert cliente.put("/arquivo/liberacao", json={"tipo": "navio", "ativa": True}).status_code == 200
-    caixas = cliente.get("/arquivo").json()["caixas"]
-    assert next(c for c in caixas if c["tipo"] == "navio" and c["numero"] == 962)["situacao"] == "Disponível"
-    ultimo = cliente.get("/arquivo/descarte/navio/962").json()
-    assert ultimo["automatico"] is True and ultimo["por"] is None
+    for _ in range(2):  # abrir a tela (e abrir de novo) nunca descarta: a caixa vencida segue em "Para descartar"
+        caixas = cliente.get("/arquivo").json()["caixas"]
+        assert next(c for c in caixas if c["tipo"] == "navio" and c["numero"] == 962)["situacao"] == "Vencida"
+        assert next(c for c in caixas if c["tipo"] == "navio" and c["numero"] == 963)["situacao"] == "Vencida"
+    assert cliente.get("/arquivo/bags").status_code == 200
+    assert cliente.get("/arquivo/descarte/navio/962").json() is None  # nada foi descartado
+    assert cliente.put("/arquivo/liberacao", json={"tipo": "navio", "ativa": True}).status_code in (404, 405)  # a chave saiu
 
-    # reabrir uma caixa vencida: ela não é liberada sozinha de novo (o "desfazer" vale)
+    # só descarta quem clica em "Marcar como descartada"; e o "desfazer" devolve a caixa vencida
+    assert cliente.post("/arquivo/descartar-manual", json={"tipo": "navio", "numero": 962, "previa": False}).status_code == 200
+    assert _caixa(cliente, "navio", 962)["situacao"] == "Disponível"
     assert cliente.post("/arquivo/reabrir", json={"tipo": "navio", "numero": 962, "previa": False}).status_code == 200
     assert _caixa(cliente, "navio", 962)["situacao"] == "Vencida"
-    assert cliente.get("/arquivo").status_code == 200 and _caixa(cliente, "navio", 962)["situacao"] == "Vencida"
-    lib = {x["tipo"]: x["ativa"] for x in cliente.get("/arquivo/faixas").json()["liberacao"]}
-    assert lib == {"navio": True, "tanque": True, "recebimento": False}
+    assert conexao.execute("SELECT count(*) FROM arquivo_liberacao_auto WHERE ativa").fetchone()[0] == 0  # as três chaves desligadas
 
 
 # --- bags dos tanques terra --------------------------------------------------------------------------------------------
@@ -288,12 +290,11 @@ def test_bags_por_tanque_descartar_a_mao_desfazer_e_detalhe(cliente, logado, hoj
     assert cliente.get("/arquivo/bags/999999999").status_code == 404
 
 
-def test_bag_vencida_se_libera_sozinha(cliente, logado, hoje):
+def test_bag_vencida_continua_na_lista_como_vencida_e_nao_se_descarta_sozinha(cliente, logado, hoje):
     logado()
     _coleta_terra(cliente, "35", hoje - timedelta(days=400))
-    assert next(t for t in cliente.get("/arquivo/bags").json()["tanques"] if t["tanque"] == "35")["bags"] == []
-    bag = next(t for t in cliente.get("/arquivo/bags", params={"descartadas": True}).json()["tanques"] if t["tanque"] == "35")["bags"][0]
-    assert bag["situacao"] == "Descartado" and bag["automatico"] is True and bag["descartado_por"] is None
+    bags = next(t for t in cliente.get("/arquivo/bags").json()["tanques"] if t["tanque"] == "35")["bags"]
+    assert [b["situacao"] for b in bags] == ["Vencido"] and bags[0]["automatico"] is False and bags[0]["descartado_por"] is None
     logado("Consultor")
     assert cliente.get("/arquivo/bags").json()["pode_gravar"] is False
 

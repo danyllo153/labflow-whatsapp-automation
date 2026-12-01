@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import GraficoResultado, { coresDasSeries, estadoDo, faixaNormal, type PontoResultado } from "./GraficoResultado";
+import GraficoResultado, { coresDasSeries, estadoDo, faixaNormal, textoDoDia, type PontoResultado } from "./GraficoResultado";
 import TabPositivos, { agruparPorReferencia, contarPorMes, fabricasDaContagem, mesPadrao, topoDoEixo, type TabPositivo } from "./TabPositivos";
 import { corDaFabrica, varDaFabrica } from "./definicoes";
 
@@ -95,6 +95,27 @@ describe("Tendência do resultado", () => {
     expect(JSON.parse(grafico.getAttribute("data-series")!)).toEqual([["AQA", 2], ["CON", 1]]);
     await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Análise" }), "B.L 72h");
     expect(JSON.parse(screen.getByRole("img", { name: /Tendência de CON/ }).getAttribute("data-series")!)).toEqual([["CON", 1]]);
+  });
+
+  it("Por fábrica mostra também as fábricas que vieram de importação (nome por extenso), em cinza, e não só as seis (30/11)", async () => {
+    const pontos = [
+      ponto(1, 14000, { fabrica: "AQA" }),
+      ponto(2, 31000, { fabrica: "FABRICA ALFA" }),
+      ponto(3, 5600, { fabrica: "FABRICA ALFA" }),
+      ponto(4, 900, { fabrica: null }),
+    ];
+    servir({ "/paginas/recebimento-nfc/resultados": { alertas: {}, pontos, cortado: false } });
+    render(<GraficoResultado api="/paginas/recebimento-nfc" consulta="" rotuloData="recebido em" />);
+    await screen.findByRole("img", { name: /Tendência/ });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Por fábrica" }));
+    const grafico = screen.getByRole("img", { name: /Tendência de AQA, Sem fábrica, FABRICA ALFA/ });
+    expect(JSON.parse(grafico.getAttribute("data-series")!)).toEqual([["AQA", 1], ["Sem fábrica", 1], ["FABRICA ALFA", 2]]);
+  });
+
+  it("o eixo do tempo leva o ano (DD/MM/AA) quando o período passa de um ano", () => {
+    const dia = Date.UTC(2018, 8, 24) / 86_400_000;
+    expect(textoDoDia(dia)).toBe("24/09");
+    expect(textoDoDia(dia, true)).toBe("24/09/18");
   });
 
   it("sem alerta (NFC) não mostra a legenda do alerta; sem leitura avisa", async () => {

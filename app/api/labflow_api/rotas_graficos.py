@@ -127,7 +127,8 @@ GRAFICOS: dict[str, tuple] = {
         LIMITES_RECEBIMENTO, "Alerta", "log", "UFC/mL",
     ),
     "recebimento-nfc": (
-        NFC_GRAFICO_BASE, FiltrosRecebimentoNfc, "lido",
+        # o gráfico lê só C.T 48h e B.L 120h (pedido de 30/11): o B.L 72h segue na tabela, só sai do gráfico
+        NFC_GRAFICO_BASE, FiltrosRecebimentoNfc, "lido AND analise <> 'B.L 72h'",
         "analise, data_recebimento, valor_final, sinal = '<', false, load, lote::text, NULL, trim_scale(valor_lido)::text, "
         "diluicao_texto, NULL, NULL, fabrica",
         {}, "Alerta", "log", "UFC/mL (com diluição)",

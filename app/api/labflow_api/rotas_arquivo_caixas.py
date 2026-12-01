@@ -1,7 +1,7 @@
 """Caixas do embarque e bags dos tanques terra (pedido do Danyllo, 29/11/2026; migration 115).
 
 Faixas de caixa por navio (cadastro e importação, uma vez, da planilha do laboratório), trocar a caixa do navio, "marcar como
-descartada" e desfazer, bags dos tanques e a liberação sozinha no dia do descarte. A regra mora no banco (funções arquivo_*);
+descartada" e desfazer, bags dos tanques (sem descarte automático desde a 119). A regra mora no banco (funções arquivo_*);
 aqui ficam a porta de entrada (login, permissão), a leitura da planilha e as listas das telas. Nenhum nome de navio ou número
 de load é guardado no código: tudo vem do arquivo que o Admin envia.
 """
@@ -40,20 +40,14 @@ class Faixa(BaseModel):
     ocupadas: int
 
 
-class Liberacao(BaseModel):
-    tipo: Tipo
-    ativa: bool
-
-
 class Faixas(BaseModel):
     faixas: list[Faixa]
-    liberacao: list[Liberacao]
     pode_configurar: bool
 
 
 @roteador.get("/faixas", response_model=Faixas)
 def faixas(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> Faixas:
-    """As faixas de caixa de cada navio (família), quantas estão ocupadas e se a caixa se libera sozinha no dia do descarte."""
+    """As faixas de caixa de cada navio (família) e quantas estão ocupadas."""
     lista = [
         Faixa(nome=n, de=de, ate=ate, caixas=c, ocupadas=o)
         for n, de, ate, c, o in con.execute(
@@ -66,8 +60,7 @@ def faixas(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.C
             """
         )
     ]
-    auto = [Liberacao(tipo=t, ativa=a) for t, a in con.execute("SELECT tipo, ativa FROM arquivo_liberacao_auto ORDER BY tipo")]
-    return Faixas(faixas=lista, liberacao=auto, pode_configurar=pode(pessoa.cargo, "configurar_turnos"))
+    return Faixas(faixas=lista, pode_configurar=pode(pessoa.cargo, "configurar_turnos"))
 
 
 class FaixaNova(BaseModel):
@@ -98,18 +91,11 @@ def tirar_faixa(
     return _resposta(_chamar(con, "SELECT arquivo_familia_remover(%s, %s)", (pessoa.usuario_id, pedido.nome)), False)
 
 
-@roteador.put("/liberacao", response_model=Gravacao)
-def definir_liberacao(
-    pedido: Liberacao, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")), con: psycopg.Connection = Depends(obter_conexao)
-) -> Gravacao:
-    """Liga ou desliga a liberação sozinha da caixa no dia do descarte, por tipo de caixa (Admin)."""
-    return _resposta(_chamar(con, "SELECT arquivo_liberacao_definir(%s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.ativa)), False)
-
-
 class Importada(BaseModel):
     texto: str
     familias: int
     caixas_importadas: int
+    vencidas: int = 0  # das importadas, quantas já entraram vencidas (vermelhas)
     ignoradas: dict[str, int]
     sem_amostra: int
 
@@ -128,7 +114,7 @@ async def importar_planilha(
     except Exception:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Não consegui ler a planilha: confira se o arquivo abre no Excel.") from None
     r = _chamar(con, "SELECT arquivo_importar_planilha(%s, %s)", (pessoa.usuario_id, Jsonb({"familias": dados["familias"], "caixas": dados["caixas"]})))
-    return Importada(texto=r["texto"], familias=r["familias"], caixas_importadas=r["caixas_importadas"],
+    return Importada(texto=r["texto"], familias=r["familias"], caixas_importadas=r["caixas_importadas"], vencidas=r.get("vencidas", 0),
                      ignoradas=r["ignoradas"], sem_amostra=dados["sem_amostra"])
 
 
@@ -249,7 +235,6 @@ def bags(
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao),
 ) -> Bags:
     """Uma seção por tanque terra, com um cartão por bag (1 por coleta NFC do tanque; descarte 1 ano depois da coleta)."""
-    con.execute("SELECT arquivo_liberar_vencidas()")
     por_tanque: dict[str, list[Bag]] = {str(n): [] for (n,) in con.execute("SELECT numero FROM arquivo_caixas WHERE tipo = 'tanque'")}
     for linha in con.execute(
         f"""
