@@ -5,8 +5,9 @@ import { lerJson } from "../api";
 import IconeOk from "../componentes/IconeOk";
 import BlocosDePendencias, { type Pendencia } from "../componentes/BlocosDePendencias";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
+import { tipoDa } from "../componentes/TabelaDePendencias";
 import { useSessao } from "../sessao";
-import { Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
+import { hojeEmSaoPaulo, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
 
 /**
  * Leituras do dia (relatório do dia): o mesmo "relatório do dia" do bot (docs/comandos.md, seção 15), nos quatro blocos
@@ -90,6 +91,12 @@ const COR_DO_BLOCO: Record<string, string> = {
 
 const semEmoji = (t: string) => t.replace(/^(🚨|⚠️)\s*/u, "");
 
+/** O que falta LER no dia (30/11): só a placa já plaqueada cuja leitura sai hoje (hoje do servidor, em São Paulo) ou que já
+ * devia ter saído. Fica de fora o que é para ANALISAR (por fazer) e o que sai depois de hoje. */
+export function faltaLer(itens: Pendencia[], hoje: string): Pendencia[] {
+  return itens.filter((i) => tipoDa(i) === "ler" && !!i.prevista && i.prevista <= hoje);
+}
+
 export default function RelatorioDoDia({ embutido = false }: { embutido?: boolean }) {
   const { pessoa, lite } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
@@ -134,6 +141,8 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
   };
 
   const ehHoje = !rel || rel.dia === rel.hoje;
+  const aLer = pend ? faltaLer(pend.itens, rel?.hoje ?? hojeEmSaoPaulo()) : [];
+  const atrasadosAler = aLer.filter((i) => i.situacao === "Atrasado").length;
 
   return (
     <section className="relatorio-do-dia">
@@ -244,9 +253,10 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
       {ehHoje && pend && (
         <details className="cartao" open>
           <summary>
-            O que falta ler: {pend.vence_hoje} para hoje, {pend.atrasados} atrasado{pend.atrasados === 1 ? "" : "s"}
+            O que falta ler: {aLer.filter((i) => i.situacao === "Vence hoje").length} para hoje, {atrasadosAler} atrasado
+            {atrasadosAler === 1 ? "" : "s"}
           </summary>
-          <BlocosDePendencias itens={pend.itens} vazio={<p className="texto-secundario">Nada para ler hoje.</p>} />
+          <BlocosDePendencias itens={aLer} vazio={<p className="texto-secundario">Nada para ler hoje.</p>} />
         </details>
       )}
       {ehHoje && (

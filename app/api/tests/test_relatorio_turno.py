@@ -122,7 +122,7 @@ def test_pendentes_batem_com_as_views(cliente, logado, agora, conexao):
 
     # fora das views bi.* (PB22): o Stress por fazer e as compostas esperando análise, da vw_pendencias_do_dia
     atrasados += conexao.execute(
-        f"SELECT count(*) FROM ({PENDENCIAS_SQL}) q WHERE situacao = 'Atrasado' AND tipo IN ('Análise Stress', 'Composta')"
+        f"SELECT count(*) FROM ({PENDENCIAS_SQL}) q WHERE situacao = 'Atrasado' AND tipo IN ('Análise Stress', 'Análise Normal', 'Composta')"
     ).fetchone()[0]
     pend = cliente.get("/turno/relatorio").json()["pendentes"]
     assert pend["atrasados"] == atrasados > 0
