@@ -65,6 +65,10 @@ const APPS_DA_FASE_E: Record<string, { caminho: string; atalhos: { aba: string; 
 };
 
 const APPS_FIXOS: App[] = [
+  { caminho: "/analises/tanquinhos-fcoj", titulo: "Tanquinhos de FCOJ", icone: "recebimento-fcoj", cor: "fcoj", grupo: "FCOJ", semColetor: true,
+    descricao: "Contagem e B.L dos tanquinhos, com alerta e ação." },
+  { caminho: "/analises/swab-srk", titulo: "Swab SRK", icone: "embarque-fcoj", cor: "embarque", grupo: "FCOJ", semColetor: true,
+    descricao: "C.T e B.L do swab (diluição 1 por padrão), com alerta e limite." },
   { caminho: "/paginas/agua-processo", titulo: "Água do processo", icone: "agua", cor: "agua", grupo: "Aguas",
     descricao: "Manifold e Câmaras 4, 5 e 6: coleta, C.T. e B.L., e o laudo." },
   { caminho: "/paginas/agua-consumo", titulo: "Água de consumo", icone: "agua", cor: "agua", grupo: "Aguas",

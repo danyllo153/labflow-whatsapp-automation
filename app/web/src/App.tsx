@@ -33,6 +33,7 @@ import RecebimentoFcoj from "./paginas/analises/RecebimentoFcoj";
 import Desvios from "./paginas/analises/Desvios";
 import Drops from "./paginas/analises/Drops";
 import Embarque from "./paginas/analises/Embarque";
+import FcojMicro from "./paginas/analises/FcojMicro";
 import RecebimentoNfc from "./paginas/analises/RecebimentoNfc";
 import Tanques from "./paginas/analises/Tanques";
 import Testes from "./paginas/analises/Testes";
@@ -130,6 +131,8 @@ export default function App() {
         <Route path="/analises/testes" element={<Navigate to="/analises/tab" replace />} />
         <Route path="/analises/drops" element={<Drops />} />
         <Route path="/analises/embarque-fcoj" element={<Embarque />} />
+        <Route path="/analises/tanquinhos-fcoj" element={<FcojMicro key="tanquinhos" qual="tanquinhos" />} />
+        <Route path="/analises/swab-srk" element={<FcojMicro key="swab-srk" qual="swab-srk" />} />
         <Route path="/analises/recebimento-nfc" element={<RecebimentoNfc />} />
         <Route path="/analises/desvios" element={<Desvios />} />
         <Route path="/paginas/agua-processo" element={<AguaProcesso />} />
