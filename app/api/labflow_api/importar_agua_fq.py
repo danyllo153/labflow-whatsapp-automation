@@ -39,6 +39,7 @@ class LinhaFq:
     ph: Decimal | None
     cloro: Decimal | None
     arredondada: bool = False  # pH ou CRL com mais de 2 casas: gravado com 2
+    avisos: list[str] = field(default_factory=list)  # ex.: "valor '<0,1' entra como 0,1"
 
 
 @dataclass
@@ -166,13 +167,14 @@ def ler(conteudo: bytes, hoje: date) -> LidoFq:
         except ValueError as e:
             lido.erros.append((numero, str(e)))
             continue
+        avisos = [f"{nome} '{_texto(v)}' entra como {_texto(v).lstrip('<>').strip()}" for nome, v in (("pH", c), ("CRL", d)) if isinstance(v, str) and v.strip()[:1] in "<>" and v.strip()]
         if ph is None and cloro is None:
             lido.erros.append((numero, "Ponto sem pH e sem CRL"))
             continue
         if any(l.pt == pt for l in bloco.linhas):
             lido.erros.append((numero, "Ponto repetido no mesmo bloco"))
             continue
-        bloco.linhas.append(LinhaFq(numero=numero, pt=pt, nome=nome_ponto, ph=ph, cloro=cloro, arredondada=a1 or a2))
+        bloco.linhas.append(LinhaFq(numero=numero, pt=pt, nome=nome_ponto, ph=ph, cloro=cloro, arredondada=a1 or a2, avisos=avisos))
     return lido
 
 

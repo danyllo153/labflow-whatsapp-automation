@@ -78,6 +78,8 @@ class Previa(BaseModel):
     mais_erros: int
     motivos: list[MotivoContado]
     linhas_ignoradas: int  # linhas que a pessoa mandou ignorar (ajuste)
+    avisos: list[ErroDeLinha]  # valores com sinal (<, >) que entram sem o sinal: a linha e o aviso
+    com_aviso: int  # quantos
     arredondadas: int  # pH ou CRL com mais de 2 casas (gravados com 2)
     por_unidade: dict[str, int]  # blocos novos por unidade
     periodo_de: date | None
@@ -245,6 +247,8 @@ def _montar_previa(a: _Analise) -> Previa:
         mais_erros=max(0, len(erros) - ERROS_MOSTRADOS),
         motivos=[MotivoContado(motivo=m, quantidade=n) for m, n in sorted(contados.items(), key=lambda kv: -kv[1])[:20]],
         linhas_ignoradas=a.linhas_ignoradas,
+        avisos=[ErroDeLinha(linha=l.numero, motivo=m) for _, ls in a.blocos for l, _ in ls for m in l.avisos][:ERROS_MOSTRADOS],
+        com_aviso=sum(len(l.avisos) for _, ls in a.blocos for l, _ in ls),
         arredondadas=sum(1 for _, ls in a.blocos for l, _ in ls if l.arredondada),
         por_unidade=por_unidade,
         periodo_de=min((b.dia for b in novos), default=None),

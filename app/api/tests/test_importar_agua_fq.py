@@ -381,3 +381,18 @@ def test_lista_de_coletas_filtra_por_data(cliente, logado):
     assert cliente.get(base, params={"unidade": "Santos", "tipo": "semanal", "de": D3.isoformat()}).json() == []
     assert cliente.get(base, params={"unidade": "TMG", "tipo": "semanal", "de": D2.isoformat(), "ate": D1.isoformat()}).status_code == 422
     assert cliente.get(base, params={"unidade": "Navio", "tipo": "semanal"}).status_code == 422
+
+
+def test_valor_com_sinal_entra_sem_o_sinal_e_a_previa_avisa(cliente, logado):
+    logado()
+
+    def montar(ws):
+        bloco(ws, "TMG", D1, [(1, "Ponto 1", 7.1, "<0,1"), (2, "Ponto 2", ">8", 1), (3, "Ponto 3", 7.2, 1)])
+
+    arquivo = planilha(montar)
+    lido = leitor.ler(arquivo, HOJE)
+    assert [str(l.cloro) for l in lido.blocos[0].linhas][:1] == ["0.10"]
+    p = previa(cliente, arquivo).json()
+    assert p["com_aviso"] == 2 and p["linhas_novas"] == 3
+    assert sorted(a["motivo"] for a in p["avisos"]) == ["CRL '<0,1' entra como 0,1", "pH '>8' entra como 8"]
+    assert {a["linha"] for a in p["avisos"]} == {4, 5}

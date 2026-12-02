@@ -27,7 +27,7 @@ const TEXTO_HTML = "<b>Nome da planilha</b>";
 const PREVIA: PreviaFq = {
   blocos_lidos: 6, blocos_novos: 3, linhas_novas: 12, ja_existem: 2, ja_importados: 1, ja_no_app: 1, repetidos_no_arquivo: 0, fora_do_periodo: 1,
   com_erro: 1, erros: [{ linha: 9, motivo: "Ponto sem pH e sem CRL" }], mais_erros: 0, motivos: [{ motivo: "Ponto sem pH e sem CRL", quantidade: 1 }],
-  linhas_ignoradas: 0, arredondadas: 1, por_unidade: { TMG: 2, Santos: 1 }, periodo_de: "2026-10-05", periodo_ate: "2026-10-19",
+  linhas_ignoradas: 0, avisos: [{ linha: 4, motivo: "CRL '<0,1' entra como 0,1" }], com_aviso: 1, arredondadas: 1, por_unidade: { TMG: 2, Santos: 1 }, periodo_de: "2026-10-05", periodo_ate: "2026-10-19",
   exemplos: [{ unidade: "TMG", dia: "2026-10-05", linhas: 8, linha: 3 }],
   a_conferir: [{ chave: "Santos|1|NOME", unidade: "Santos", pt: 1, nome: TEXTO_HTML, blocos: 1, sugestao: 1 }],
   pontos_do_app: { TMG: pontos(8), Santos: pontos(2) },
@@ -89,6 +89,8 @@ describe("Importar pH e CRL da água de consumo semanal (P25)", () => {
     expect(within(painel).getByText(/1 já importados, 1 já no app, 0 repetidos no arquivo/)).toBeInTheDocument();
     expect(within(painel).getByText(/linha com erro \(não entra\)/)).toBeInTheDocument();
     expect(within(painel).getByText(/1 valor tinha mais de 2 casas/)).toBeInTheDocument();
+    expect(within(painel).getByText(/valor tinha sinal/)).toBeInTheDocument();
+    expect(within(painel).getByText(/Linha 4: CRL '<0,1' entra como 0,1/)).toBeInTheDocument();
     // o texto da planilha aparece como texto, nunca como HTML
     expect(within(painel).getByText(TEXTO_HTML)).toBeInTheDocument();
     expect(painel.querySelector("td b")).toBeNull();

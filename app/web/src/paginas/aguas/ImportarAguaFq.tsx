@@ -52,6 +52,8 @@ export interface PreviaFq {
   mais_erros: number;
   motivos: MotivoContado[];
   linhas_ignoradas: number;
+  avisos: ErroDeLinha[];
+  com_aviso: number;
   arredondadas: number;
   por_unidade: Record<string, number>;
   periodo_de: string | null;
@@ -268,6 +270,18 @@ export default function ImportarAguaFq({ aoMudar }: { aoMudar: () => void }) {
                   <li>
                     <strong>{previa.fora_do_periodo}</strong> {previa.fora_do_periodo === 1 ? "dia fica" : "dias ficam"} fora do período escolhido (não{" "}
                     {previa.fora_do_periodo === 1 ? "entra" : "entram"})
+                  </li>
+                )}
+                {previa.com_aviso > 0 && (
+                  <li className="importar-com-erro">
+                    <strong>{previa.com_aviso}</strong> {previa.com_aviso === 1 ? "valor tinha sinal (< ou >) e entra sem o sinal" : "valores tinham sinal (< ou >) e entram sem o sinal"}
+                    <ul className="texto-secundario" aria-label="Avisos por linha">
+                      {previa.avisos.map((a) => (
+                        <li key={`${a.linha}-${a.motivo}`}>
+                          Linha {a.linha}: {a.motivo}
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 )}
                 {previa.arredondadas > 0 && (
