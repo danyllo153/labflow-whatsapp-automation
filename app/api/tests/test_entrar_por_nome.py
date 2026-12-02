@@ -257,3 +257,102 @@ def test_migration_117_promove_quem_ja_existe_e_e_idempotente(conexao, criar_pes
     assert cargos == [("Admin",)]
     antes = dict(conexao.execute("SELECT usuario_id, cargo FROM app.cargo_antes_117").fetchall())
     assert {antes[i] for i in ids.values()} == {"Analista", "Consultor", "Coletor"}
+
+
+# ---------------------------------------------------------------- P05: editar o nome e excluir (Lite)
+def _duas_pessoas(cliente_lite):
+    cliente_lite.post("/entrar/novo", json={"nome": "Ana Souza"})
+    bia = cliente_lite.post("/admin/pessoas/por-nome", json={"nome": "Bia Lima"}).json()
+    return bia
+
+
+def test_editar_nome_troca_o_nome_e_mantem_o_id(cliente_lite, conexao, registro_inicial):
+    bia = _duas_pessoas(cliente_lite)
+    r = cliente_lite.put(f"/admin/pessoas/{bia['id']}/nome", json={"nome": "  Beatriz   Lima "})
+    assert r.status_code == 200, r.text
+    assert (r.json()["id"], r.json()["nome"]) == (bia["id"], "Beatriz Lima")
+    assert "Beatriz Lima" in nomes(cliente_lite) and "Bia Lima" not in nomes(cliente_lite)
+    # trocar para o mesmo nome (só maiúscula) da própria pessoa é permitido
+    assert cliente_lite.put(f"/admin/pessoas/{bia['id']}/nome", json={"nome": "BEATRIZ LIMA"}).status_code == 200
+
+
+def test_editar_nome_recusa_repetido_invalido_e_comprido(cliente_lite, registro_inicial):
+    bia = _duas_pessoas(cliente_lite)
+    url = f"/admin/pessoas/{bia['id']}/nome"
+    assert cliente_lite.put(url, json={"nome": "ana souza"}).status_code == 409
+    for ruim in ["", "   ", "A" * 41, "A" * 200, "<script>alert(1)</script>", "Ana; DROP", "Admin"]:
+        assert cliente_lite.put(url, json={"nome": ruim}).status_code == 422, ruim
+    assert cliente_lite.put("/admin/pessoas/999999999/nome", json={"nome": "Caio Reis"}).status_code == 404
+
+
+def test_excluir_some_da_lista_e_da_entrada_e_derruba_o_cookie(cliente_lite, conexao, registro_inicial):
+    from tests.clientes import cliente_http
+
+    bia = _duas_pessoas(cliente_lite)
+    cliente_bia = cliente_http("http://127.0.0.1:8000")
+    assert cliente_bia.post("/entrar/por-nome", json={"usuario": bia["usuario"]}).status_code == 200
+    assert cliente_bia.get("/me").status_code == 200
+
+    r = cliente_lite.delete(f"/admin/pessoas/{bia['id']}")
+    assert r.status_code == 204, r.text
+    assert "Bia Lima" not in nomes(cliente_lite)
+    assert bia["id"] not in [p["id"] for p in cliente_lite.get("/admin/pessoas").json()]
+    assert cliente_bia.get("/me").status_code == 401  # cookie velho do excluído
+    assert cliente_http("http://127.0.0.1:8000").post("/entrar/por-nome", json={"usuario": bia["usuario"]}).status_code == 404
+    # a linha de usuarios continua (histórico mantém o nome) e o nome volta a ficar livre
+    conexao.execute("RESET ROLE")
+    assert conexao.execute("SELECT nome, excluido_em IS NOT NULL, excluido_por IS NOT NULL FROM usuarios WHERE id = %s", (bia["id"],)).fetchone() == (
+        "Bia Lima", True, True)
+    assert cliente_lite.put(f"/admin/pessoas/{bia['id']}/nome", json={"nome": "Outra"}).status_code == 404
+    assert cliente_lite.delete(f"/admin/pessoas/{bia['id']}").status_code == 404
+    assert cliente_lite.post("/admin/pessoas/por-nome", json={"nome": "Bia Lima"}).status_code == 201
+
+
+def test_excluir_nao_apaga_a_linha_nem_os_lancamentos(cliente_lite, conexao, registro_inicial):
+    bia = _duas_pessoas(cliente_lite)
+    conexao.execute("RESET ROLE")
+    antes = conexao.execute("SELECT count(*) FROM usuarios").fetchone()[0]
+    conexao.execute("SET ROLE labflow_app_web")
+    assert cliente_lite.delete(f"/admin/pessoas/{bia['id']}").status_code == 204
+    conexao.execute("RESET ROLE")
+    assert conexao.execute("SELECT count(*) FROM usuarios").fetchone()[0] == antes
+
+
+def test_excluir_a_si_mesmo_ou_o_ultimo_ativo_e_recusado(cliente_lite, conexao, registro_inicial):
+    bia = _duas_pessoas(cliente_lite)
+    eu = cliente_lite.get("/me").json()
+    meu_id = next(p["id"] for p in cliente_lite.get("/admin/pessoas").json() if p["usuario"] == eu["usuario"])
+    assert cliente_lite.delete(f"/admin/pessoas/{meu_id}").status_code == 422  # a si mesmo
+    # quem está bloqueado pode ser excluído por quem segue ativo
+    assert cliente_lite.put(f"/admin/pessoas/{bia['id']}/acesso", json={"ativo": False}).status_code == 200
+    assert cliente_lite.delete(f"/admin/pessoas/{bia['id']}").status_code == 204
+
+
+def test_o_banco_so_deixa_excluir_quem_pede_com_acesso_ativo_e_nunca_a_si_mesmo(cliente_lite, conexao, registro_inicial):
+    import psycopg
+
+    bia = _duas_pessoas(cliente_lite)
+    ana = next(p["id"] for p in cliente_lite.get("/admin/pessoas").json() if p["nome"] == "Ana Souza")
+    conexao.execute("RESET ROLE")
+    conexao.execute("UPDATE app.credenciais SET acesso_ativo = false WHERE usuario_id = %s", (bia["id"],))
+    conexao.execute("SET ROLE labflow_app_web")
+    for quem, alvo in [(bia["id"], ana), (ana, ana)]:  # bloqueada pedindo; ela mesma como alvo
+        with pytest.raises(psycopg.errors.RaiseException), conexao.transaction():
+            conexao.execute("SELECT id FROM lite_excluir_usuario(%s, %s)", (alvo, quem))
+    with pytest.raises(psycopg.errors.RaiseException), conexao.transaction():
+        conexao.execute("SELECT id FROM lite_editar_nome_usuario(%s, %s, %s)", (ana, "Nome Novo", bia["id"]))
+
+
+def test_lancamento_antigo_continua_mostrando_o_nome_do_excluido(cliente_lite, conexao, registro_inicial):
+    bia = _duas_pessoas(cliente_lite)
+    assert cliente_lite.delete(f"/admin/pessoas/{bia['id']}").status_code == 204
+    conexao.execute("RESET ROLE")
+    nome = conexao.execute("SELECT u.nome FROM usuarios u WHERE u.id = %s", (bia["id"],)).fetchone()[0]
+    assert nome == "Bia Lima"  # as telas de histórico fazem JOIN em usuarios: a linha e o nome continuam
+
+
+def test_na_completa_as_rotas_novas_nao_existem(cliente, criar_pessoa):
+    criar_pessoa(usuario="ana.admin", cargo="Admin")
+    assert cliente.post("/login", json={"usuario": "ana.admin", "senha": "Senha-de-teste-1"}).status_code == 200
+    assert cliente.put("/admin/pessoas/1/nome", json={"nome": "Xis"}).status_code == 404
+    assert cliente.delete("/admin/pessoas/1").status_code == 404

@@ -106,10 +106,13 @@ type Acao =
   | { tipo: "cargo"; cargo: string }
   | { tipo: "desbloquear" }
   | { tipo: "acesso"; ativo: boolean }
-  | { tipo: "usuario"; usuario: string };
+  | { tipo: "usuario"; usuario: string }
+  | { tipo: "nome"; nome: string }
+  | { tipo: "excluir" };
 
 function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu: boolean; lite: boolean; aoMudar: () => void; aoProvisoria: (d: Provisoria) => void }) {
   const [cargo, setCargo] = useState(p.cargo);
+  const [novoNome, setNovoNome] = useState(p.nome ?? "");
   const [usuario, setUsuario] = useState(p.usuario ?? sugerirUsuario(p.nome ?? ""));
   const [pedindo, setPedindo] = useState<Acao | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -125,6 +128,8 @@ function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu
       if (acao.tipo === "desbloquear") await enviarJson(`/admin/pessoas/${p.id}/desbloquear`);
       if (acao.tipo === "acesso") await enviarJson(`/admin/pessoas/${p.id}/acesso`, { ativo: acao.ativo }, "PUT");
       if (acao.tipo === "usuario") await enviarJson(`/admin/pessoas/${p.id}/usuario`, { usuario: acao.usuario }, "PUT");
+      if (acao.tipo === "nome") await enviarJson(`/admin/pessoas/${p.id}/nome`, { nome: acao.nome }, "PUT");
+      if (acao.tipo === "excluir") await enviarJson(`/admin/pessoas/${p.id}`, undefined, "DELETE");
       setPedindo(null);
       aoMudar();
     } catch (e) {
@@ -144,6 +149,8 @@ function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu
         ? `Bloquear o acesso de ${nome}? O nome sai da lista e, se estiver com o app aberto, sai na hora. Os lançamentos ficam.`
         : `Bloquear o acesso de ${nome} ao app? Ela sai do app na hora. O WhatsApp não muda.`,
     usuario: `Dar o usuário "${usuario.trim().toLowerCase()}" para ${nome}?`,
+    nome: `Trocar o nome de ${nome} para "${novoNome.trim()}"? Os lançamentos antigos passam a mostrar o nome novo.`,
+    excluir: `Excluir ${nome}? O nome sai da lista e da entrada, e se estiver com o app aberto sai na hora. Os lançamentos antigos continuam com o nome dela.`,
   };
 
   return (
@@ -154,6 +161,25 @@ function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu
         </Confirmar>
       ) : (
         <>
+          {lite && (
+            <form
+              className="linha-acao"
+              aria-label="Editar nome"
+              onSubmit={(e: FormEvent) => {
+                e.preventDefault();
+                if (novoNome.trim()) setPedindo({ tipo: "nome", nome: novoNome.trim() });
+              }}
+            >
+              <label className="campo">
+                Nome
+                <input value={novoNome} maxLength={40} onChange={(e) => setNovoNome(e.target.value)} />
+              </label>
+              <button type="submit" className="botao-secundario" disabled={!novoNome.trim() || novoNome.trim() === (p.nome ?? "")}>
+                Salvar nome
+              </button>
+            </form>
+          )}
+
           {!lite && (
           <form
             className="linha-acao"
@@ -214,6 +240,11 @@ function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu
                 onClick={() => setPedindo({ tipo: "acesso", ativo: estaBloqueado(p.situacao) })}
               >
                 {estaBloqueado(p.situacao) ? "Liberar acesso" : "Bloquear acesso"}
+              </button>
+            )}
+            {lite && !souEu && (
+              <button type="button" className="botao-secundario" onClick={() => setPedindo({ tipo: "excluir" })}>
+                Excluir
               </button>
             )}
           </div>
