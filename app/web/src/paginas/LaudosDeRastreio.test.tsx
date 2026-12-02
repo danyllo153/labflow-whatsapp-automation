@@ -216,16 +216,39 @@ describe("Baias e linhas (APP-037)", () => {
       "PUT /aguas/superficies/9": () => ({ status: 200, corpo: BAIAS }),
     });
     const form = await screen.findByRole("form", { name: "Nova coleta de baias" });
-    await userEvent.type(within(form).getByLabelText("Baias (uma ou mais)"), "08, 10");
+    // só existem as baias 6 a 14, em botões de clicar
+    expect(within(form).getAllByRole("button", { name: /^Baia \d+$/ })).toHaveLength(9);
+    expect(within(form).queryByRole("button", { name: "Baia 5" })).toBeNull();
+    expect(within(form).queryByRole("button", { name: "Baia 15" })).toBeNull();
+    expect(within(form).getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Baia 10" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Baia 8" }));
+    expect(within(form).getByRole("button", { name: "Baia 8" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
-    expect(api.chamadas.find((c) => c.rota === "POST /aguas/superficies")?.corpo).toMatchObject({ tipo: "Baia", pontos: ["08", "10"] });
+    expect(api.chamadas.find((c) => c.rota === "POST /aguas/superficies")?.corpo).toMatchObject({ tipo: "Baia", pontos: ["8", "10"] });
     expect(screen.queryByLabelText("C.T. 48h da Baia 08 de 22/10")).toBeNull(); // o resultado é na página Leituras
     await userEvent.click(screen.getByRole("button", { name: "Editar a coleta da Baia 08 de 22/10" }));
     const edicao = screen.getByRole("group", { name: "Editar a coleta da Baia 08" });
-    await userEvent.clear(within(edicao).getByLabelText("Baia"));
-    await userEvent.type(within(edicao).getByLabelText("Baia"), "09");
+    await userEvent.selectOptions(within(edicao).getByLabelText("Baia"), "9");
     await userEvent.click(within(edicao).getByRole("button", { name: "Salvar" }));
-    expect(api.chamadas.find((c) => c.rota === "PUT /aguas/superficies/9")?.corpo).toMatchObject({ ponto: "09", dia: "2026-10-22", hora: "07:10" });
+    expect(api.chamadas.find((c) => c.rota === "PUT /aguas/superficies/9")?.corpo).toMatchObject({ ponto: "9", dia: "2026-10-22", hora: "07:10" });
+  });
+
+  it("linhas: botões de 1 a 9, sem a linha 10", async () => {
+    const linhas = { ...BAIAS, tipo: "Linha", coletas: [] };
+    const api = abrir("/paginas/linhas", {
+      "GET /aguas/superficies?tipo=Linha": () => ({ status: 200, corpo: linhas }),
+      "POST /aguas/superficies": () => ({ status: 201, corpo: linhas }),
+    });
+    const form = await screen.findByRole("form", { name: "Nova coleta de linhas" });
+    expect(within(form).getAllByRole("button", { name: /^Linha \d+$/ })).toHaveLength(9);
+    expect(within(form).queryByRole("button", { name: "Linha 10" })).toBeNull();
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 4" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 4" })); // clicar de novo desmarca
+    expect(within(form).getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 9" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /aguas/superficies")?.corpo).toMatchObject({ tipo: "Linha", pontos: ["9"] });
   });
 
   it("na página Leituras: lança o C.T. na tabela", async () => {

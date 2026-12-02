@@ -4501,3 +4501,14 @@ h2 {
   opacity: 0;
   pointer-events: none;
 }
+
+.botoes-pontos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.botoes-pontos .botao {
+  min-width: 2.75rem;
+}

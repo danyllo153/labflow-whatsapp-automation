@@ -77,12 +77,12 @@ def test_aguas_usam_pca_e_pda_e_dia_sem_tanque_fica_com_traco(cliente, dados):
 
 def test_padrao_de_escrita_ordem_singular_e_agua_sem_pca(cliente, dados, conexao):
     """Ordem do laboratório: REC; embarque; navio; TQ; água do processo; baias; linhas; NFC. Ponto no fim."""
-    for tipo, ponto in (("Linha", "4"), ("Baia", "3"), ("Baia", "3")):
+    for tipo, ponto in (("Linha", "4"), ("Baia", "6"), ("Baia", "6")):
         cliente.post("/aguas/superficies", json={"tipo": tipo, "pontos": [ponto], "dia": "2031-03-10", "hora": "07:10"})
     r = cliente.post("/aguas/processo", json={"dia": "2031-03-10", "hora": "09:00", "pontos": ["manifold", "camara5"]})
     assert r.status_code in (200, 201), r.text
     d = cliente.get("/incubacao", params={"dia": DIA.isoformat()}).json()
-    assert " ".join(d["amostras"]) == "REC: 98770 (1, 2); TQ: 38, 40 (N); Água do processo: MN, C5; Baias: 3,3; Linha: 4."
+    assert " ".join(d["amostras"]) == "REC: 98770 (1, 2); TQ: 38, 40 (N); Água do processo: MN, C5; Baias: 6,6; Linha: 4."
     # só água do processo (sem baia nem linha) não usa PCA, e sem tanque não há Wort
     cliente.post("/aguas/processo", json={"dia": "2031-03-12", "hora": "09:00", "pontos": ["camara6"]})
     s = cliente.get("/incubacao", params={"dia": "2031-03-12"}).json()
