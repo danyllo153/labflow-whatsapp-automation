@@ -31,7 +31,7 @@ MEIOS = ("OSA", "PDA", "PCA", "Wort")
 Meio = Literal["OSA", "PDA", "PCA", "Wort"]
 MODELO = "meios-cultura"
 LINHAS_POR_FOLHA = 33
-TABELA = laudos.Tabela(colunas=(41.1, 119.1, 197.1, 289.2, 381.3, 445.1, 572.7), topo=192.55, base=650.2, linhas=LINHAS_POR_FOLHA)
+TABELA = laudos.Tabela(colunas=(35.9, 113.9, 184.7, 269.8, 361.9, 425.8, 567.6), topo=164.5, base=644.5, linhas=LINHAS_POR_FOLHA)
 LINHA_DO_ANALISTA = (41.1, 381.3, 660.0, 675.0)  # sem modelo (ou sem o rótulo nele): logo abaixo da tabela
 
 

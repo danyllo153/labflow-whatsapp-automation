@@ -62,3 +62,18 @@ def test_agua_do_processo_encerrada_leva_o_traco_nas_linhas_vazias(conexao):
     e = rotas_aguas.ESCALA_AGUA
     assert abs(x0 - rotas_aguas.LINHAS_AGUA[21] * e) < 1e-6 and abs(x1 - rotas_aguas.LINHAS_AGUA[0] * e) < 1e-6  # bloco vazio inteiro
     assert y0 > y1  # de baixo para cima na folha
+
+
+def test_tabelas_do_meios_e_da_contra_amostra_medidas_nos_modelos_atuais():
+    """P29 e contra-amostra: a 1ª linha de dados é a que vem logo abaixo do cabeçalho do modelo (sem pular), com as divisas
+    de coluna medidas nele (o texto fica centralizado em cada célula)."""
+    from labflow_api import laudos_analises
+
+    assert (rotas_meios.TABELA.topo, rotas_meios.TABELA.base, rotas_meios.TABELA.linhas) == (164.5, 644.5, 33)
+    assert rotas_meios.TABELA.colunas == (35.9, 113.9, 184.7, 269.8, 361.9, 425.8, 567.6)
+    assert (laudos_analises.CA_EMB.topo, laudos_analises.CA_EMB.base, laudos_analises.CA_EMB.linhas) == (197.0, 604.0, 28)
+    assert laudos_analises.CA_EMB.colunas == (43.0, 113.4, 390.4, 475.8, 560.9)
+    assert (laudos_analises.CA_REC.topo, laudos_analises.CA_REC.base, laudos_analises.CA_REC.linhas) == (176.5, 677.0, 35)
+    assert laudos_analises.CA_REC.colunas == (37.2, 170.0, 302.9, 435.7, 568.6)
+    celula = rotas_meios.TABELA.celula("x", 0, 0)  # a 1ª linha, sem pular
+    assert celula.topo == 164.5 and celula.centro

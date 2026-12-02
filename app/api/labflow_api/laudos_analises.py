@@ -379,7 +379,7 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
 
 # --- Contra-amostra – Embarque: uma folha por caixa de navio (28 linhas) e o navio na Observação ------------------------
 
-CA_EMB = laudos.Tabela(colunas=(42.6, 113.6, 375.7, 475.2, 560.1), topo=195.6, base=580.6, linhas=28)
+CA_EMB = laudos.Tabela(colunas=(43.0, 113.4, 390.4, 475.8, 560.9), topo=197.0, base=604.0, linhas=28)
 DEMO_CA_EMB = laudos.demonstracao(
     "Controle de Contra Amostra – Embarque", CA_EMB, ("Número da caixa", "Número dos Loads", "Quantidade de Amostra", "Liberada para Descarte")
 )
@@ -434,7 +434,6 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
     linhas = laudos.linhas_da_pagina(con, pagina_id)
     dados = {r[0]: r for r in con.execute(ITENS_ARQUIVO_SQL + " WHERE i.item || ':' || i.ref_id = ANY(%s)", ([r for r, _ in linhas],))}
     tabela = laudos.encaixar(CA_EMB, modelo)
-    desvio = tabela.base - CA_EMB.base  # a Observação vem logo abaixo da tabela
     celulas = []
     for n, (ref, _) in enumerate(sorted(linhas, key=lambda linha: _ordem_ca(dados.get(linha[0])))):
         d = dados.get(ref)
@@ -445,7 +444,7 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
         quantidade = str(d[8] or "") if d[5] else "1"
         celulas += [laudos.TABELA_CELULA(tabela, t, n, i) for i, t in enumerate([str(d[2]), loads, quantidade, _br4(d[10])])]
     if linhas and (d := dados.get(linhas[0][0])):  # Observação: o navio, em letra grande, como no papel
-        celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, 604.0 + desvio, 652.0 + desvio, tamanho=28, fonte="Times-Bold", fixo=True))
+        celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, tabela.base + 23.0, tabela.base + 71.0, tamanho=28, fonte="Times-Bold", fixo=True))
     if nome := _nome_de_quem_finalizou(con, pagina_id, modelo, tabela.base):
         celulas.append(nome)
     return laudos.preencher(modelo, DEMO_CA_EMB, celulas)
@@ -453,7 +452,7 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
 
 # --- Contra-amostra – Recebimento: uma folha corrida, na ordem em que os loads foram arquivados (35 linhas) ------------
 
-CA_REC = laudos.Tabela(colunas=(28.9, 128.2, 262.8, 418.8, 559.6), topo=174.2, base=683.5, linhas=35)
+CA_REC = laudos.Tabela(colunas=(37.2, 170.0, 302.9, 435.7, 568.6), topo=176.5, base=677.0, linhas=35)
 DEMO_CA_REC = laudos.demonstracao(
     "Controle de Contra Amostra Load (Recebimento)", CA_REC, ("Número da Caixa", "Número do Load", "Número dos Lotes", "Liberada para Descarte")
 )
