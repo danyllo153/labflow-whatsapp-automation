@@ -67,6 +67,10 @@ function abrir(pessoa: unknown = ANALISTA, previa: unknown = PREVIA, previaStatu
       if (so === "/paginas/testes") return json({ total: 0, pagina: 1, por_pagina: 50, linhas: [] });
       if (so === "/paginas/testes/positivos") return json([]);
       if (so === "/paginas/importar-resultados/tab/previa") return json(previaStatus === 200 ? previa : { detail: "O arquivo não é um .xlsx." }, previaStatus);
+      if (so === "/paginas/importar-resultados/tab/fabricas-importadas" && metodo === "POST")
+        return json({ importacao_id: null, importadas: 2, ja_existem: 0, com_erro: 0, texto: "2 resultado(s) ajustado(s)." });
+      if (so === "/paginas/importar-resultados/tab/fabricas-importadas")
+        return json({ a_conferir: [{ como_veio: "COM", linhas: 2, sugestao: "CON" }], fabricas_cadastro: ["AAA", "CON"] });
       if (so === "/paginas/importar-resultados/tab/gravar") return json({ importacao_id: 7, importadas: 3, ja_existem: 2, com_erro: 1, texto: "3 resultado(s) importado(s)." }, 201);
       if (so === "/paginas/importar-resultados/tab")
         return json([{ id: 7, arquivo: "antigos.xlsx", linhas: 3, importado_por: "Ana Souza", importado_em: "29/11/2026 10:00" }]);
@@ -207,5 +211,61 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
     await within(painel).findByText(/resultados entram/);
     expect(within(painel).queryByLabelText(/Importar a partir de/)).toBeNull();
+  });
+
+  it("fábrica fora do padrão: mostra a sugestão, trava o Importar até escolher e manda a escolha na gravação", async () => {
+    const previa = {
+      ...PREVIA_LAB,
+      fabricas_cadastro: ["AAA", "CON"],
+      fabricas_ajustadas: [{ como_veio: "COM", para: "CON", linhas: 4 }],
+      fabricas_a_conferir: [
+        { como_veio: "CONN", linhas: 2, sugestao: "CON" },
+        { como_veio: "XYZW", linhas: 1, sugestao: null },
+      ],
+    };
+    const chamadas = abrir(ANALISTA, previa);
+    await screen.findByRole("link", { name: "Baixar modelo" });
+    const u = userEvent.setup();
+    await u.upload(screen.getByLabelText("Planilha de resultados"), planilha("lab.xlsx"));
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    expect(await within(painel).findByText(/4 × COM entra como CON/)).toBeInTheDocument();
+    const sugerida = within(painel).getByLabelText("Fábrica para CONN") as HTMLSelectElement;
+    expect(sugerida.value).toBe("CON"); // a sugestão já vem marcada, para confirmar
+    const semSugestao = within(painel).getByLabelText("Fábrica para XYZW") as HTMLSelectElement;
+    expect(semSugestao.value).toBe("");
+    expect(within(painel).getByRole("button", { name: "Escolha as fábricas acima" })).toBeDisabled();
+    await u.selectOptions(semSugestao, "Deixar sem fábrica");
+    await u.click(within(painel).getByRole("button", { name: "Importar 3 resultados" }));
+    const gravar = await waitFor(() => {
+      const c = chamadas.find((x) => x.url.startsWith("/paginas/importar-resultados/tab/gravar"));
+      expect(c).toBeTruthy();
+      return c!;
+    });
+    expect(JSON.parse(decodeURIComponent(gravar.url.split("ajustes_fabricas=")[1]))).toEqual({ CONN: "CON", XYZW: null });
+  });
+
+  it("Desde 2018 refaz a prévia a partir de 01/01/2018", async () => {
+    const chamadas = abrir(ANALISTA, PREVIA_LAB);
+    await screen.findByRole("link", { name: "Baixar modelo" });
+    const u = userEvent.setup();
+    await u.upload(screen.getByLabelText("Planilha de resultados"), planilha("lab.xlsx"));
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    await u.click(await within(painel).findByRole("button", { name: "Desde 2018" }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/paginas/importar-resultados/tab/previa?a_partir_de=2018-01-01")).toBe(true));
+  });
+
+  it("Ajustar fábricas dos importados: mostra a sugestão e só troca no Confirmar", async () => {
+    const chamadas = abrir();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Ajustar fábricas dos importados" }));
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    const seletor = (await within(painel).findByLabelText("Fábrica para COM")) as HTMLSelectElement;
+    expect(seletor.value).toBe("CON");
+    expect(chamadas.some((c) => c.metodo === "POST" && c.url.endsWith("/fabricas-importadas"))).toBe(false); // a prévia não grava
+    await u.click(within(painel).getByRole("button", { name: "Confirmar ajuste" }));
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === "POST" && c.url.endsWith("/tab/fabricas-importadas"))).toBe(true));
+    const envio = chamadas.find((c) => c.metodo === "POST" && c.url.endsWith("/tab/fabricas-importadas"))!;
+    expect(JSON.parse(String(envio.corpo))).toEqual({ ajustes: { COM: "CON" } });
+    expect(await screen.findByText(/2 resultado\(s\) com a fábrica ajustada/)).toBeInTheDocument();
   });
 });
