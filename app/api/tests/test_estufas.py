@@ -64,83 +64,130 @@ def test_onze_estufas_pendentes_no_comeco_do_turno_com_a_faixa_vigente(cliente, 
     assert Decimal(_estufa(cliente.get("/estufas").json(), 1)["faixa"]["minimo"]) == Decimal("30.0")
 
 
-def test_duas_leituras_ok_deixam_a_estufa_ok(cliente, logado, agora, faixas):
+def _conferir(cliente, estufa, painel, field):
+    return cliente.put(f"/estufas/{estufa}", json={"painel": painel, "field": field})
+
+
+def test_painel_e_field_dentro_da_faixa_deixam_a_estufa_ok(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado()
-    r = cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": True})
+    r = _conferir(cliente, 3, 36.0, 36.5)  # faixa fictícia 35,0 a 37,0 (a MESMA para os dois valores)
     assert r.status_code == 200, r.text
-    assert _estufa(r.json(), 3)["status"] == "Pendente"  # falta a outra leitura
-    r = cliente.put("/estufas/3", json={"leitura": "Field chart", "ok": True, "temperatura": 36.5})  # Ok não guarda número
     e = _estufa(r.json(), 3)
-    assert e["status"] == "Ok" and e["field_chart"]["temperatura"] is None and e["diferenca"] is None
+    assert e["status"] == "Ok" and e["supervisorio"]["ok"] is True and e["field_chart"]["ok"] is True
+    assert Decimal(e["supervisorio"]["temperatura"]) == Decimal("36.0") and Decimal(e["field_chart"]["temperatura"]) == Decimal("36.5")
+    assert Decimal(e["diferenca"]) == Decimal("-0.5") and e["chamar_tecnico"] is False  # Painel - Field
     assert e["supervisorio"]["quem"] and e["supervisorio"]["quando"]
     assert r.json()["resumo"] == {"total": 11, "conferidas": 1, "nao_ok": 0, "pendentes": 10}
 
 
-def test_nao_ok_pede_a_temperatura_e_a_diferenca_so_com_as_duas(cliente, logado, agora, faixas):
+def test_fora_da_faixa_fica_nao_ok_so_no_valor_que_saiu(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado()
-    sem = cliente.put("/estufas/4", json={"leitura": "Supervisório", "ok": False})
-    assert sem.status_code == 422 and "temperatura" in sem.json()["detail"]
-    r = cliente.put("/estufas/4", json={"leitura": "Supervisório", "ok": False, "temperatura": 43.8, "observacao": "  porta aberta "})
-    e = _estufa(r.json(), 4)
-    assert e["status"] == "Não ok" and Decimal(e["supervisorio"]["temperatura"]) == Decimal("43.8")
-    assert e["supervisorio"]["observacao"] == "porta aberta" and e["diferenca"] is None
-    r = cliente.put("/estufas/4", json={"leitura": "Field chart", "ok": False, "temperatura": 45.0})
-    e = _estufa(r.json(), 4)
-    assert Decimal(e["diferenca"]) == Decimal("1.2")  # field chart - supervisório
-    assert r.json()["resumo"]["nao_ok"] == 1 and r.json()["resumo"]["conferidas"] == 1
+    e = _estufa(_conferir(cliente, 4, 36.0, 37.4).json(), 4)  # só o Field passou do máximo (37,0)
+    assert e["status"] == "Não ok" and e["supervisorio"]["ok"] is True and e["field_chart"]["ok"] is False
+    e = _estufa(_conferir(cliente, 4, 34.9, 36.0).json(), 4)  # só o Painel ficou abaixo do mínimo (35,0)
+    assert e["supervisorio"]["ok"] is False and e["field_chart"]["ok"] is True
+    e = _estufa(_conferir(cliente, 4, 35.0, 35.5).json(), 4)  # o limite da faixa conta como dentro
+    assert e["status"] == "Ok"
 
 
-def test_conferir_de_novo_atualiza(cliente, logado, agora, faixas, conexao):
+def test_os_dois_valores_sao_obrigatorios_e_precisam_ser_numeros(cliente, logado, agora, faixas, conexao):
     agora(em(22, 9))
     logado()
-    cliente.put("/estufas/2", json={"leitura": "Supervisório", "ok": False, "temperatura": 40.0})
-    r = cliente.put("/estufas/2", json={"leitura": "Supervisório", "ok": True})
+    assert cliente.put("/estufas/3", json={"painel": 36.0}).status_code == 422
+    assert cliente.put("/estufas/3", json={"field": 36.0}).status_code == 422
+    assert cliente.put("/estufas/3", json={}).status_code == 422
+    assert _conferir(cliente, 3, "quente", 36.0).status_code == 422  # texto no lugar do número
+    assert _conferir(cliente, 3, 36.0, "").status_code == 422
+    assert _conferir(cliente, 3, 36.0, None).status_code == 422
+    assert _conferir(cliente, 3, 36.0, 999).status_code == 422  # fora do que um termômetro marca
+    assert _conferir(cliente, 3, "NaN", 36.0).status_code == 422
+    assert conexao.execute("SELECT count(*) FROM app.leituras_estufa").fetchone()[0] == 0  # nada ficou pela metade
+
+
+def test_diferenca_um_grau_sem_alerta_e_acima_de_um_chama_o_tecnico(cliente, logado, agora, faixas):
+    agora(em(22, 9))
+    logado()
+    e = _estufa(_conferir(cliente, 7, 36.0, 35.0).json(), 7)
+    assert Decimal(e["diferenca"]) == Decimal("1.0") and e["chamar_tecnico"] is False and e["status"] == "Ok"  # exatamente 1,0: sem alerta
+    e = _estufa(_conferir(cliente, 7, 36.1, 35.0).json(), 7)
+    assert Decimal(e["diferenca"]) == Decimal("1.1") and e["chamar_tecnico"] is True
+    assert e["supervisorio"]["ok"] and e["field_chart"]["ok"] and e["status"] == "Não ok"  # os dois na faixa, mas marcada no turno
+    e = _estufa(_conferir(cliente, 7, 35.0, 36.1).json(), 7)  # no outro sentido também (módulo)
+    assert Decimal(e["diferenca"]) == Decimal("-1.1") and e["chamar_tecnico"] is True
+
+
+def test_estufa_auxiliar_sem_faixa_aceita_os_valores_sem_ficar_vermelha(cliente, logado, agora, faixas):
+    agora(em(22, 9))
+    logado()
+    e = _estufa(_conferir(cliente, 6, 60.0, 20.0).json(), 6)
+    assert e["faixa"] is None and e["status"] == "Não ok" and e["chamar_tecnico"] is True  # só a diferença o marca
+
+
+def test_conferir_de_novo_atualiza_as_duas_leituras(cliente, logado, agora, faixas, conexao):
+    agora(em(22, 9))
+    logado()
+    _conferir(cliente, 2, 40.0, 40.0)
+    r = _conferir(cliente, 2, 36.0, 36.0)
     assert _estufa(r.json(), 2)["supervisorio"]["ok"] is True
-    assert conexao.execute("SELECT count(*) FROM app.leituras_estufa WHERE estufa_id = 2").fetchone()[0] == 1
+    assert conexao.execute("SELECT count(*) FROM app.leituras_estufa WHERE estufa_id = 2").fetchone()[0] == 2
+    linha = conexao.execute("SELECT temp_painel, temp_field FROM app.leituras_estufa WHERE estufa_id = 2").fetchone()
+    assert linha == (Decimal("36.0"), Decimal("36.0"))
+
+
+def test_leitura_antiga_ok_e_nao_ok_continua_aparecendo(cliente, logado, agora, faixas, conexao):
+    """As leituras de antes da 123 (OK sem número e Não ok com número, sem temp_painel/temp_field) abrem sem erro."""
+    uid = logado()
+    agora(em(22, 9))
+    _leitura(conexao, uid, 3, "Supervisório", True, em(22, 9, 5), 1, "2026-10-22")
+    _leitura(conexao, uid, 3, "Field chart", False, em(22, 9, 6), 1, "2026-10-22", 43.8)
+    e = _estufa(cliente.get("/estufas").json(), 3)
+    assert e["supervisorio"]["ok"] is True and e["supervisorio"]["temperatura"] is None
+    assert e["field_chart"]["ok"] is False and Decimal(e["field_chart"]["temperatura"]) == Decimal("43.8")
+    assert e["status"] == "Não ok" and e["diferenca"] is None and e["chamar_tecnico"] is False
 
 
 def test_cada_turno_tem_a_sua_conferencia(cliente, logado, agora, faixas):
     logado()
     agora(em(22, 9))
-    cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": True})
+    _conferir(cliente, 3, 36.0, 36.0)
     agora(em(22, 17))  # Tarde: tudo pendente de novo
     corpo = cliente.get("/estufas").json()
     assert corpo["turno"] == "Tarde" and corpo["resumo"]["conferidas"] == 0
     assert _estufa(corpo, 3)["supervisorio"] is None
 
 
-def test_estufa_que_nao_existe_e_leitura_invalida(cliente, logado, agora, faixas):
+def test_estufa_que_nao_existe_e_valor_invalido(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado()
-    assert cliente.put("/estufas/5", json={"leitura": "Supervisório", "ok": True}).status_code == 404  # não existe a 05
-    assert cliente.put("/estufas/3", json={"leitura": "Painel", "ok": True}).status_code == 422
-    assert cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": False, "temperatura": 999}).status_code == 422
+    assert _conferir(cliente, 5, 36.0, 36.0).status_code == 404  # não existe a 05
+    assert _conferir(cliente, 3, 36.0, 999).status_code == 422
 
 
-def test_nao_ok_entra_nas_ocorrencias_do_relatorio_do_turno(cliente, logado, agora, faixas):
+def test_nao_ok_e_chamar_tecnico_entram_nas_ocorrencias_do_relatorio_do_turno(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado()
-    cliente.put("/estufas/4", json={"leitura": "Field chart", "ok": False, "temperatura": 43.8, "observacao": "porta aberta"})
-    cliente.put("/estufas/7", json={"leitura": "Supervisório", "ok": True})
+    _conferir(cliente, 4, 36.0, 38.2)  # Field fora da faixa e diferença de 2,2
+    _conferir(cliente, 7, 36.0, 36.0)
     rel = cliente.get("/turno/relatorio", params={"turno_id": 1, "dia": "2026-10-22"}).json()
-    assert len(rel["estufas_nao_ok"]) == 1
-    assert rel["estufas_nao_ok"][0].startswith("Estufa 04: field chart Não ok, 43,8 °C (porta aberta) · ")
+    assert len(rel["estufas_nao_ok"]) == 2
+    assert rel["estufas_nao_ok"][0].startswith("Estufa 04: field Não ok, 38,2 °C · ")
+    assert rel["estufas_nao_ok"][1] == "Estufa 04: Painel e Field diferem em -2,2 °C, chamar o técnico"
 
 
 def test_consultor_ve_e_nao_confere(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado("Consultor")
     assert cliente.get("/estufas").json()["pode_registrar"] is False
-    assert cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": True}).status_code == 403
+    assert _conferir(cliente, 3, 36.0, 36.0).status_code == 403
 
 
 @pytest.mark.checkin
 def test_sem_check_in_nao_ve_nem_confere(cliente, logado):
     logado()
     assert cliente.get("/estufas").status_code == 403
-    assert cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": True}).status_code == 403
+    assert _conferir(cliente, 3, 36.0, 36.0).status_code == 403
 
 
 def _leitura(conexao, uid, estufa, leitura, ok, quando, turno_id, dia, temperatura=None):
@@ -179,7 +226,7 @@ def test_linha_do_tempo_so_mostra_estufa_nao_ok(cliente, logado, agora, faixas):
     agora(em(22, 9))
     logado()
     cliente.post("/turno/entrar", json={"turno_id": 1})
-    cliente.put("/estufas/3", json={"leitura": "Supervisório", "ok": True})
-    cliente.put("/estufas/4", json={"leitura": "Supervisório", "ok": False, "temperatura": 43.8})
+    _conferir(cliente, 3, 36.0, 36.0)
+    _conferir(cliente, 4, 43.8, 36.0)
     textos = [i["texto"] for i in cliente.get("/turno/registros").json()["itens"] if i["tipo"] == "estufa"]
-    assert textos == ["Estufa 04 · supervisório não ok (43,8 °C)"]
+    assert textos == ["Estufa 04 · painel não ok (43,8 °C)"]

@@ -20,16 +20,18 @@ def _leitura(conexao, **campos):
     ).fetchone()[0]
 
 
-def test_ok_sem_numero_e_nao_ok_com_temperatura(conexao):
+def test_ok_sem_numero_e_nao_ok_com_temperatura_e_leitura_nova_123(conexao):
     assert _leitura(conexao) > 0
     assert _leitura(conexao, leitura="Field chart", ok=False, temperatura=43.8) > 0
+    # 123: a leitura nova guarda a temperatura também quando está dentro da faixa
+    assert _leitura(conexao, estufa_id=2, ok=True, temperatura=36.0, temp_painel=36.0, temp_field=36.5) > 0
 
 
 @pytest.mark.parametrize(
     "campos",
     [
         {"ok": False},  # Não ok sem temperatura
-        {"ok": True, "temperatura": 36.0},  # Ok guarda número
+        {"temp_painel": 36.0},  # os dois números andam juntos (123)
         {"leitura": "Painel"},  # leitura fora da lista
     ],
 )

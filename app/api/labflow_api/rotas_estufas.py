@@ -1,9 +1,11 @@
-"""Temperatura das estufas: uma conferência por estufa no início de cada turno, com duas leituras (Supervisório e Field chart).
+"""Temperatura das estufas: uma conferência por estufa no início de cada turno, com duas leituras (Painel e Field).
 
-Spec: 07-app-pwa.md (v1.0), "7.1 Temperatura das estufas"; 08 A8. Tarefa: APP-027. Tabelas da migration 055.
-Cada leitura é Ok ou Não ok; Ok não pede número, Não ok pede a temperatura (°C, uma casa) e aceita uma observação.
+Spec: 07-app-pwa.md (v1.0), "7.1 Temperatura das estufas"; 08 A8. Tarefa: APP-027 (tabelas da migration 055) e C06 da leva 02/12
+(migration 123). O "Painel" (antes "Supervisório", gravado como `Supervisório`) e o "Field" (app de temperatura em tempo real,
+gravado como `Field chart`) são digitados, os dois obrigatórios, em °C com uma casa. Cada valor é comparado com a MESMA faixa
+cadastrada da estufa: dentro = ok, fora = não ok (estufa sem faixa, como a auxiliar 06, fica ok). Diferença = Painel − Field;
+maior que 1 (em módulo) pede "Chamar técnico". Leituras antigas (OK / Não ok, sem número nas Ok) continuam legíveis.
 Status da estufa: Não ok se qualquer leitura estiver Não ok; Ok se as duas estiverem Ok; senão Pendente.
-A diferença (field chart − supervisório) só aparece quando as duas temperaturas foram digitadas.
 As faixas de trabalho são confidenciais: ficam só no banco (cadastradas pelo Admin, APP-028).
 """
 
@@ -22,7 +24,9 @@ from labflow_api.permissoes import exigir, pode
 roteador = APIRouter(prefix="/estufas", tags=["estufas"])
 
 LEITURAS = ("Supervisório", "Field chart")
-TipoLeitura = Literal["Supervisório", "Field chart"]
+
+
+LIMITE_DIFERENCA = Decimal("1")  # diferença maior que isto entre Painel e Field = chamar o técnico
 
 
 class Faixa(BaseModel):
@@ -45,7 +49,8 @@ class Estufa(BaseModel):
     supervisorio: LeituraEstufa | None
     field_chart: LeituraEstufa | None
     status: Literal["Ok", "Não ok", "Pendente"]
-    diferenca: Decimal | None
+    diferenca: Decimal | None  # Painel − Field, só quando os dois números foram digitados
+    chamar_tecnico: bool  # |diferença| maior que 1 °C
 
 
 class Resumo(BaseModel):
@@ -101,12 +106,15 @@ def estufas_do_turno(con: psycopg.Connection, turno_id: int, dia: date) -> list[
     for id_, auxiliar, minimo, maximo in con.execute(ESTUFAS_SQL, {"dia": dia}).fetchall():
         sup, fc = leituras.get((id_, "Supervisório")), leituras.get((id_, "Field chart"))
         dadas = [x for x in (sup, fc) if x]
-        situacao = "Não ok" if any(not x.ok for x in dadas) else ("Ok" if len(dadas) == 2 else "Pendente")
-        dif = fc.temperatura - sup.temperatura if sup and fc and sup.temperatura is not None and fc.temperatura is not None else None
+        dif = sup.temperatura - fc.temperatura if sup and fc and sup.temperatura is not None and fc.temperatura is not None else None
+        chamar = dif is not None and abs(dif) > LIMITE_DIFERENCA
+        # diferença grande entre Painel e Field é Não ok mesmo com os dois dentro da faixa (marca o turno)
+        situacao = "Não ok" if chamar or any(not x.ok for x in dadas) else ("Ok" if len(dadas) == 2 else "Pendente")
         estufas.append(
             Estufa(
                 id=id_, auxiliar=auxiliar, faixa=None if auxiliar or minimo is None else Faixa(minimo=minimo, maximo=maximo),
                 supervisorio=sup, field_chart=fc, status=situacao, diferenca=dif,
+                chamar_tecnico=chamar,
             )
         )
     return estufas
@@ -125,11 +133,14 @@ def ocorrencias_do_turno(con: psycopg.Connection, turno_id: int, dia: date) -> l
     """Estufa Não ok entra nas ocorrências do relatório do turno, com a temperatura anotada (não abre nada sozinho)."""
     texto = []
     for e in estufas_do_turno(con, turno_id, dia):
-        for nome, leitura in (("supervisório", e.supervisorio), ("field chart", e.field_chart)):
+        for nome, leitura in (("painel", e.supervisorio), ("field", e.field_chart)):
             if leitura and not leitura.ok:
                 graus = f"{leitura.temperatura:.1f}".replace(".", ",")
                 obs = f" ({leitura.observacao})" if leitura.observacao else ""
                 texto.append(f"Estufa {e.id:02d}: {nome} Não ok, {graus} °C{obs} · {leitura.quem} às {leitura.quando}")
+        if e.chamar_tecnico and e.diferenca is not None:
+            dif = f"{e.diferenca:.1f}".replace(".", ",")
+            texto.append(f"Estufa {e.id:02d}: Painel e Field diferem em {dif} °C, chamar o técnico")
     return texto
 
 
@@ -182,10 +193,14 @@ def estufas(
 
 
 class Conferencia(BaseModel):
-    leitura: TipoLeitura
-    ok: bool
-    temperatura: Decimal | None = Field(default=None, ge=-20, le=200, decimal_places=1)
-    observacao: str | None = Field(default=None, max_length=200)
+    """Os dois números são obrigatórios; texto no lugar de número é recusado (422) antes de chegar ao banco."""
+
+    painel: Decimal = Field(ge=-20, le=200, decimal_places=1, allow_inf_nan=False)
+    field: Decimal = Field(ge=-20, le=200, decimal_places=1, allow_inf_nan=False)
+
+
+def _dentro(valor: Decimal, faixa: Faixa | None) -> bool:
+    return faixa is None or faixa.minimo <= valor <= faixa.maximo
 
 
 @roteador.put("/{estufa_id}", response_model=EstufasDoTurno)
@@ -195,22 +210,23 @@ def conferir(
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> EstufasDoTurno:
-    """Grava a leitura (Supervisório ou Field chart) da estufa neste turno; conferir de novo atualiza."""
-    if con.execute("SELECT 1 FROM app.estufas WHERE id = %s AND ativa", (estufa_id,)).fetchone() is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estufa não encontrada.")
-    if not conferencia.ok and conferencia.temperatura is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Não ok pede a temperatura que a leitura está marcando.")
-    temperatura = None if conferencia.ok else conferencia.temperatura
-    observacao = None if conferencia.ok else ((conferencia.observacao or "").strip() or None)
+    """Grava Painel e Field da estufa neste turno (duas linhas, uma por leitura); conferir de novo atualiza as duas."""
     turno, dia = rotas_atividades._turno_da_pessoa(con, pessoa)
-    con.execute(
-        """
-        INSERT INTO app.leituras_estufa (estufa_id, leitura, ok, temperatura, observacao, turno_id, dia, feita_por, feita_em)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())
-        ON CONFLICT (estufa_id, leitura, turno_id, dia)
-        DO UPDATE SET ok = EXCLUDED.ok, temperatura = EXCLUDED.temperatura, observacao = EXCLUDED.observacao,
-                      feita_por = EXCLUDED.feita_por, feita_em = EXCLUDED.feita_em
-        """,
-        (estufa_id, conferencia.leitura, conferencia.ok, temperatura, observacao, turno.id, dia, pessoa.usuario_id),
-    )
+    atual = next((e for e in estufas_do_turno(con, turno.id, dia) if e.id == estufa_id), None)
+    if atual is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estufa não encontrada.")
+    for leitura, valor in (("Supervisório", conferencia.painel), ("Field chart", conferencia.field)):
+        con.execute(
+            """
+            INSERT INTO app.leituras_estufa (estufa_id, leitura, ok, temperatura, temp_painel, temp_field, observacao, turno_id, dia,
+                                             feita_por, feita_em)
+            VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s, %s, clock_timestamp())
+            ON CONFLICT (estufa_id, leitura, turno_id, dia)
+            DO UPDATE SET ok = EXCLUDED.ok, temperatura = EXCLUDED.temperatura, temp_painel = EXCLUDED.temp_painel,
+                          temp_field = EXCLUDED.temp_field, observacao = NULL, feita_por = EXCLUDED.feita_por,
+                          feita_em = EXCLUDED.feita_em
+            """,
+            (estufa_id, leitura, _dentro(valor, atual.faixa), valor, conferencia.painel, conferencia.field, turno.id, dia,
+             pessoa.usuario_id),
+        )
     return _pagina(con, pessoa)
