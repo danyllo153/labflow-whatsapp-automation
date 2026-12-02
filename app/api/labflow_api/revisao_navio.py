@@ -1,0 +1,265 @@
+"""Leitor da revisão do navio (N04): só a peça de ler, sem rota nem tela.
+
+Aceita PDF, .docx ou texto colado e devolve navio, viagem, data, nº da revisão e os tanques.
+O que não der para ler volta como aviso por linha (nunca descarta calado).
+Nada é gravado em disco; o tipo do arquivo vem da assinatura, não da extensão.
+"""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from dataclasses import dataclass, field
+from datetime import date
+from xml.etree import ElementTree as ET
+
+LIMITE_ARQUIVO = 5 * 1024 * 1024
+LIMITE_TEXTO = 100 * 1024
+LIMITE_DESCOMPACTADO = 20 * 1024 * 1024
+LIMITE_PAGINAS = 20
+ITEM_NFC = "129"
+
+
+class RevisaoInvalida(ValueError):
+    """Arquivo ou texto recusado (tamanho, tipo, estrutura)."""
+
+
+@dataclass
+class Tanque:
+    tq_navio: str
+    ton: int | None = None
+    loads: list[str] = field(default_factory=list)
+    item: str | None = None
+    tt: str | None = None
+    destino: str | None = None
+    fase: int | None = None
+    linha: str | None = None
+    origem: str | None = None
+
+    @property
+    def nfc(self) -> bool:
+        return self.item == ITEM_NFC
+
+
+@dataclass
+class Revisao:
+    navio: str | None = None
+    viagem: str | None = None
+    data: str | None = None  # AAAA-MM-DD
+    numero: int | None = None
+    tanques: list[Tanque] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
+
+
+_TANQUE = re.compile(r"(?<![\w.])(\d{1,2}[CPS])\s+(\d[\d.,]*)\s*ton\b", re.I)
+_LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/\s*\d[\d.]*)*)", re.I)
+_ITEM = re.compile(r"item\s*:\s*(\d+)", re.I)
+_TT = re.compile(r"\bTT\s*:\s*(\d+)", re.I)
+_DESTINO = re.compile(r"Destino\s*:\s*([A-Za-z0-9][\w-]*)(?:\s+FASE\s*(\d+))?", re.I)
+_ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*)", re.I)
+_LINHA = re.compile(r"(?<![\w.])(L\d{2})(?![\w.])")
+_DATA = re.compile(r"DATA\s*:\s*(\d{1,2})/(\d{1,2})/(\d{4})", re.I)
+_REVISAO = re.compile(r"REVIS\S{0,3}\s*:?\s*(\d+)", re.I)
+_VIAGEM = re.compile(r"VIAGEM\s*:?\s*(\w+)", re.I)
+
+
+def _ton(txt: str) -> int | None:
+    t = txt.replace(".", "").replace(",", ".")
+    try:
+        return int(round(float(t)))
+    except ValueError:
+        return None
+
+
+def _cabecalho(texto: str, rev: Revisao) -> None:
+    m = _DATA.search(texto)
+    if m:
+        try:
+            rev.data = date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
+        except ValueError:
+            rev.avisos.append("Cabeçalho: data inválida.")
+    else:
+        rev.avisos.append("Cabeçalho: data não encontrada.")
+    m = _REVISAO.search(texto)
+    if m:
+        rev.numero = int(m.group(1))
+    else:
+        rev.avisos.append("Cabeçalho: número da revisão não encontrado.")
+    # nome do navio: primeira linha de texto antes de DATA/REVISÃO/tanques
+    for linha in texto.splitlines():
+        s = linha.strip()
+        if not s:
+            continue
+        if _DATA.search(s) or _REVISAO.search(s) or _TANQUE.search(s):
+            break
+        if re.fullmatch(r"\d{1,3}", s):
+            continue  # número solto no topo do papel
+        mv = _VIAGEM.search(s)
+        if mv:
+            rev.viagem = mv.group(1)
+            s = (s[: mv.start()] + s[mv.end():]).strip(" -:")
+        else:
+            mt = re.fullmatch(r"(.*\D)\s+(\d{1,5})", s)
+            if mt:
+                s, rev.viagem = mt.group(1).strip(), mt.group(2)
+        rev.navio = s or None
+        break
+    if not rev.navio:
+        rev.avisos.append("Cabeçalho: navio não encontrado.")
+    if not rev.viagem:
+        rev.avisos.append("Cabeçalho: viagem não encontrada.")
+
+
+def _distribuir(valores: list, n: int, rotulo: str, tanques: list[Tanque], campo: str, avisos: list[str]) -> None:
+    """Reparte os valores de um grupo entre os tanques (ordem de leitura; 1 valor vale para todos)."""
+    if not valores:
+        return
+    if len(valores) == n:
+        for t, v in zip(tanques, valores):
+            setattr(t, campo, v)
+    elif len(valores) == 1:
+        for t in tanques:
+            setattr(t, campo, valores[0])
+    else:
+        nomes = ", ".join(t.tq_navio for t in tanques)
+        avisos.append(f"Tanques {nomes}: {len(valores)} valores de {rotulo} para {n} tanques; não consegui ligar.")
+
+
+def _grupo(eventos: list[tuple[str, re.Match]], rev: Revisao) -> None:
+    tanques = [Tanque(tq_navio=m.group(1).upper(), ton=_ton(m.group(2))) for k, m in eventos if k == "T"]
+    n = len(tanques)
+    if not n:
+        return
+    cada = {k: [m for kk, m in eventos if kk == k] for k in ("LOAD", "ITEM", "TT", "DEST", "ORI", "LIN")}
+    loads = [re.findall(r"\d[\d.]*", m.group(1)) for m in cada["LOAD"]]
+    _distribuir(loads, n, "Load", tanques, "loads", rev.avisos)
+    _distribuir([m.group(1) for m in cada["ITEM"]], n, "item", tanques, "item", rev.avisos)
+    _distribuir([m.group(1) for m in cada["TT"]], n, "TT", tanques, "tt", rev.avisos)
+    _distribuir([m.group(1) for m in cada["ORI"]], n, "origem", tanques, "origem", rev.avisos)
+    _distribuir([m.group(1) for m in cada["LIN"]], n, "linha", tanques, "linha", rev.avisos)
+    destinos = cada["DEST"]
+    _distribuir([m.group(1).upper() for m in destinos], n, "destino", tanques, "destino", rev.avisos)
+    _distribuir([int(m.group(2)) if m.group(2) else None for m in destinos], n, "fase", tanques, "fase", rev.avisos)
+    for t in tanques:
+        faltam = []
+        if not t.loads:
+            faltam.append("Load")
+        if not t.item:
+            faltam.append("item")
+        if not t.tt:
+            faltam.append("TT")
+        if not t.destino:
+            faltam.append("destino")
+        if t.destino and t.fase is None:
+            faltam.append("fase")
+        if t.item and not t.nfc:
+            if not t.linha:
+                faltam.append("linha")
+            if not t.origem:
+                faltam.append("origem")
+        if t.ton is None:
+            faltam.append("toneladas")
+        if faltam:
+            rev.avisos.append(f"Tanque {t.tq_navio}: faltou {', '.join(faltam)}.")
+    rev.tanques.extend(tanques)
+
+
+def ler_texto(texto: str) -> Revisao:
+    """Lê o texto da revisão (colado ou extraído de PDF/.docx)."""
+    if not isinstance(texto, str):
+        raise RevisaoInvalida("Texto inválido.")
+    if len(texto.encode("utf-8", "ignore")) > LIMITE_TEXTO:
+        raise RevisaoInvalida("Texto grande demais (máximo 100 KB).")
+    texto = texto.replace("\x00", " ")
+    rev = Revisao()
+    _cabecalho(texto, rev)
+    padroes = (("T", _TANQUE), ("LOAD", _LOAD), ("ITEM", _ITEM), ("TT", _TT),
+               ("DEST", _DESTINO), ("ORI", _ORIGEM), ("LIN", _LINHA))
+    eventos = sorted(((m.start(), k, m) for k, p in padroes for m in p.finditer(texto)), key=lambda e: e[0])
+    grupo: list[tuple[str, re.Match]] = []
+    viu_campo = False
+    for _, k, m in eventos:
+        if k == "T" and viu_campo:
+            _grupo(grupo, rev)
+            grupo, viu_campo = [], False
+        grupo.append((k, m))
+        if k not in ("T", "LIN"):
+            viu_campo = True
+    _grupo(grupo, rev)
+    if not rev.tanques:
+        rev.avisos.append("Nenhum tanque encontrado no texto.")
+    vistos: set[str] = set()
+    for t in rev.tanques:
+        if t.tq_navio in vistos:
+            rev.avisos.append(f"Tanque {t.tq_navio} aparece mais de uma vez.")
+        vistos.add(t.tq_navio)
+    return rev
+
+
+def _texto_pdf(dados: bytes) -> str:
+    from pypdf import PdfReader
+
+    try:
+        r = PdfReader(io.BytesIO(dados))
+        if r.is_encrypted:
+            raise RevisaoInvalida("PDF protegido por senha.")
+        if len(r.pages) > LIMITE_PAGINAS:
+            raise RevisaoInvalida("PDF com páginas demais.")
+        return "\n".join((p.extract_text() or "") for p in r.pages)
+    except RevisaoInvalida:
+        raise
+    except Exception:
+        raise RevisaoInvalida("Não consegui abrir o PDF.") from None
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _texto_docx(dados: bytes) -> str:
+    try:
+        z = zipfile.ZipFile(io.BytesIO(dados))
+        infos = z.infolist()
+        if sum(i.file_size for i in infos) > LIMITE_DESCOMPACTADO or len(infos) > 2000:
+            raise RevisaoInvalida("Arquivo descompactado grande demais.")
+        nomes = {i.filename.lower() for i in infos}
+        if "word/document.xml" not in nomes:
+            raise RevisaoInvalida("Não é um documento Word (.docx).")
+        if any("vbaproject" in n for n in nomes):
+            raise RevisaoInvalida("Documento com macro não é aceito.")
+        with z.open("word/document.xml") as f:
+            xml = f.read(LIMITE_DESCOMPACTADO + 1)  # no máximo o teto, sem confiar no tamanho declarado
+        if len(xml) > LIMITE_DESCOMPACTADO:
+            raise RevisaoInvalida("Arquivo descompactado grande demais.")
+        if b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
+            raise RevisaoInvalida("Documento com declaração não aceita.")
+        raiz = ET.fromstring(xml)
+    except RevisaoInvalida:
+        raise
+    except Exception:
+        raise RevisaoInvalida("Não consegui abrir o documento Word.") from None
+    linhas = []
+    for p in raiz.iter(_W + "p"):
+        partes = []
+        for e in p.iter():
+            if e.tag == _W + "t" and e.text:
+                partes.append(e.text)
+            elif e.tag in (_W + "tab", _W + "br"):
+                partes.append(" ")
+        linhas.append("".join(partes))
+    return "\n".join(linhas)
+
+
+def ler_arquivo(dados: bytes) -> Revisao:
+    """Lê PDF ou .docx pela assinatura dos primeiros bytes (a extensão não conta)."""
+    if not isinstance(dados, (bytes, bytearray)) or not dados:
+        raise RevisaoInvalida("Arquivo vazio.")
+    if len(dados) > LIMITE_ARQUIVO:
+        raise RevisaoInvalida("Arquivo grande demais (máximo 5 MB).")
+    dados = bytes(dados)
+    if dados[:5] == b"%PDF-":
+        return ler_texto(_texto_pdf(dados))
+    if dados[:4] == b"PK\x03\x04":
+        return ler_texto(_texto_docx(dados))
+    if dados[:4] == b"\xd0\xcf\x11\xe0":
+        raise RevisaoInvalida("Word antigo (.doc): salve como .docx ou PDF.")
+    raise RevisaoInvalida("Tipo de arquivo não aceito (só PDF ou .docx).")
