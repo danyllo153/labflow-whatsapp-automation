@@ -85,6 +85,33 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
     );
   });
 
+  it("Gerar e-mail só na Lite e só com permissão de exportar; erro da API aparece na tela", async () => {
+    abrir();
+    await screen.findByRole("article", { name: "FCOJ — Recebimento" });
+    expect(screen.queryByRole("button", { name: /Gerar o e-mail/ })).toBeNull(); // ANA não exporta
+  });
+
+  it("Gerar e-mail avisa na tela quando não há destinatário (nada é baixado)", async () => {
+    const api = servidorFalso({
+      "GET /me": () => ({ status: 200, corpo: { ...ANA, pode: ["ver_paginas", "imprimir_exportar"] } }),
+      "GET /ambiente": () => ({ status: 200, corpo: { demonstracao: false, lite: true } }),
+      "GET /relatorio-do-dia": () => ({ status: 200, corpo: REL }),
+      "GET /pendencias-hoje": () => ({ status: 200, corpo: { itens: [], vence_hoje: 0, atrasados: 0 } }),
+      "GET /analises/desvios": () => ({ status: 200, corpo: { para_abrir: [], abertos: [], dia_finalizado: false } }),
+      "GET /relatorio-diario/email?dia=2026-10-25": () => ({ status: 400, corpo: { detail: "Nenhum destinatário ativo. Cadastre em Admin › Destinatários do e-mail." } }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/relatorio-do-dia"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ProvedorDeSessao>
+          <App />
+        </ProvedorDeSessao>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /Gerar o e-mail/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cadastre em Admin");
+    expect(api.vezes("GET /relatorio-diario/email?dia=2026-10-25")).toBe(1);
+  });
+
   it("Só o lido pede o relatório completo e outro dia pede aquele dia", async () => {
     const api = abrir();
     await screen.findByRole("article", { name: "FCOJ — Recebimento" });
