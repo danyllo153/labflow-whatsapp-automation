@@ -381,8 +381,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SET search_path = public, pg_temp;
 
-DROP FUNCTION arquivo_recebimento_faixa_tirar(bigint, int, int);
-DROP FUNCTION arquivo_recebimento_faixa_salvar(bigint, int, int);
-DROP FUNCTION arquivo_recebimento_faixas_texto();
+DROP FUNCTION IF EXISTS arquivo_recebimento_faixa_tirar(bigint, int, int);
+DROP FUNCTION IF EXISTS arquivo_recebimento_faixa_salvar(bigint, int, int);
+DROP FUNCTION IF EXISTS arquivo_recebimento_faixas_texto();
 
 COMMIT;
