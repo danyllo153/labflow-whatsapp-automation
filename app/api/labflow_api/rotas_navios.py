@@ -96,7 +96,7 @@ def _nome_em_uso(con: psycopg.Connection, nome: str, exceto: int | None = None) 
     """O nome já é de outro navio (atual ou antigo) ou é apelido de outro nome?"""
     return con.execute(
         """SELECT 1 FROM app.navios_nossos WHERE nome = %(n)s AND id IS DISTINCT FROM %(x)s
-           UNION ALL SELECT 1 FROM app.navio_nomes WHERE nome = %(n)s
+           UNION ALL SELECT 1 FROM app.navio_nomes WHERE nome = %(n)s AND navio_id IS DISTINCT FROM %(x)s
            UNION ALL SELECT 1 FROM public.navio_apelidos WHERE apelido = %(n)s LIMIT 1""",
         {"n": nome, "x": exceto},
     ).fetchone() is not None
@@ -141,6 +141,7 @@ def mudar(
     if pedido.nome is not None and pedido.nome != atual[0]:
         if _nome_em_uso(con, pedido.nome, exceto=navio_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "Já existe um navio (ou nome antigo, ou apelido) com esse nome.")
+        con.execute("DELETE FROM app.navio_nomes WHERE navio_id = %s AND nome = %s", (navio_id, pedido.nome))  # voltou a um nome antigo
         con.execute(
             "INSERT INTO app.navio_nomes (navio_id, nome, ate, criado_por) VALUES (%s, %s, %s, %s)",
             (navio_id, atual[0], _hoje(con), pessoa.usuario_id),

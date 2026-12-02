@@ -90,7 +90,8 @@ BEGIN
 END $$;
 
 GRANT SELECT, INSERT, UPDATE ON app.navios_nossos, app.navio_viagens, app.navio_revisoes TO labflow_app_web;
-GRANT SELECT, INSERT ON app.navio_nomes, app.navio_revisao_tanques TO labflow_app_web;
+GRANT SELECT, INSERT ON app.navio_revisao_tanques TO labflow_app_web;
+GRANT SELECT, INSERT, DELETE ON app.navio_nomes TO labflow_app_web;   -- DELETE: voltar a um nome antigo do mesmo navio
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO labflow_app_web;
 
 COMMIT;
