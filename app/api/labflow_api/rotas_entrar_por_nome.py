@@ -29,7 +29,7 @@ from labflow_api.dependencias import (
 )
 from labflow_api.nome_exportacao import com_marca
 from labflow_api.permissoes import acoes_do_cargo, exigir
-from labflow_api.rotas_admin import Pessoa, _uma_pessoa
+from labflow_api.rotas_admin import Pessoa, _recusa_do_banco, _uma_pessoa
 from labflow_api.rotas_login import QuemSou
 from labflow_api.seguranca import hash_token, novo_token
 
@@ -91,7 +91,7 @@ def entrar_por_nome(
         f"""
         SELECT c.usuario_id, c.usuario, c.acesso_ativo, u.nome, u.cargo
         FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id
-        WHERE c.usuario = %s AND {pessoas_lite.SQL_NAO_E_REGISTRO_INICIAL}
+        WHERE c.usuario = %s AND u.excluido_em IS NULL AND {pessoas_lite.SQL_NAO_E_REGISTRO_INICIAL}
         """,
         (pedido.usuario.strip().lower(),),
     ).fetchone()
@@ -124,3 +124,43 @@ def cadastrar_pela_tela(
     """Quem já entrou cadastra mais uma pessoa só pelo nome (não assume o registro do Admin: esse é de quem abrir primeiro)."""
     uid, _, _ = pessoas_lite.criar_pessoa(con, pedido.nome, assumir_o_registro_inicial=False)
     return _uma_pessoa(con, uid)
+
+
+# ---------------------------------------------------------------- P05: editar o nome e excluir (Admin > Usuarios, só na Lite)
+@roteador.put("/admin/pessoas/{usuario_id}/nome", response_model=Pessoa, dependencies=[Depends(_so_na_lite)])
+def editar_nome(
+    usuario_id: int,
+    pedido: PedidoNovo,
+    quem: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Pessoa:
+    """Troca o nome (até 40, sem repetir outro). O id não muda: lançamentos e histórico passam a mostrar o nome novo."""
+    nome = pessoas_lite.validar_nome(pedido.nome)
+    con.execute(pessoas_lite.TRAVA_PESSOAS)
+    _uma_pessoa(con, usuario_id)  # 404 se não existe, é o registro inicial ou já foi excluída
+    pessoas_lite.conferir_nome_livre(con, nome, ignorar_id=usuario_id)
+    try:
+        with con.transaction():
+            con.execute("SELECT id FROM lite_editar_nome_usuario(%s, %s, %s)", (usuario_id, nome, quem.usuario_id))
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
+    return _uma_pessoa(con, usuario_id)
+
+
+@roteador.delete("/admin/pessoas/{usuario_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(_so_na_lite)])
+def excluir_pessoa(
+    usuario_id: int,
+    quem: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Response:
+    """Exclui: some da lista e da entrada e as sessões abertas caem. A linha de `usuarios` fica (histórico mantém o nome).
+    Não exclui a si mesmo nem a última pessoa com acesso ativo."""
+    _uma_pessoa(con, usuario_id)
+    try:
+        with con.transaction():
+            con.execute("SELECT id FROM lite_excluir_usuario(%s, %s)", (usuario_id, quem.usuario_id))
+            con.execute("UPDATE app.credenciais SET acesso_ativo = false, atualizado_em = now() WHERE usuario_id = %s", (usuario_id,))
+            con.execute("UPDATE app.sessoes SET encerrada_em = now() WHERE usuario_id = %s AND encerrada_em IS NULL", (usuario_id,))
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
