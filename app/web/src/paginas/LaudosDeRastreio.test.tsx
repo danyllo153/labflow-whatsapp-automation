@@ -161,6 +161,26 @@ describe("Água do processo (APP-037)", () => {
     expect(await screen.findByText("Nenhuma coleta registrada.")).toBeInTheDocument();
   });
 
+  it("2ª coleta do mesmo dia: o que já foi coletado vem riscado e desmarcado, e a coleta leva só o que falta (P23)", async () => {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    const dehoje: AguaDoProcesso = { ...AGUA, coletas: [{ ...AGUA.coletas[0], dia: hoje }] }; // manifold e Câmara 6 de manhã
+    const api = abrir("/paginas/agua-processo", {
+      "GET /aguas/processo": () => ({ status: 200, corpo: dehoje }),
+      "POST /aguas/processo": () => ({ status: 201, corpo: dehoje }),
+    });
+    const form = await screen.findByRole("form", { name: "Nova coleta da água do processo" });
+    for (const nome of ["Manifold", "Câmara 6"]) {
+      const botao = within(form).getByRole("button", { name: nome });
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      expect(botao).toHaveStyle({ textDecoration: "line-through" });
+    }
+    for (const nome of ["Câmara 4", "Câmara 5"]) {
+      expect(within(form).getByRole("button", { name: nome })).toHaveAttribute("aria-pressed", "true");
+    }
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /aguas/processo")?.corpo.pontos).toEqual(["camara4", "camara5"]);
+  });
+
   it("Desvios: a coleta com crescimento, os pontos e o encerrar com o que foi feito (081)", async () => {
     const desvio = { coleta_id: 7, dia: "2026-10-22", hora: "09:30", quem: "Ana Souza", pontos: [{ ponto: "Câmara 5", ct: "12", bl: null }],
       aberto: true, encerrado_em: null, encerrado_por: null, nota: null };

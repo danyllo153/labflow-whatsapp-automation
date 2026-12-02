@@ -159,3 +159,14 @@ def test_desvios_da_agua_do_processo_so_com_crescimento_e_encerrar_com_nota(clie
     r = cliente.post(f"/aguas/processo/{com}/encerrar-desvio", json={"nota": "Anel esterilizado e recoletado"}).json()
     assert not r["desvios"][0]["aberto"] and r["desvios"][0]["nota"] == "Anel esterilizado e recoletado" and r["desvios"][0]["encerrado_por"]
     assert cliente.post(f"/aguas/processo/{com}/encerrar-desvio", json={"nota": "de novo"}).status_code == 404
+
+
+def test_laudo_da_agua_com_duas_coletas_no_mesmo_dia_usa_duas_linhas(cliente, logado, agora):
+    """P23: a 2ª coleta do dia vai para a linha de baixo; o ponto já coletado de manhã sai "-" (não selecionado) na linha dela."""
+    logado()
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "07:30", "pontos": ["manifold", "camara4"]})
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "09:30", "pontos": ["camara5", "camara6"]})
+    paginas = cliente.get("/laudos/agua-processo").json()["paginas"]
+    assert [p["linhas"] for p in paginas] == [2]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/agua-processo/{paginas[0]['id']}/pdf").content)).pages[0].extract_text()
+    assert texto.count("22.10.26") == 2 and texto.index("07:30") < texto.index("09:30")

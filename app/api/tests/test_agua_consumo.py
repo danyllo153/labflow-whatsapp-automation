@@ -274,3 +274,25 @@ def test_laudo_semanal_escreve_o_cabecalho_nos_espacos_do_modelo_e_quem_foi_esco
     feitos = riscos(conexao, folha["id"], modelo)
     assert feitos == [blocos[0][1].traco_das_vazias(len(c["resultados"])), blocos[1][1].traco_das_vazias(0)]
     assert cliente.get(f"/laudos/agua-consumo-fq-TMG/{folha['id']}/pdf").status_code == 200
+
+
+def test_laudo_fq_leva_os_pontos_numerados_na_ordem_do_app_e_so_os_cadastrados(cliente, logado, agora):
+    """P30: "1 - <nome>", "2 - <nome>", "3 - <nome>" como no app, na ordem, e nada além dos pontos da coleta."""
+    logado("Admin")
+    pontos = cliente.get("/aguas/consumo").json()["pontos"]["TMG"]["semanal"]
+    ids = [p["id"] for p in pontos[:3]]
+    c = _coleta(cliente, tipo="semanal", pontos=ids)
+    assert [r["ordem"] for r in c["resultados"]] == [1, 2, 3]
+    folha = cliente.get("/laudos/agua-consumo-fq-TMG").json()["paginas"][0]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/agua-consumo-fq-TMG/{folha['id']}/pdf").content)).pages[0].extract_text()
+    achados = [f"{i} - {p['nome']}" for i, p in enumerate(pontos[:3], start=1)]
+    assert all(a in texto for a in achados), texto
+    assert texto.index(achados[0]) < texto.index(achados[1]) < texto.index(achados[2])
+    assert "4 - " not in texto
+
+
+def test_ponto_numerado_nao_repete_o_numero_que_o_nome_ja_tem():
+    from labflow_api.rotas_agua_consumo import Resultado, _ponto_numerado
+
+    assert _ponto_numerado(Resultado(ordem=2, ponto="Cavalete")) == "2 - Cavalete"
+    assert _ponto_numerado(Resultado(ordem=2, ponto="2 - Cavalete")) == "2 - Cavalete"
