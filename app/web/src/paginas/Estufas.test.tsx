@@ -117,6 +117,10 @@ describe("Estufas (APP-027; Painel e Field digitados, C06)", () => {
     await userEvent.clear(painel);
     await userEvent.type(painel, "36,1");
     expect(within(e4).getByText("Chamar técnico")).toBeInTheDocument();
+    // os dois dentro da faixa (35 a 37), mas a diferença passou de 1: valores e linha ficam vermelhos
+    expect(painel).toHaveClass("temp-fora");
+    expect(field).toHaveClass("temp-fora");
+    expect(e4).toHaveClass("estufa-nao-ok");
   });
 
   it("Cancelar volta ao que estava salvo", async () => {

@@ -88,7 +88,7 @@ def test_fora_da_faixa_fica_nao_ok_so_no_valor_que_saiu(cliente, logado, agora, 
     assert e["status"] == "Não ok" and e["supervisorio"]["ok"] is True and e["field_chart"]["ok"] is False
     e = _estufa(_conferir(cliente, 4, 34.9, 36.0).json(), 4)  # só o Painel ficou abaixo do mínimo (35,0)
     assert e["supervisorio"]["ok"] is False and e["field_chart"]["ok"] is True
-    e = _estufa(_conferir(cliente, 4, 35.0, 37.0).json(), 4)  # os limites da faixa contam como dentro
+    e = _estufa(_conferir(cliente, 4, 35.0, 35.5).json(), 4)  # o limite da faixa conta como dentro
     assert e["status"] == "Ok"
 
 
@@ -110,9 +110,10 @@ def test_diferenca_um_grau_sem_alerta_e_acima_de_um_chama_o_tecnico(cliente, log
     agora(em(22, 9))
     logado()
     e = _estufa(_conferir(cliente, 7, 36.0, 35.0).json(), 7)
-    assert Decimal(e["diferenca"]) == Decimal("1.0") and e["chamar_tecnico"] is False  # exatamente 1,0: sem alerta
+    assert Decimal(e["diferenca"]) == Decimal("1.0") and e["chamar_tecnico"] is False and e["status"] == "Ok"  # exatamente 1,0: sem alerta
     e = _estufa(_conferir(cliente, 7, 36.1, 35.0).json(), 7)
     assert Decimal(e["diferenca"]) == Decimal("1.1") and e["chamar_tecnico"] is True
+    assert e["supervisorio"]["ok"] and e["field_chart"]["ok"] and e["status"] == "Não ok"  # os dois na faixa, mas marcada no turno
     e = _estufa(_conferir(cliente, 7, 35.0, 36.1).json(), 7)  # no outro sentido também (módulo)
     assert Decimal(e["diferenca"]) == Decimal("-1.1") and e["chamar_tecnico"] is True
 
@@ -121,7 +122,7 @@ def test_estufa_auxiliar_sem_faixa_aceita_os_valores_sem_ficar_vermelha(cliente,
     agora(em(22, 9))
     logado()
     e = _estufa(_conferir(cliente, 6, 60.0, 20.0).json(), 6)
-    assert e["faixa"] is None and e["status"] == "Ok" and e["chamar_tecnico"] is True
+    assert e["faixa"] is None and e["status"] == "Não ok" and e["chamar_tecnico"] is True  # só a diferença o marca
 
 
 def test_conferir_de_novo_atualiza_as_duas_leituras(cliente, logado, agora, faixas, conexao):

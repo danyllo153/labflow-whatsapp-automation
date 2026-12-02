@@ -239,7 +239,7 @@ function LinhaDaEstufa({ estufa: e, pode, aoMudar }: { estufa: EstufaDoTurno; po
       aoMudar={mudar}
       aoEnter={() => void gravar()}
       leitura={leitura}
-      cor={corDaTemperatura(decimos, e.faixa)}
+      cor={chamar ? "fora" : corDaTemperatura(decimos, e.faixa)}
       pode={pode}
       desabilitado={enviando}
     />
@@ -247,7 +247,7 @@ function LinhaDaEstufa({ estufa: e, pode, aoMudar }: { estufa: EstufaDoTurno; po
 
   return (
     <section
-      className={`estufa-linha estufa-${e.status === "Ok" ? "ok" : e.status === "Não ok" ? "nao-ok" : "pendente"}${chamar ? " estufa-chamar" : ""}`}
+      className={`estufa-linha estufa-${chamar || e.status === "Não ok" ? "nao-ok" : e.status === "Ok" ? "ok" : "pendente"}${chamar ? " estufa-chamar" : ""}`}
       aria-label={nomeDaEstufa(e.id)}
     >
       <div className="estufa-nome">

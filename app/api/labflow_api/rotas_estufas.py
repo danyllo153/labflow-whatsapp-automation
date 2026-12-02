@@ -106,13 +106,15 @@ def estufas_do_turno(con: psycopg.Connection, turno_id: int, dia: date) -> list[
     for id_, auxiliar, minimo, maximo in con.execute(ESTUFAS_SQL, {"dia": dia}).fetchall():
         sup, fc = leituras.get((id_, "Supervisório")), leituras.get((id_, "Field chart"))
         dadas = [x for x in (sup, fc) if x]
-        situacao = "Não ok" if any(not x.ok for x in dadas) else ("Ok" if len(dadas) == 2 else "Pendente")
         dif = sup.temperatura - fc.temperatura if sup and fc and sup.temperatura is not None and fc.temperatura is not None else None
+        chamar = dif is not None and abs(dif) > LIMITE_DIFERENCA
+        # diferença grande entre Painel e Field é Não ok mesmo com os dois dentro da faixa (marca o turno)
+        situacao = "Não ok" if chamar or any(not x.ok for x in dadas) else ("Ok" if len(dadas) == 2 else "Pendente")
         estufas.append(
             Estufa(
                 id=id_, auxiliar=auxiliar, faixa=None if auxiliar or minimo is None else Faixa(minimo=minimo, maximo=maximo),
                 supervisorio=sup, field_chart=fc, status=situacao, diferenca=dif,
-                chamar_tecnico=dif is not None and abs(dif) > LIMITE_DIFERENCA,
+                chamar_tecnico=chamar,
             )
         )
     return estufas
