@@ -29,7 +29,7 @@ DIAS_DA_FOLHA = {
     "fluxo-laminar": "SELECT DISTINCT dia FROM app.fluxo_laminar WHERE pagina_id = %s ORDER BY 1",
     "material-asseptico": "SELECT DISTINCT dia FROM app.material_asseptico WHERE pagina_id = %s AND excluido_em IS NULL ORDER BY 1",
 }
-POR_FOLHA = ("recebimento-fcoj", "recebimento-nfc", "embarque-fcoj", "incubacao", "meios-OSA", "meios-PDA", "meios-PCA", "meios-Wort")
+POR_FOLHA = ("recebimento-fcoj", "tanquinhos-fcoj", "recebimento-nfc", "embarque-fcoj", "incubacao", "meios-OSA", "meios-PDA", "meios-PCA", "meios-Wort")
 LAUDOS_COM_NOMES = (*POR_FOLHA, *DIAS_DA_FOLHA)
 
 # Quantas pessoas cabem no campo de NOME de cada laudo (olhando o modelo): "uma" = campo de nome único (uma célula por linha, ou o
@@ -38,7 +38,7 @@ LAUDOS_COM_NOMES = (*POR_FOLHA, *DIAS_DA_FOLHA)
 PESSOAS_POR_LAUDO = {
     "esterilizacao": "uma", "fluxo-laminar": "uma", "material-asseptico": "uma", "incubacao": "uma",
     "meios-OSA": "uma", "meios-PDA": "uma", "meios-PCA": "uma", "meios-Wort": "uma",
-    "recebimento-fcoj": "varias", "recebimento-nfc": "varias", "embarque-fcoj": "varias",
+    "recebimento-fcoj": "varias", "tanquinhos-fcoj": "varias", "recebimento-nfc": "varias", "embarque-fcoj": "varias",
 }
 
 

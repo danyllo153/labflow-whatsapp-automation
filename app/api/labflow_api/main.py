@@ -32,6 +32,8 @@ from labflow_api import laudos_analises  # noqa: F401 (registra os laudos de TAB
 from labflow_api.laudos import roteador as roteador_laudos
 from labflow_api.rotas_agua_consumo import roteador as roteador_agua_consumo
 from labflow_api.rotas_aguas import roteador as roteador_aguas
+from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
+from labflow_api.rotas_limites import roteador as roteador_limites
 from labflow_api.rotas_fluxo_laminar import roteador as roteador_fluxo_laminar
 from labflow_api.rotas_incubacao import roteador as roteador_incubacao
 from labflow_api.rotas_painel import roteador as roteador_painel
@@ -128,4 +130,6 @@ app.include_router(roteador_relatorio_turno)  # antes do turno: /turno/relatorio
 app.include_router(roteador_atividades)  # antes do turno: /turno/atividades
 app.include_router(roteador_equipe)  # antes do turno: /turno/equipe e /turno/registros
 app.include_router(roteador_turno)
+app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)
+app.include_router(roteador_limites)  # Admin › Limites (124)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz
