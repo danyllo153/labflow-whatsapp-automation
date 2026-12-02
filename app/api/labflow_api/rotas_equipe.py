@@ -219,7 +219,7 @@ SELECT * FROM (
     FROM app.esterilizacoes s JOIN usuarios u ON u.id = coalesce(s.responsavel_id, s.feita_por) LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(s.responsavel_id, s.feita_por)
     WHERE s.turno_id = %(turno)s AND s.dia = %(dia)s AND s.excluida_em IS NULL
   UNION ALL
-    SELECT 'estufa', 'Estufa ' || lpad(l.estufa_id::text, 2, '0') || ' · ' || lower(l.leitura) || ' não ok'
+    SELECT 'estufa', 'Estufa ' || lpad(l.estufa_id::text, 2, '0') || ' · ' || CASE l.leitura WHEN 'Field chart' THEN 'field' ELSE 'painel' END || ' não ok'
            || coalesce(' (' || replace(l.temperatura::text, '.', ',') || ' °C)', ''),
            coalesce(u.nome, c.usuario), l.feita_em, NULL, NULL
     FROM app.leituras_estufa l JOIN usuarios u ON u.id = l.feita_por LEFT JOIN app.credenciais c ON c.usuario_id = l.feita_por

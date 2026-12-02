@@ -228,4 +228,4 @@ def test_linha_do_tempo_so_mostra_estufa_nao_ok(cliente, logado, agora, faixas):
     _conferir(cliente, 3, 36.0, 36.0)
     _conferir(cliente, 4, 43.8, 36.0)
     textos = [i["texto"] for i in cliente.get("/turno/registros").json()["itens"] if i["tipo"] == "estufa"]
-    assert textos == ["Estufa 04 · supervisório não ok (43,8 °C)"]
+    assert textos == ["Estufa 04 · painel não ok (43,8 °C)"]
