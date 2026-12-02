@@ -1,12 +1,14 @@
-"""Tanquinhos de FCOJ e Swab SRK (pedidos P18 e P19, migration 124): registrar, ler, situação por alerta e ação.
+"""Tanquinhos de FCOJ (Bomba 0 a 5, com Swab) e o laudo deles (pedidos P18 e P19, migration 124).
 
 Os limites daqui são FICTÍCIOS e entram só nos testes (a tabela real nasce vazia; o Admin digita os valores no app).
 """
 
+import io
 from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from pypdf import PdfReader
 
 from labflow_api import rotas_turno
 from labflow_api.rotas_fcoj_micro import classificar, limite_em, resumo
@@ -82,108 +84,150 @@ def test_limite_vale_da_vigencia_em_diante_e_o_antigo_fica_no_historico():
 # --- rotas -------------------------------------------------------------------------------------------------------------
 
 
-def _novo(cliente, qual, previa=False, **campos):
-    corpo = {"identificacao": "Amostra 1", "coletado_em": "2026-12-01", "ct": 5, "bl": 5, "previa": previa, **campos}
-    return cliente.post(f"/fcoj-micro/{qual}", json=corpo)
+def _coleta(cliente, bombas=((0, False), (1, True), (2, False)), previa=False, dia="2026-12-01"):
+    corpo = {"coletado_em": dia, "bombas": [{"bomba": b, "swab": s} for b, s in bombas], "previa": previa}
+    return cliente.post("/fcoj-micro/tanquinhos", json=corpo)
+
+
+def _resultados(cliente, bomba_id, **campos):
+    return cliente.put(f"/fcoj-micro/tanquinhos/bombas/{bomba_id}", json=campos)
+
+
+def test_registra_as_bombas_marcadas_com_swab_e_a_previa_nao_grava(cliente, logado):
+    logado()
+    previa = _coleta(cliente, previa=True).json()
+    assert previa["id"] is None and [b["nome"] for b in previa["bombas"]] == ["Bomba 0", "Bomba 1", "Bomba 2"]
+    assert cliente.get("/fcoj-micro/tanquinhos").json()["coletas"] == []
+    c = _coleta(cliente).json()
+    assert [(b["nome"], b["lote"], b["swab"]) for b in c["bombas"]] == [("Bomba 0", "B Ø", False), ("Bomba 1", "B I", True), ("Bomba 2", "B II", False)]
+    lista = cliente.get("/fcoj-micro/tanquinhos").json()
+    assert lista["pode_lancar"] and len(lista["coletas"]) == 1 and lista["coletas"][0]["bombas"][1]["swab"] is True
 
 
 def test_sem_limite_cadastrado_nao_pinta_nem_de_verde_nem_de_vermelho(cliente, logado):
     logado()
-    r = _novo(cliente, "tanquinhos", ct=999999, bl=999999)
-    assert r.status_code == 200, r.text
-    assert r.json()["situacao"] == "sem_limite" and r.json()["texto"] == "Sem limite cadastrado"
-    lista = cliente.get("/fcoj-micro/tanquinhos").json()
-    assert lista["tem_limites"] is False and lista["itens"][0]["situacao"] == "sem_limite"
+    c = _coleta(cliente, [(0, False)]).json()
+    lista = _resultados(cliente, c["bombas"][0]["id"], ct48=999999, bl72=999999).json()
+    bomba = lista["coletas"][0]["bombas"][0]
+    assert bomba["situacao"] == "sem_limite" and bomba["texto"] == "Sem limite cadastrado"
+    assert lista["tem_limites"] is False
 
 
-def test_tanquinhos_abaixo_do_alerta_entre_alerta_e_acao_e_acima(cliente, logado, limites):
+def test_tanquinho_abaixo_do_alerta_entre_alerta_e_acao_e_acima(cliente, logado, limites):
     limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200, ("bl", "alerta"): 10, ("bl", "acao"): 20})
     logado()
-    assert _novo(cliente, "tanquinhos", ct=50, bl=5).json()["situacao"] == "ok"
-    entre = _novo(cliente, "tanquinhos", identificacao="Amostra 2", ct=150, bl=5).json()
-    assert entre["situacao"] == "alerta" and entre["ct_situacao"] == "alerta" and entre["bl_situacao"] == "ok"
-    acima = _novo(cliente, "tanquinhos", identificacao="Amostra 3", ct=150, bl=21).json()
-    assert acima["situacao"] == "acao" and acima["texto"] == "Passou da ação"
-    lista = cliente.get("/fcoj-micro/tanquinhos").json()
-    assert lista["tem_limites"] and lista["nome_da_acao"] == "Ação" and len(lista["itens"]) == 3
+    ids = [b["id"] for b in _coleta(cliente, [(0, False), (1, False), (2, False)]).json()["bombas"]]
+    _resultados(cliente, ids[0], ct48=50, bl72=5)
+    _resultados(cliente, ids[1], ct48=150, bl72=5)
+    lista = _resultados(cliente, ids[2], ct48=150, bl72=5, bl120=21).json()
+    b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
+    assert b[0]["situacao"] == "ok"
+    assert b[1]["situacao"] == "alerta" and b[1]["ct_situacao"] == "alerta" and b[1]["bl72_situacao"] == "ok"
+    assert b[2]["situacao"] == "acao" and b[2]["bl120_situacao"] == "acao" and b[2]["texto"] == "Passou da ação"
 
 
-def test_swab_srk_usa_limite_e_a_diluicao_padrao_e_1(cliente, logado, limites):
-    limites("swab_srk", {("ct", "alerta"): 10, ("ct", "acao"): 20, ("bl", "alerta"): 3, ("bl", "acao"): 6})
+def test_com_swab_marcado_valem_os_limites_do_swab_srk(cliente, logado, limites):
+    limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200})
+    limites("swab_srk", {("ct", "alerta"): 10, ("ct", "acao"): 20})
     logado()
-    padrao = _novo(cliente, "swab-srk", ct=4, bl=1).json()
-    assert padrao["diluicao"] == 1 and padrao["situacao"] == "ok"
-    passou = _novo(cliente, "swab-srk", identificacao="Ponto B", ct=4, bl=7, diluicao=10).json()
-    assert passou["situacao"] == "acao" and passou["texto"] == "Passou do limite" and passou["diluicao"] == 10
-    lista = cliente.get("/fcoj-micro/swab-srk").json()
-    assert lista["nome_da_acao"] == "Limite" and lista["itens"][0]["diluicao"] == 10
-
-
-def test_limites_de_uma_analise_nao_valem_para_a_outra(cliente, logado, limites):
-    limites("swab_srk", {("ct", "alerta"): 1, ("ct", "acao"): 2})
-    logado()
-    assert _novo(cliente, "tanquinhos", ct=500).json()["situacao"] == "sem_limite"
+    ids = [b["id"] for b in _coleta(cliente, [(0, False), (1, True)]).json()["bombas"]]
+    _resultados(cliente, ids[0], ct48=30)
+    lista = _resultados(cliente, ids[1], ct48=30).json()
+    b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
+    assert b[0]["situacao"] == "ok"  # 30 está abaixo do alerta do tanquinho
+    assert b[1]["situacao"] == "acao" and b[1]["texto"] == "Passou do limite"  # e acima do limite do Swab SRK
 
 
 def test_a_vigencia_vale_pela_data_da_coleta(cliente, logado, limites):
     limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200}, "2026-01-01")
     limites("tanquinho", {("ct", "alerta"): 400, ("ct", "acao"): 800}, "2026-11-15")
     logado()
-    velha = _novo(cliente, "tanquinhos", coletado_em="2026-11-01", ct=300, bl=None).json()
-    nova = _novo(cliente, "tanquinhos", coletado_em="2026-11-20", ct=300, bl=None).json()
-    assert velha["situacao"] == "acao" and nova["situacao"] == "ok"
-
-
-def test_previa_nao_grava(cliente, logado):
-    logado()
-    r = _novo(cliente, "tanquinhos", previa=True).json()
-    assert r["id"] is None
-    assert cliente.get("/fcoj-micro/tanquinhos").json()["itens"] == []
-    assert _novo(cliente, "tanquinhos", previa=False).json()["id"] is not None
-    assert len(cliente.get("/fcoj-micro/tanquinhos").json()["itens"]) == 1
+    velha = _coleta(cliente, [(0, False)], dia="2026-11-01").json()["bombas"][0]["id"]
+    nova = _coleta(cliente, [(0, False)], dia="2026-11-20").json()["bombas"][0]["id"]
+    _resultados(cliente, velha, ct48=300)
+    lista = _resultados(cliente, nova, ct48=300).json()
+    por_dia = {c["coletado_em"]: c["bombas"][0]["situacao"] for c in lista["coletas"]}
+    assert por_dia == {"2026-11-01": "acao", "2026-11-20": "ok"}
 
 
 @pytest.mark.parametrize(
-    "campos",
-    [{"ct": -1}, {"bl": -0.5}, {"ct": "abc"}, {"ct": None, "bl": None}, {"identificacao": "  "},
-     {"coletado_em": "2026-12-03"}, {"coletado_em": "2020-01-01"}, {"diluicao": 0}],
+    "corpo",
+    [{"bombas": []}, {"bombas": [{"bomba": 6}]}, {"bombas": [{"bomba": -1}]}, {"bombas": [{"bomba": 1}, {"bomba": 1}]},
+     {"coletado_em": "2026-12-03"}, {"coletado_em": "2020-01-01"}],
 )
-def test_entradas_invalidas_sao_recusadas(cliente, logado, campos):
+def test_coleta_invalida_e_recusada(cliente, logado, corpo):
     logado()
-    assert _novo(cliente, "swab-srk", **campos).status_code == 422
-    assert cliente.get("/fcoj-micro/swab-srk").json()["itens"] == []
+    base = {"coletado_em": "2026-12-01", "bombas": [{"bomba": 0}], "previa": False}
+    assert cliente.post("/fcoj-micro/tanquinhos", json={**base, **corpo}).status_code == 422
+    assert cliente.get("/fcoj-micro/tanquinhos").json()["coletas"] == []
+
+
+@pytest.mark.parametrize("campos", [{"ct48": -1}, {"bl72": -0.5}, {"bl120": "abc"}, {}])
+def test_resultado_invalido_e_recusado(cliente, logado, campos):
+    logado()
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    assert _resultados(cliente, bid, **campos).status_code == 422
 
 
 def test_completar_so_preenche_o_que_esta_vazio(cliente, logado):
     logado()
-    id_ = _novo(cliente, "tanquinhos", ct=7, bl=None).json()["id"]
-    r = cliente.put(f"/fcoj-micro/tanquinhos/{id_}", json={"bl": 9})
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    _resultados(cliente, bid, ct48=7)
+    r = _resultados(cliente, bid, bl72=9)
     assert r.status_code == 200
-    assert (r.json()["itens"][0]["ct"], r.json()["itens"][0]["bl"]) == (7, 9)
-    assert cliente.put(f"/fcoj-micro/tanquinhos/{id_}", json={"ct": 1}).status_code == 409  # não troca o que já está gravado
-    assert cliente.put("/fcoj-micro/tanquinhos/99999999", json={"ct": 1}).status_code == 404
-    assert cliente.put(f"/fcoj-micro/tanquinhos/{id_}", json={}).status_code == 422
+    b = r.json()["coletas"][0]["bombas"][0]
+    assert (b["ct48"], b["bl72"], b["bl120"]) == (7, 9, None)
+    assert _resultados(cliente, bid, ct48=1).status_code == 409  # não troca o que já está gravado
+    assert _resultados(cliente, 99999999, ct48=1).status_code == 404
 
 
 def test_quem_pode_registrar_e_quem_pode_ver(cliente, logado):
     logado("Consultor")
     assert cliente.get("/fcoj-micro/tanquinhos").status_code == 200
-    assert _novo(cliente, "tanquinhos").status_code == 403
+    assert _coleta(cliente).status_code == 403
     logado("Coletor")
-    assert cliente.get("/fcoj-micro/swab-srk").status_code == 403
-    assert _novo(cliente, "swab-srk").status_code == 403
+    assert cliente.get("/fcoj-micro/tanquinhos").status_code == 403
+    assert _coleta(cliente).status_code == 403
     cliente.cookies.clear()
     assert cliente.get("/fcoj-micro/tanquinhos").status_code == 401
 
 
-def test_analise_desconhecida_e_recusada(cliente, logado):
-    logado()
-    assert cliente.get("/fcoj-micro/outra").status_code == 422
-
-
-def test_o_app_nao_apaga_amostra_nem_limite(conexao):
-    for tabela in ("tanquinhos_fcoj", "swabs_srk_fcoj", "limites_fcoj_micro"):
+def test_o_app_nao_apaga_coleta_nem_limite(conexao):
+    for tabela in ("tanquinhos_fcoj", "tanquinhos_bombas", "limites_fcoj_micro"):
         conexao.execute("SET ROLE labflow_app_web")
         with pytest.raises(Exception, match="permission denied"):
             conexao.execute(f"DELETE FROM app.{tabela}")
         conexao.rollback()
+
+
+# --- laudo (o modelo do Recebimento FCOJ) ------------------------------------------------------------------------------
+
+
+def _pdf_do_laudo(cliente):
+    folhas = cliente.get("/laudos/tanquinhos-fcoj").json()["paginas"]
+    assert len(folhas) == 1
+    pdf = cliente.get(f"/laudos/tanquinhos-fcoj/{folhas[0]['id']}/pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    return folhas[0], PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+
+
+def test_laudo_uma_linha_por_bomba_com_lote_data_resultados_e_swab(cliente, logado):
+    logado()
+    c = _coleta(cliente, [(0, False), (1, True), (5, False)]).json()
+    _resultados(cliente, c["bombas"][0]["id"], ct48=12, bl72=3, bl120=4)
+    _resultados(cliente, c["bombas"][1]["id"], ct48="1.5")
+    folha, texto = _pdf_do_laudo(cliente)
+    assert folha["linhas"] == 3 and folha["capacidade"] == 15
+    celulas = texto.splitlines()
+    celulas = celulas[celulas.index("B Ø"):]  # depois do cabeçalho do modelo: uma célula por linha do texto
+    assert celulas[:9] == ["B Ø", "01.12.26", "12", "3", "4", "B I", "1,5", "SWAB", "B V"]  # a data só na 1ª linha; Load, Fábrica e Item vazios
+    assert texto.count("SWAB") == 1  # só essa palavra, só na bomba marcada
+
+
+def test_laudo_uma_data_por_folha_e_coleta_inteira_na_mesma_folha(cliente, logado):
+    logado()
+    _coleta(cliente, [(0, False), (1, False)], dia="2026-12-01")
+    _coleta(cliente, [(0, False)], dia="2026-12-01")
+    _coleta(cliente, [(0, False)], dia="2026-11-30")
+    folhas = cliente.get("/laudos/tanquinhos-fcoj").json()["paginas"]
+    assert sorted((f["linhas"], str(f["de"]), str(f["ate"])) for f in folhas) == [(1, "2026-11-30", "2026-11-30"), (3, "2026-12-01", "2026-12-01")]

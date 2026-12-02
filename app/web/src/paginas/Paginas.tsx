@@ -8,6 +8,7 @@ import NaoEncontrada from "./NaoEncontrada";
 import { ABAS_DESVIOS } from "./analises/Desvios";
 import { ABAS_DROPS } from "./analises/Drops";
 import { ABAS_EMBARQUE } from "./analises/Embarque";
+import { ABAS_TANQUINHOS } from "./analises/FcojMicro";
 import { ABAS_NFC } from "./analises/RecebimentoNfc";
 import { ATALHOS_DO_APP } from "./analises/RecebimentoFcoj";
 import { ABAS_TANQUES } from "./analises/Tanques";
@@ -66,9 +67,7 @@ const APPS_DA_FASE_E: Record<string, { caminho: string; atalhos: { aba: string; 
 
 const APPS_FIXOS: App[] = [
   { caminho: "/analises/tanquinhos-fcoj", titulo: "Tanquinhos de FCOJ", icone: "recebimento-fcoj", cor: "fcoj", grupo: "FCOJ", semColetor: true,
-    descricao: "Contagem e B.L dos tanquinhos, com alerta e ação." },
-  { caminho: "/analises/swab-srk", titulo: "Swab SRK", icone: "embarque-fcoj", cor: "embarque", grupo: "FCOJ", semColetor: true,
-    descricao: "C.T e B.L do swab (diluição 1 por padrão), com alerta e limite." },
+    descricao: "Bomba 0 a 5, com Swab opcional: C.T 48h, B.L 72h e B.L 120h, com alerta e ação, e o laudo.", atalhos: ABAS_TANQUINHOS },
   { caminho: "/paginas/agua-processo", titulo: "Água do processo", icone: "agua", cor: "agua", grupo: "Aguas",
     descricao: "Manifold e Câmaras 4, 5 e 6: coleta, C.T. e B.L., e o laudo." },
   { caminho: "/paginas/agua-consumo", titulo: "Água de consumo", icone: "agua", cor: "agua", grupo: "Aguas",

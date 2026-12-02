@@ -7,7 +7,7 @@ import { SoQuemGrava } from "./comum";
  * imprimir e a folha impressa fechada com o traço. O modelo em PDF é enviado pelo Admin aqui (fica no banco, nunca no Git).
  */
 
-type Laudo = "tab" | "coliformes" | "howard" | "nfc-tanques" | "embarque-fcoj";
+type Laudo = "tab" | "coliformes" | "howard" | "nfc-tanques" | "embarque-fcoj" | "tanquinhos-fcoj";
 
 const CONFIGS: Record<Laudo, { titulo: string; explicacao: string; unidade: string; nomes?: string }> = {
   tab: {
@@ -31,6 +31,13 @@ const CONFIGS: Record<Laudo, { titulo: string; explicacao: string; unidade: stri
     explicacao:
       "Uma folha por tanque de terra ou por navio (no “Nº do Tanque”), uma coleta por linha, 13 por folha: as 3 placas de cada leitura no Normal e, à direita, no Stress. B.L. superfície com “-”.",
     unidade: "coletas",
+  },
+  "tanquinhos-fcoj": {
+    titulo: "Laudo de Análises Microbiológicas – Recebimento (tanquinhos)",
+    explicacao:
+      "O mesmo modelo do Recebimento FCOJ, uma linha por bomba coletada: Load, Fábrica e Item em branco, Lote B Ø a B V (Bomba 0 a 5), a data só na primeira linha da coleta, C.T 48h, B.L 72h e B.L 120h, e “SWAB” na Observação da bomba com Swab. Em “Quem vai no laudo” você escolhe o Analista Responsável.",
+    unidade: "bombas",
+    nomes: "tanquinhos-fcoj", // o nome escolhido por folha (086)
   },
   "embarque-fcoj": {
     titulo: "Laudo de análises do embarque",

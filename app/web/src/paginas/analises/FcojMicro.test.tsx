@@ -9,19 +9,17 @@ import { ANA, servidorFalso } from "../../testes-servidor";
 
 const ANALISTA = { ...ANA, pode: ["ver_paginas", "registrar_analise"] };
 
-const linha = (extra: Record<string, unknown> = {}) => ({
-  id: 1, identificacao: "Amostra A", coletado_em: "2026-12-01", diluicao: null, ct: 5, bl: 2,
-  ct_situacao: "ok", bl_situacao: "ok", situacao: "ok", texto: "Dentro do limite", registrado_por: "Ana Souza", ...extra,
+const bomba = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: 10 + n, bomba: n, nome: `Bomba ${n}`, lote: "B", swab: false, ct48: 5, bl72: 2, bl120: 1,
+  ct_situacao: "ok", bl72_situacao: "ok", bl120_situacao: "ok", situacao: "ok", texto: "Dentro do limite", ...extra,
 });
-const lista = (extra: Record<string, unknown> = {}) => ({
-  titulo: "Tanquinhos de FCOJ", nome_da_acao: "Ação", pode_lancar: true, tem_limites: true, itens: [linha()], ...extra,
-});
+const lista = (coletas: unknown[] = [], extra: Record<string, unknown> = {}) => ({ pode_lancar: true, tem_limites: true, coletas, ...extra });
+const coleta = (bombas: unknown[]) => ({ id: 1, coletado_em: "2026-12-01", registrado_por: "Ana Souza", bombas });
 
 function abrir(caminho: string, corpoDaLista: unknown, rotas: Parameters<typeof servidorFalso>[0] = {}) {
   const api = servidorFalso({
     "GET /me": () => ({ status: 200, corpo: ANALISTA }),
     "GET /fcoj-micro/tanquinhos": () => ({ status: 200, corpo: corpoDaLista }),
-    "GET /fcoj-micro/swab-srk": () => ({ status: 200, corpo: corpoDaLista }),
     ...rotas,
   });
   render(
@@ -36,28 +34,73 @@ function abrir(caminho: string, corpoDaLista: unknown, rotas: Parameters<typeof 
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Tanquinhos de FCOJ e Swab SRK (P18, P19)", () => {
-  it("aparece no menu Análises FCOJ, junto dos outros apps do grupo", async () => {
+describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
+  it("aparece no menu Análises FCOJ e não existe tela separada do Swab SRK", async () => {
     abrir("/paginas", lista());
     expect(await screen.findByRole("link", { name: /Tanquinhos de FCOJ/ })).toHaveAttribute("href", "/analises/tanquinhos-fcoj");
-    expect(screen.getByRole("link", { name: /Swab SRK/ })).toHaveAttribute("href", "/analises/swab-srk");
+    expect(screen.queryByRole("link", { name: /Swab SRK/ })).toBeNull();
+  });
+
+  it("tem os botões Bomba 0 a 5 e, embaixo de cada um, a opção Swab", async () => {
+    abrir("/analises/tanquinhos-fcoj", lista());
+    const grupo = await screen.findByRole("group", { name: "Bombas coletadas" });
+    expect(within(grupo).getAllByRole("button").map((b) => b.textContent)).toEqual(["Bomba 0", "Bomba 1", "Bomba 2", "Bomba 3", "Bomba 4", "Bomba 5"]);
+    expect(within(grupo).getAllByRole("checkbox")).toHaveLength(6);
+    expect(within(grupo).getByLabelText("Swab da bomba 1")).toBeDisabled(); // sem a bomba marcada, sem Swab
+  });
+
+  it("registra as bombas marcadas com Swab pela prévia e só grava no Confirmar", async () => {
+    const api = abrir("/analises/tanquinhos-fcoj", lista(), {
+      "POST /fcoj-micro/tanquinhos": (corpo) => ({
+        status: 200,
+        corpo: { ...coleta(corpo.bombas.map((b: { bomba: number; swab: boolean }) => bomba(b.bomba, { swab: b.swab, id: corpo.previa ? null : 50 + b.bomba }))), id: corpo.previa ? null : 7 },
+      }),
+    });
+    const grupo = await screen.findByRole("group", { name: "Bombas coletadas" });
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 0" }));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 2" }));
+    await userEvent.click(within(grupo).getByLabelText("Swab da bomba 2"));
+    await userEvent.click(screen.getByRole("button", { name: "Conferir" }));
+    const previa = await screen.findByRole("group", { name: /Prévia/ });
+    expect(previa).toHaveTextContent("Bomba 0, Bomba 2 (Swab)");
+    expect(api.chamadas.find((c) => c.rota === "POST /fcoj-micro/tanquinhos")?.corpo).toMatchObject({
+      previa: true, bombas: [{ bomba: 0, swab: false }, { bomba: 2, swab: true }],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    const posts = api.chamadas.filter((c) => c.rota === "POST /fcoj-micro/tanquinhos");
+    expect(posts).toHaveLength(2);
+    expect(posts[1].corpo.previa).toBe(false);
+  });
+
+  it("desmarcar a bomba tira o Swab dela", async () => {
+    const api = abrir("/analises/tanquinhos-fcoj", lista(), {
+      "POST /fcoj-micro/tanquinhos": (corpo) => ({ status: 200, corpo: { ...coleta(corpo.bombas.map((b: { bomba: number }) => bomba(b.bomba))), id: null } }),
+    });
+    const grupo = await screen.findByRole("group", { name: "Bombas coletadas" });
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 1" }));
+    await userEvent.click(within(grupo).getByLabelText("Swab da bomba 1"));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 1" })); // desmarca
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 4" }));
+    await userEvent.click(screen.getByRole("button", { name: "Conferir" }));
+    await screen.findByRole("group", { name: /Prévia/ });
+    expect(api.chamadas.find((c) => c.rota === "POST /fcoj-micro/tanquinhos")?.corpo.bombas).toEqual([{ bomba: 4, swab: false }]);
   });
 
   it("mostra a situação com texto e cor: ação, alerta, ok", async () => {
-    abrir("/analises/tanquinhos-fcoj", lista({ itens: [
-      linha({ id: 3, identificacao: "C", ct: 900, ct_situacao: "acao", situacao: "acao", texto: "Passou da ação" }),
-      linha({ id: 2, identificacao: "B", ct: 600, ct_situacao: "alerta", situacao: "alerta", texto: "Alerta" }),
-      linha(),
-    ] }));
+    abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([
+      bomba(0, { ct48: 900, ct_situacao: "acao", situacao: "acao", texto: "Passou da ação" }),
+      bomba(1, { ct48: 600, ct_situacao: "alerta", situacao: "alerta", texto: "Alerta" }),
+      bomba(2),
+    ])]));
     expect(await screen.findByText("Passou da ação")).toHaveClass("etiqueta-nao-ok");
     expect(screen.getByText("Alerta")).toHaveClass("etiqueta-pendente");
     expect(screen.getByText("Dentro do limite")).toHaveClass("etiqueta-ok");
   });
 
   it("sem limite cadastrado: avisa e não pinta de verde nem de vermelho", async () => {
-    abrir("/analises/tanquinhos-fcoj", lista({ tem_limites: false, itens: [
-      linha({ ct_situacao: "sem_limite", bl_situacao: "sem_limite", situacao: "sem_limite", texto: "Sem limite cadastrado" }),
-    ] }));
+    abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([
+      bomba(0, { ct_situacao: "sem_limite", bl72_situacao: "sem_limite", bl120_situacao: "sem_limite", situacao: "sem_limite", texto: "Sem limite cadastrado" }),
+    ])], { tem_limites: false }));
     const etiqueta = await screen.findByText("Sem limite cadastrado", { selector: "span" });
     expect(etiqueta).toHaveClass("etiqueta-neutra");
     expect(etiqueta).not.toHaveClass("etiqueta-ok");
@@ -65,66 +108,29 @@ describe("Tanquinhos de FCOJ e Swab SRK (P18, P19)", () => {
     expect(screen.getByText(/Ainda não há limite cadastrado/)).toBeInTheDocument();
   });
 
-  it("registra pela prévia e só grava no Confirmar", async () => {
-    const api = abrir("/analises/tanquinhos-fcoj", lista({ itens: [] }), {
-      "POST /fcoj-micro/tanquinhos": (corpo) => ({ status: 200, corpo: linha({ id: corpo.previa ? null : 9, ct: corpo.ct, bl: corpo.bl }) }),
+  it("a bomba com Swab leva a marca na tabela", async () => {
+    abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([bomba(0), bomba(1, { swab: true })])]));
+    const linha = (await screen.findByText("Bomba 1")).closest("tr") as HTMLElement;
+    expect(linha).toHaveTextContent("Swab");
+    expect((screen.getByText("Bomba 0").closest("tr") as HTMLElement).textContent).not.toContain("Swab");
+  });
+
+  it("completa só o resultado que falta, com número", async () => {
+    const api = abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([bomba(0, { bl120: null, bl120_situacao: "pendente" })])]), {
+      "PUT /fcoj-micro/tanquinhos/bombas/10": () => ({ status: 200, corpo: lista([coleta([bomba(0)])]) }),
     });
-    const form = await screen.findByRole("form", { name: /Registrar Tanquinhos/ });
-    await userEvent.type(within(form).getByLabelText("Identificação da amostra"), "Tanque 1");
-    await userEvent.type(within(form).getByLabelText("Contagem"), "12,5");
-    await userEvent.type(within(form).getByLabelText("B.L"), "3");
-    await userEvent.click(within(form).getByRole("button", { name: "Conferir" }));
-    expect(await screen.findByRole("group", { name: /Prévia/ })).toBeInTheDocument();
-    expect(api.chamadas.filter((c) => c.rota === "POST /fcoj-micro/tanquinhos")).toHaveLength(1);
-    expect(api.chamadas.find((c) => c.rota === "POST /fcoj-micro/tanquinhos")?.corpo).toMatchObject({ previa: true, ct: 12.5, bl: 3, identificacao: "Tanque 1" });
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    const posts = api.chamadas.filter((c) => c.rota === "POST /fcoj-micro/tanquinhos");
-    expect(posts).toHaveLength(2);
-    expect(posts[1].corpo.previa).toBe(false);
-    expect(await screen.findByText("Tanquinhos de FCOJ: resultado registrado.")).toBeInTheDocument();
-  });
-
-  it("recusa número negativo ou texto antes de falar com o servidor", async () => {
-    const api = abrir("/analises/tanquinhos-fcoj", lista({ itens: [] }));
-    const form = await screen.findByRole("form", { name: /Registrar Tanquinhos/ });
-    await userEvent.type(within(form).getByLabelText("Identificação da amostra"), "Tanque 1");
-    await userEvent.type(within(form).getByLabelText("Contagem"), "-4");
-    await userEvent.click(within(form).getByRole("button", { name: "Conferir" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Use só números");
-    expect(api.chamadas.some((c) => c.rota.startsWith("POST"))).toBe(false);
-  });
-
-  it("Swab SRK: diluição começa em 1 e vai no pedido; o limite tem esse nome", async () => {
-    const api = abrir("/analises/swab-srk", lista({ titulo: "Swab SRK", nome_da_acao: "Limite", itens: [] }), {
-      "POST /fcoj-micro/swab-srk": (corpo) => ({ status: 200, corpo: linha({ id: null, diluicao: corpo.diluicao }) }),
-    });
-    const form = await screen.findByRole("form", { name: /Registrar Swab SRK/ });
-    expect(within(form).getByLabelText("Diluição")).toHaveValue("1");
-    await userEvent.type(within(form).getByLabelText("Identificação da amostra"), "Ponto 1");
-    await userEvent.type(within(form).getByLabelText("C.T"), "4");
-    await userEvent.click(within(form).getByRole("button", { name: "Conferir" }));
-    await screen.findByRole("group", { name: /Prévia/ });
-    expect(api.chamadas.find((c) => c.rota === "POST /fcoj-micro/swab-srk")?.corpo).toMatchObject({ diluicao: 1, ct: 4, bl: null });
-  });
-
-  it("texto de amostra vira texto, nunca HTML", async () => {
-    abrir("/analises/tanquinhos-fcoj", lista({ itens: [linha({ identificacao: "<img src=x onerror=alert(1)>" })] }));
-    expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
-    expect(document.querySelector("img[src='x']")).toBeNull();
-  });
-
-  it("quem só consulta não vê o formulário", async () => {
-    abrir("/analises/swab-srk", lista({ pode_lancar: false }));
-    await screen.findByText("Resultados");
-    expect(screen.queryByRole("form", { name: /Registrar/ })).toBeNull();
-  });
-
-  it("completa só o resultado que falta", async () => {
-    const api = abrir("/analises/tanquinhos-fcoj", lista({ itens: [linha({ bl: null, bl_situacao: "pendente" })] }), {
-      "PUT /fcoj-micro/tanquinhos/1": () => ({ status: 200, corpo: lista() }),
-    });
-    await userEvent.type(await screen.findByLabelText("B.L da amostra 1"), "4");
+    await userEvent.type(await screen.findByLabelText("B.L 120h da Bomba 0"), "-4");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(api.chamadas.find((c) => c.rota === "PUT /fcoj-micro/tanquinhos/1")?.corpo).toEqual({ bl: 4 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use só números");
+    await userEvent.clear(screen.getByLabelText("B.L 120h da Bomba 0"));
+    await userEvent.type(screen.getByLabelText("B.L 120h da Bomba 0"), "4,5");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /fcoj-micro/tanquinhos/bombas/10")?.corpo).toEqual({ bl120: 4.5 });
+  });
+
+  it("quem só consulta não vê o registrar", async () => {
+    abrir("/analises/tanquinhos-fcoj", lista([], { pode_lancar: false }));
+    await screen.findByRole("heading", { name: "Tanquinhos de FCOJ" });
+    expect(screen.queryByRole("form", { name: /Registrar/ })).toBeNull();
   });
 });

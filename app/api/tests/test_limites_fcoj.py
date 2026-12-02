@@ -35,6 +35,15 @@ def _nivel(limites, analise, parametro, nivel):
     return next(n for n in p["niveis"] if n["nivel"] == nivel)
 
 
+def _situacao(cliente, dia: str, ct48: float) -> str:
+    """Registra uma coleta de uma bomba nesse dia com esse C.T 48h e devolve a situação que a tela mostra."""
+    bomba = cliente.post(
+        "/fcoj-micro/tanquinhos", json={"coletado_em": dia, "bombas": [{"bomba": 0}], "previa": False}
+    ).json()["bombas"][0]["id"]
+    lista = cliente.put(f"/fcoj-micro/tanquinhos/bombas/{bomba}", json={"ct48": ct48}).json()
+    return next(b["situacao"] for c in lista["coletas"] for b in c["bombas"] if b["id"] == bomba)
+
+
 def _gravar(cliente, **campos):
     corpo = {"analise": "tanquinho", "parametro": "ct", "vigencia": "2026-12-01", "alerta": 10, "acao": 20, **campos}
     return cliente.put("/admin/limites", json=corpo)
@@ -69,10 +78,7 @@ def test_gravar_cria_o_limite_vigente_e_ele_vale_na_tela_de_resultados(cliente, 
     assert (alerta["valor"], alerta["vigencia"]) == (10, "2026-12-01") and alerta["criado_por"]
     assert _nivel(r.json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 20
     assert _nivel(r.json(), "swab_srk", "ct", "alerta")["vigente"] is None  # a outra análise não muda
-    novo = lambda ct: cliente.post(  # noqa: E731
-        "/fcoj-micro/tanquinhos", json={"identificacao": "A", "coletado_em": "2026-12-02", "ct": ct, "previa": True}
-    ).json()["situacao"]
-    assert (novo(5), novo(15), novo(25)) == ("ok", "alerta", "acao")
+    assert [_situacao(cliente, "2026-12-02", ct) for ct in (5, 15, 25)] == ["ok", "alerta", "acao"]
 
 
 def test_valor_novo_vale_da_vigencia_e_o_antigo_fica_no_historico(cliente, logado):
@@ -83,14 +89,8 @@ def test_valor_novo_vale_da_vigencia_e_o_antigo_fica_no_historico(cliente, logad
     assert nivel["vigente"]["valor"] == 50
     assert [(h["valor"], h["vigencia"]) for h in nivel["historico"]] == [(50, "2026-12-02"), (10, "2026-01-01")]
     # uma coleta de antes da nova vigência continua avaliada pelo valor antigo
-    velha = cliente.post(
-        "/fcoj-micro/tanquinhos", json={"identificacao": "A", "coletado_em": "2026-06-01", "ct": 30, "previa": True}
-    ).json()
-    assert velha["situacao"] == "acao"
-    nova = cliente.post(
-        "/fcoj-micro/tanquinhos", json={"identificacao": "A", "coletado_em": "2026-12-02", "ct": 30, "previa": True}
-    ).json()
-    assert nova["situacao"] == "ok"
+    assert _situacao(cliente, "2026-06-01", 30) == "acao"
+    assert _situacao(cliente, "2026-12-02", 30) == "ok"
 
 
 def test_vigencia_futura_ainda_nao_vale_hoje(cliente, logado):

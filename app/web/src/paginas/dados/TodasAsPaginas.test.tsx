@@ -61,7 +61,7 @@ describe("todas as páginas do Power BI no app (APP-019)", () => {
     expect(hrefs("NFC")).toEqual(
       expect.arrayContaining(["/analises/tanques-terra", "/analises/tanques-navio", "/analises/drops", "/analises/desvios", "/analises/recebimento-nfc"]),
     ); // apps da Fase E; terra e navio em dois apps (27/10)
-    expect(hrefs("FCOJ (concentrado)")).toEqual(["/analises/recebimento-fcoj", "/analises/embarque-fcoj", "/analises/tanquinhos-fcoj", "/analises/swab-srk"]); // viraram apps (Fase E); Tanquinhos e Swab SRK entraram em 02/12 (P18, P19)
+    expect(hrefs("FCOJ (concentrado)")).toEqual(["/analises/recebimento-fcoj", "/analises/embarque-fcoj", "/analises/tanquinhos-fcoj"]); // viraram apps (Fase E); Tanquinhos (com Swab dentro) entrou em 02/12 (P18, P19)
     expect(hrefs("TAB, Coliformes e Howard")).toEqual(["/analises/tab", "/analises/coliformes", "/analises/howard"]); // um app para cada (25/10)
     expect(within(principal).queryByRole("link", { name: /^Tanques Leituras/ })).toBeNull();
     expect(within(principal).queryByText("Em breve")).toBeNull();

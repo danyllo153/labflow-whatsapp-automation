@@ -1,22 +1,24 @@
-"""Tanquinhos de FCOJ (Contagem e B.L) e Swab SRK (C.T e B.L, diluição 1 por padrão): registrar e ler.
+"""Tanquinhos de FCOJ (Bomba 0 a 5, com Swab opcional em cada uma): registrar, ler e laudo.
 
-Pedidos P18 e P19 do Danyllo (leva de 02/12/2026, tarefa C19; tabelas da migration 124). As duas telas ficam no menu
-Análises FCOJ, junto de Recebimento e Embarque FCOJ.
+Pedidos P18 e P19 do Danyllo e as correções de 02/12/2026 (tarefa C19; tabelas da migration 124). O Swab SRK NÃO é tela à
+parte: é a marca "Swab" de cada bomba, dentro da tela Tanquinhos de FCOJ (menu Análises FCOJ, com Recebimento e Embarque FCOJ).
 
 Regras:
-- cada amostra tem identificação (texto livre), data da coleta e os resultados (Contagem/C.T e B.L, números, nunca
-  negativos). Contagem e B.L podem ser lidos em dias diferentes: o app aceita um deles e depois completa o que está vazio
-  (nunca troca um valor já gravado);
-- situação por alerta e ação (no Swab SRK, alerta e limite): vem dos limites em app.limites_fcoj_micro, com VIGÊNCIA (vale da
-  data da vigência em diante; o valor que vale para uma amostra é o da data da COLETA dela). Os limites não estão no código
-  nem no repositório: o Admin digita em Admin › Limites (C20). Sem limite cadastrado, a situação é "sem limite" e a tela
-  não pinta o resultado de verde nem de vermelho;
+- uma coleta tem a data e as bombas marcadas (botões Bomba 0 a 5, como na Água do processo); cada bomba pode ter "Swab";
+- resultados por bomba: C.T 48h, B.L 72h e B.L 120h (números, nunca negativos). Eles chegam em dias diferentes: o app só
+  preenche o que está vazio e nunca troca um valor já gravado;
+- situação por alerta e ação: o C.T 48h compara com o C.T e cada B.L com o B.L dos limites do Tanquinho; na bomba com Swab
+  valem os limites do Swab SRK. Os limites estão em app.limites_fcoj_micro, com VIGÊNCIA (vale da data em diante; a amostra é
+  avaliada pelo limite que valia na data da coleta). Nenhum número está no código nem no repositório: o Admin digita em
+  Admin › Limites (C20). Sem limite cadastrado a situação é "sem limite" e a tela não pinta verde nem vermelho;
 - passou do limite = maior que o valor (igual não passa), como na água de consumo;
-- quem registra: Admin e Analista (registrar_analise); quem vê: todos menos o Coletor; o resultado passa pela prévia antes
-  do Confirmar.
+- laudo "tanquinhos-fcoj" no modelo do Recebimento FCOJ (como o Recebimento NFC): uma linha por bomba marcada, Load, Fábrica e
+  Item em branco, Lote "B Ø", "B I"... "B V", a data só na primeira linha da coleta, C.T 48h, B.L 72h e B.L 120h, e na
+  Observação só a palavra "SWAB" na bomba com Swab;
+- quem registra: Admin e Analista (registrar_analise); quem vê: todos menos o Coletor.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -24,24 +26,27 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from labflow_api import laudo_esterilizacao, laudos, nomes_laudo
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_aguas import _hoje
+from labflow_api.rotas_analise_recebimento import (
+    LINHA_DO_ANALISTA,
+    NOME_DO_LAUDO as MODELO_DO_RECEBIMENTO,
+    TABELA,
+    _demonstracao,
+    modelo_deitado_valido,
+)
 from labflow_api.rotas_paginas import _barrar_coletor
 
-roteador = APIRouter(prefix="/fcoj-micro", tags=["FCOJ: tanquinhos e Swab SRK"])
+roteador = APIRouter(prefix="/fcoj-micro", tags=["FCOJ: tanquinhos"])
 
-Qual = Literal["tanquinhos", "swab-srk"]
+NOME_DO_LAUDO = "tanquinhos-fcoj"
 Situacao = Literal["sem_limite", "ok", "alerta", "acao", "pendente"]
-
-# por análise: a tabela, o nome da análise nos limites e como se chama o segundo nível
-ANALISES = {
-    "tanquinhos": {"tabela": "app.tanquinhos_fcoj", "limite": "tanquinho", "acao": "Ação", "titulo": "Tanquinhos de FCOJ"},
-    "swab-srk": {"tabela": "app.swabs_srk_fcoj", "limite": "swab_srk", "acao": "Limite", "titulo": "Swab SRK"},
-}
-MAX_LINHAS = 300
+LOTES = ("B Ø", "B I", "B II", "B III", "B IV", "B V")  # Bomba 0 a 5 na coluna Lote do laudo
+MAX_LINHAS = 40  # coletas mostradas na tela (as mais novas)
 MAX_VALOR = 9_999_999_999  # numeric(12, 2)
-DIAS_PARA_TRAS = 400  # uma digitação de planilha antiga não passa disto (a importação da "micro bombas" é outra tarefa)
+DIAS_PARA_TRAS = 400
 
 # a ordem de gravidade: o resumo da linha é o pior dos parâmetros
 GRAVIDADE = {"pendente": -1, "sem_limite": 0, "ok": 1, "alerta": 2, "acao": 3}
@@ -88,49 +93,62 @@ def resumo(situacoes: list[Situacao]) -> Situacao:
     return max(lidas, key=GRAVIDADE.__getitem__) if lidas else "pendente"
 
 
-def _texto(situacao: Situacao, nome_da_acao: str) -> str:
+def _texto(situacao: Situacao, swab: bool) -> str:
     if situacao == "acao":
-        return "Passou da ação" if nome_da_acao == "Ação" else "Passou do limite"
+        return "Passou do limite" if swab else "Passou da ação"
     return {"sem_limite": "Sem limite cadastrado", "ok": "Dentro do limite", "alerta": "Alerta", "pendente": "Sem resultado"}[situacao]
 
 
 # --- modelos -----------------------------------------------------------------------------------------------------------
 
 
-class Linha(BaseModel):
+class Bomba(BaseModel):
     id: int | None = None  # None na prévia
-    identificacao: str
-    coletado_em: date
-    diluicao: int | None = None  # só no Swab SRK
-    ct: float | None = None
-    bl: float | None = None
+    bomba: int
+    nome: str  # "Bomba 0"
+    lote: str  # "B Ø" (o do laudo)
+    swab: bool
+    ct48: float | None = None
+    bl72: float | None = None
+    bl120: float | None = None
     ct_situacao: Situacao
-    bl_situacao: Situacao
+    bl72_situacao: Situacao
+    bl120_situacao: Situacao
     situacao: Situacao
-    texto: str  # "Dentro do limite", "Alerta", "Passou da ação", "Sem limite cadastrado"...
+    texto: str  # "Dentro do limite", "Alerta", "Passou da ação", "Passou do limite" (Swab), "Sem limite cadastrado"...
+
+
+class Coleta(BaseModel):
+    id: int | None = None
+    coletado_em: date
     registrado_por: str | None = None
+    bombas: list[Bomba]
 
 
 class Lista(BaseModel):
-    titulo: str
-    nome_da_acao: str  # "Ação" nos tanquinhos, "Limite" no Swab SRK
     pode_lancar: bool
     tem_limites: bool  # false = ainda ninguém cadastrou limite (a tela avisa e não pinta nada)
-    itens: list[Linha]
+    coletas: list[Coleta]  # a mais nova primeiro
 
 
-class NovoResultado(BaseModel):
-    identificacao: str = Field(min_length=1, max_length=40)
+class BombaMarcada(BaseModel):
+    bomba: int = Field(ge=0, le=5)
+    swab: bool = False
+
+
+class NovaColeta(BaseModel):
     coletado_em: date
-    ct: float | None = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
-    bl: float | None = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
-    diluicao: int = Field(default=1, ge=1, le=100000)  # o Swab SRK usa; os tanquinhos ignoram
+    bombas: list[BombaMarcada] = Field(min_length=1, max_length=6)
     previa: bool = True  # true só mostra o que vai para o banco; false grava
 
 
-class Completar(BaseModel):
-    ct: float | None = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
-    bl: float | None = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
+Numero = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
+
+
+class Resultados(BaseModel):
+    ct48: float | None = Numero
+    bl72: float | None = Numero
+    bl120: float | None = Numero
 
 
 # --- leitura -----------------------------------------------------------------------------------------------------------
@@ -140,43 +158,41 @@ def _decimal(n: float | None) -> Decimal | None:
     return None if n is None else Decimal(str(n)).quantize(Decimal("0.01"))
 
 
-def _linha(qual: str, historico: Historico, id_: int | None, identificacao: str, dia: date, diluicao: int | None,
-           ct: Decimal | None, bl: Decimal | None, quem: str | None) -> Linha:
-    nome_da_acao = ANALISES[qual]["acao"]
-    s_ct = classificar(ct, limite_em(historico, "ct", "alerta", dia), limite_em(historico, "ct", "acao", dia))
-    s_bl = classificar(bl, limite_em(historico, "bl", "alerta", dia), limite_em(historico, "bl", "acao", dia))
-    geral = resumo([s_ct, s_bl])
-    return Linha(
-        id=id_, identificacao=identificacao, coletado_em=dia, diluicao=diluicao,
-        ct=None if ct is None else float(ct), bl=None if bl is None else float(bl),
-        ct_situacao=s_ct, bl_situacao=s_bl, situacao=geral, texto=_texto(geral, nome_da_acao), registrado_por=quem,
+def _bomba(hist_tanquinho: Historico, hist_swab: Historico, id_: int | None, bomba: int, swab: bool, dia: date,
+           ct48: Decimal | None, bl72: Decimal | None, bl120: Decimal | None) -> Bomba:
+    hist = hist_swab if swab else hist_tanquinho  # com Swab marcado valem os limites do Swab SRK
+    ct = lambda: (limite_em(hist, "ct", "alerta", dia), limite_em(hist, "ct", "acao", dia))  # noqa: E731
+    bl = lambda: (limite_em(hist, "bl", "alerta", dia), limite_em(hist, "bl", "acao", dia))  # noqa: E731
+    s_ct, s72, s120 = classificar(ct48, *ct()), classificar(bl72, *bl()), classificar(bl120, *bl())
+    geral = resumo([s_ct, s72, s120])
+    f = lambda d: None if d is None else float(d)  # noqa: E731
+    return Bomba(
+        id=id_, bomba=bomba, nome=f"Bomba {bomba}", lote=LOTES[bomba], swab=swab, ct48=f(ct48), bl72=f(bl72), bl120=f(bl120),
+        ct_situacao=s_ct, bl72_situacao=s72, bl120_situacao=s120, situacao=geral, texto=_texto(geral, swab),
     )
 
 
-def _lista(con: psycopg.Connection, qual: str, pessoa: PessoaLogada) -> Lista:
-    cfg = ANALISES[qual]
-    historico = limites_da_analise(con, cfg["limite"])
-    colunas = "t.id, t.identificacao, t.coletado_em, t.ct, t.bl, u.nome" + (", t.diluicao" if qual == "swab-srk" else "")
-    linhas = con.execute(
-        f"SELECT {colunas} FROM {cfg['tabela']} t LEFT JOIN usuarios u ON u.id = t.registrado_por "
-        "ORDER BY t.coletado_em DESC, t.id DESC LIMIT %s",
+def _lista(con: psycopg.Connection, pessoa: PessoaLogada) -> Lista:
+    h_t, h_s = limites_da_analise(con, "tanquinho"), limites_da_analise(con, "swab_srk")
+    coletas: dict[int, Coleta] = {}
+    for tid, dia, quem, bid, bomba, swab, c, b72, b120 in con.execute(
+        """
+        SELECT t.id, t.coletado_em, u.nome, b.id, b.bomba, b.swab, b.ct48, b.bl72, b.bl120
+        FROM (SELECT * FROM app.tanquinhos_fcoj ORDER BY coletado_em DESC, id DESC LIMIT %s) t
+        JOIN app.tanquinhos_bombas b ON b.tanquinho_id = t.id LEFT JOIN usuarios u ON u.id = t.registrado_por
+        ORDER BY t.coletado_em DESC, t.id DESC, b.bomba
+        """,
         (MAX_LINHAS,),
-    ).fetchall()
-    itens = [
-        _linha(qual, historico, r[0], r[1], r[2], r[6] if qual == "swab-srk" else None, r[3], r[4], r[5]) for r in linhas
-    ]
-    return Lista(
-        titulo=cfg["titulo"], nome_da_acao=cfg["acao"], pode_lancar=pode(pessoa.cargo, "registrar_analise"),
-        tem_limites=bool(historico), itens=itens,
-    )
+    ).fetchall():
+        coleta = coletas.setdefault(tid, Coleta(id=tid, coletado_em=dia, registrado_por=quem, bombas=[]))
+        coleta.bombas.append(_bomba(h_t, h_s, bid, bomba, swab, dia, c, b72, b120))
+    return Lista(pode_lancar=pode(pessoa.cargo, "registrar_analise"), tem_limites=bool(h_t or h_s), coletas=list(coletas.values()))
 
 
-@roteador.get("/{qual}", response_model=Lista)
-def ver(
-    qual: Qual, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
-) -> Lista:
+@roteador.get("/tanquinhos", response_model=Lista)
+def ver(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> Lista:
     _barrar_coletor(pessoa)
-    return _lista(con, qual, pessoa)
+    return _lista(con, pessoa)
 
 
 # --- registrar e completar ---------------------------------------------------------------------------------------------
@@ -190,62 +206,148 @@ def _conferir_data(con: psycopg.Connection, dia: date) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data da coleta está muito antiga. Confira o ano.")
 
 
-@roteador.post("/{qual}", response_model=Linha)
+@roteador.post("/tanquinhos", response_model=Coleta)
 def registrar(
-    qual: Qual,
-    pedido: NovoResultado,
+    pedido: NovaColeta,
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
-) -> Linha:
+) -> Coleta:
     _barrar_coletor(pessoa)
-    nome = pedido.identificacao.strip()
-    if not nome:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escreva a identificação da amostra.")
-    if pedido.ct is None and pedido.bl is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Preencha pelo menos um resultado (Contagem ou B.L).")
+    marcadas = sorted(pedido.bombas, key=lambda b: b.bomba)
+    if len({b.bomba for b in marcadas}) != len(marcadas):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Bomba repetida.")
     _conferir_data(con, pedido.coletado_em)
-    cfg = ANALISES[qual]
-    ct, bl = _decimal(pedido.ct), _decimal(pedido.bl)
-    id_ = None
+    h_t, h_s = limites_da_analise(con, "tanquinho"), limites_da_analise(con, "swab_srk")
+    ids: list[int | None] = [None] * len(marcadas)
+    tid = None
     if not pedido.previa:
-        if qual == "swab-srk":
-            id_ = con.execute(
-                "INSERT INTO app.swabs_srk_fcoj (identificacao, coletado_em, diluicao, ct, bl, registrado_por) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (nome, pedido.coletado_em, pedido.diluicao, ct, bl, pessoa.usuario_id),
+        tid = con.execute(
+            "INSERT INTO app.tanquinhos_fcoj (coletado_em, registrado_por) VALUES (%s, %s) RETURNING id",
+            (pedido.coletado_em, pessoa.usuario_id),
+        ).fetchone()[0]
+        ids = [
+            con.execute(
+                "INSERT INTO app.tanquinhos_bombas (tanquinho_id, bomba, swab) VALUES (%s, %s, %s) RETURNING id",
+                (tid, b.bomba, b.swab),
             ).fetchone()[0]
-        else:
-            id_ = con.execute(
-                f"INSERT INTO {cfg['tabela']} (identificacao, coletado_em, ct, bl, registrado_por) "
-                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                (nome, pedido.coletado_em, ct, bl, pessoa.usuario_id),
-            ).fetchone()[0]
-    return _linha(
-        qual, limites_da_analise(con, cfg["limite"]), id_, nome, pedido.coletado_em,
-        pedido.diluicao if qual == "swab-srk" else None, ct, bl, pessoa.nome,
+            for b in marcadas
+        ]
+    return Coleta(
+        id=tid, coletado_em=pedido.coletado_em, registrado_por=pessoa.nome,
+        bombas=[_bomba(h_t, h_s, i, b.bomba, b.swab, pedido.coletado_em, None, None, None) for i, b in zip(ids, marcadas)],
     )
 
 
-@roteador.put("/{qual}/{amostra_id}", response_model=Lista)
+@roteador.put("/tanquinhos/bombas/{bomba_id}", response_model=Lista)
 def completar(
-    qual: Qual,
-    amostra_id: int,
-    pedido: Completar,
+    bomba_id: int,
+    pedido: Resultados,
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Lista:
-    """Preenche o que ainda está vazio (Contagem ou B.L lido depois). Valor já gravado não se troca por aqui."""
+    """Preenche o que ainda está vazio (C.T 48h, B.L 72h ou B.L 120h lido depois). Valor já gravado não se troca por aqui."""
     _barrar_coletor(pessoa)
-    cfg = ANALISES[qual]
-    if pedido.ct is None and pedido.bl is None:
+    if pedido.ct48 is None and pedido.bl72 is None and pedido.bl120 is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Preencha o resultado que falta.")
-    atual = con.execute(f"SELECT ct, bl FROM {cfg['tabela']} WHERE id = %s FOR UPDATE", (amostra_id,)).fetchone()
+    atual = con.execute("SELECT ct48, bl72, bl120 FROM app.tanquinhos_bombas WHERE id = %s FOR UPDATE", (bomba_id,)).fetchone()
     if atual is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Amostra não encontrada.")
-    if (pedido.ct is not None and atual[0] is not None) or (pedido.bl is not None and atual[1] is not None):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bomba não encontrada.")
+    novos = (pedido.ct48, pedido.bl72, pedido.bl120)
+    if any(n is not None and a is not None for n, a in zip(novos, atual)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Esse resultado já foi registrado. Para trocar, peça a correção ao Admin.")
     con.execute(
-        f"UPDATE {cfg['tabela']} SET ct = coalesce(ct, %s), bl = coalesce(bl, %s) WHERE id = %s",
-        (_decimal(pedido.ct), _decimal(pedido.bl), amostra_id),
+        "UPDATE app.tanquinhos_bombas SET ct48 = coalesce(ct48, %s), bl72 = coalesce(bl72, %s), bl120 = coalesce(bl120, %s), "
+        "lido_por = %s, lido_em = clock_timestamp() WHERE id = %s",
+        (_decimal(pedido.ct48), _decimal(pedido.bl72), _decimal(pedido.bl120), pessoa.usuario_id, bomba_id),
     )
-    return _lista(con, qual, pessoa)
+    return _lista(con, pessoa)
+
+
+# --- laudo: "Laudo de Análises Microbiológicas – Recebimento", o mesmo modelo, em folhas próprias ----------------------
+
+
+def distribuir_bombas(con: psycopg.Connection) -> None:
+    """Põe nas folhas as linhas (bombas) que ainda não têm lugar. Uma coleta fica inteira na mesma folha e uma folha tem
+    uma data só (a mesma regra do recebimento); sem folha aberta com vaga, abre outra."""
+    con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (NOME_DO_LAUDO,))
+    novas: dict[tuple[date, int], list[int]] = {}
+    for dia, tid, bid in con.execute(
+        """
+        SELECT t.coletado_em, t.id, b.id FROM app.tanquinhos_bombas b JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
+        WHERE NOT EXISTS (SELECT 1 FROM app.tanquinhos_laudo x WHERE x.bomba_id = b.id)
+        ORDER BY t.coletado_em, t.id, b.bomba
+        """
+    ).fetchall():
+        novas.setdefault((dia, tid), []).append(bid)
+    if not novas:
+        return
+    folhas: dict[int, list] = {}  # id -> [linhas usadas, dia da folha (None = vazia)]
+    for pagina_id, usadas, primeiro, ultimo in con.execute(
+        """
+        SELECT p.id, count(x.bomba_id), min(t.coletado_em), max(t.coletado_em)
+        FROM app.paginas_laudo p LEFT JOIN app.tanquinhos_laudo x ON x.pagina_id = p.id
+        LEFT JOIN app.tanquinhos_bombas b ON b.id = x.bomba_id LEFT JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
+        WHERE p.laudo = %s AND p.impresso_em IS NULL AND p.excluida_em IS NULL GROUP BY p.id ORDER BY p.id
+        """,
+        (NOME_DO_LAUDO,),
+    ).fetchall():
+        folhas[pagina_id] = [usadas if primeiro == ultimo else TABELA.linhas, primeiro]
+    for (dia, _), ids in novas.items():
+        pagina = next((i for i, (usadas, dono) in folhas.items() if dono in (None, dia) and TABELA.linhas - usadas >= len(ids)), None)
+        if pagina is None:
+            pagina = con.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (NOME_DO_LAUDO,)).fetchone()[0]
+            folhas[pagina] = [0, dia]
+        folhas[pagina][0] += len(ids)
+        folhas[pagina][1] = dia
+        for bid in ids:
+            con.execute("INSERT INTO app.tanquinhos_laudo (bomba_id, pagina_id) VALUES (%s, %s)", (bid, pagina))
+
+
+def _numero(n: Decimal | None) -> str:
+    if n is None:
+        return ""
+    return str(int(n)) if n == int(n) else str(n.normalize()).replace(".", ",")
+
+
+def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
+    linhas = con.execute(
+        """
+        SELECT t.id, t.coletado_em, b.bomba, b.swab, b.ct48, b.bl72, b.bl120, coalesce(u.nome, cr.usuario)
+        FROM app.tanquinhos_laudo x JOIN app.tanquinhos_bombas b ON b.id = x.bomba_id JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
+        LEFT JOIN usuarios u ON u.id = t.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = t.registrado_por
+        WHERE x.pagina_id = %s ORDER BY t.coletado_em, t.id, b.bomba
+        """,
+        (pagina_id,),
+    ).fetchall()
+    celulas, anterior, analistas = [], None, []
+    for n, (tid, dia, bomba, swab, ct48, bl72, bl120, quem) in enumerate(linhas):
+        textos = [
+            "", "", "",  # Load, Fábrica e Item ficam em branco
+            LOTES[bomba],
+            dia.strftime("%d.%m.%y") if tid != anterior else "",  # a data só na primeira linha da coleta
+            _numero(ct48), _numero(bl72), _numero(bl120),
+            "SWAB" if swab else "",
+        ]
+        for i, texto in enumerate(textos):
+            celulas.append(TABELA.celula(texto, n, i, centro=i != 8, tamanho=8.5))
+        anterior = tid
+        nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
+        if nome and nome not in analistas:
+            analistas.append(nome)
+    if texto := nomes_laudo.no_pdf(con, NOME_DO_LAUDO, pagina_id, None, analistas):
+        x0, x1, topo, base = LINHA_DO_ANALISTA
+        celulas.append(laudos.Celula(texto, x0, x1, topo, base, centro=False, tamanho=12, fixo=True))
+    return laudos.preencher(modelo, _demonstracao, celulas)
+
+
+laudos.registrar(
+    laudos.Laudo(
+        nome=NOME_DO_LAUDO, titulo="Tanquinhos de FCOJ", modelo=MODELO_DO_RECEBIMENTO, capacidade=TABELA.linhas,
+        contar_sql="""
+            SELECT count(*), min(t.coletado_em), max(t.coletado_em)
+            FROM app.tanquinhos_laudo x JOIN app.tanquinhos_bombas b ON b.id = x.bomba_id
+            JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id WHERE x.pagina_id = %s
+        """,
+        gerar=_gerar_laudo, aceitar_modelo=modelo_deitado_valido, preparar=distribuir_bombas, traco=TABELA,
+    )
+)

@@ -2,57 +2,62 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
-import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
 import { formatar } from "../dados/formatos";
+import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
+import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
 /**
- * Tanquinhos de FCOJ (Contagem e B.L) e Swab SRK (C.T e B.L, diluição 1 por padrão): pedidos P18 e P19 (leva de 02/12).
- * No menu Análises FCOJ, junto do Recebimento e do Embarque FCOJ. Registrar passa pela prévia antes do Confirmar.
- * A cor vem da situação que a API calcula pelos limites cadastrados (Admin › Limites, com vigência); sem limite
- * cadastrado a linha fica sem cor e diz "Sem limite cadastrado". Toda a escrita na tela é por textContent (React).
+ * Tanquinhos de FCOJ (pedidos P18 e P19, correções de 02/12): no menu Análises FCOJ, com Recebimento e Embarque FCOJ.
+ * Botões Bomba 0 a 5 (como os pontos da Água do processo) e, embaixo de cada um, a opção "Swab" (o Swab SRK não é tela à
+ * parte). Resultados por bomba: C.T 48h, B.L 72h e B.L 120h, lidos em dias diferentes. A cor vem da situação que a API
+ * calcula pelos limites cadastrados (Admin › Limites, com vigência); sem limite cadastrado a linha fica sem cor e diz
+ * "Sem limite cadastrado". Todo texto vai para a tela pelo React (textContent), nunca como HTML.
  */
 
-type Qual = "tanquinhos" | "swab-srk";
 type Situacao = "sem_limite" | "ok" | "alerta" | "acao" | "pendente";
+type Campo = "ct48" | "bl72" | "bl120";
 
-interface Linha {
+interface Bomba {
   id: number | null;
-  identificacao: string;
-  coletado_em: string;
-  diluicao: number | null;
-  ct: number | null;
-  bl: number | null;
+  bomba: number;
+  nome: string;
+  lote: string;
+  swab: boolean;
+  ct48: number | null;
+  bl72: number | null;
+  bl120: number | null;
   ct_situacao: Situacao;
-  bl_situacao: Situacao;
+  bl72_situacao: Situacao;
+  bl120_situacao: Situacao;
   situacao: Situacao;
   texto: string;
+}
+
+interface Coleta {
+  id: number | null;
+  coletado_em: string;
   registrado_por: string | null;
+  bombas: Bomba[];
 }
 
 interface Lista {
-  titulo: string;
-  nome_da_acao: string;
   pode_lancar: boolean;
   tem_limites: boolean;
-  itens: Linha[];
+  coletas: Coleta[];
 }
 
-const TEXTOS: Record<Qual, { titulo: string; icone: string; cor: string; ct: string; descricao: string }> = {
-  tanquinhos: {
-    titulo: "Tanquinhos de FCOJ",
-    icone: "recebimento-fcoj",
-    cor: "fcoj",
-    ct: "Contagem",
-    descricao: "Contagem e B.L de cada tanquinho, com a situação pelo alerta e pela ação.",
-  },
-  "swab-srk": {
-    titulo: "Swab SRK",
-    icone: "embarque-fcoj",
-    cor: "embarque",
-    ct: "C.T",
-    descricao: "C.T e B.L de cada swab, com a diluição (1 por padrão) e a situação pelo alerta e pelo limite.",
-  },
-};
+export const ABAS_TANQUINHOS = [
+  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "resultados", rotulo: "Resultados" },
+  ABA_LAUDO,
+];
+
+const BOMBAS = [0, 1, 2, 3, 4, 5];
+const CAMPOS: { campo: Campo; rotulo: string; situacao: keyof Bomba }[] = [
+  { campo: "ct48", rotulo: "C.T 48h", situacao: "ct_situacao" },
+  { campo: "bl72", rotulo: "B.L 72h", situacao: "bl72_situacao" },
+  { campo: "bl120", rotulo: "B.L 120h", situacao: "bl120_situacao" },
+];
 
 export function classeDaSituacaoMicro(s: Situacao): string {
   if (s === "ok") return "etiqueta etiqueta-ok";
@@ -61,218 +66,242 @@ export function classeDaSituacaoMicro(s: Situacao): string {
   return "etiqueta etiqueta-neutra"; // sem limite ou sem resultado: nada de verde nem de vermelho
 }
 
-function hojeEmSaoPaulo(): string {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" })
-      .formatToParts(new Date())
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.year}-${p.month}-${p.day}`;
-}
-
-/** "12,5" ou "12.5" -> 12.5; vazio -> null; texto ou negativo -> undefined (inválido). */
-function numero(texto: string): number | null | undefined {
+/** "12,5" ou "12.5" -> 12.5; texto ou negativo -> undefined (inválido). */
+function numero(texto: string): number | undefined {
   const t = texto.trim().replace(",", ".");
-  if (t === "") return null;
   if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
   const n = Number(t);
   return Number.isFinite(n) ? n : undefined;
 }
 
-function mostrar(n: number | null): string {
-  return n === null ? "—" : String(n).replace(".", ",");
-}
+const mostrar = (n: number | null) => (n === null ? "—" : String(n).replace(".", ","));
 
-export default function FcojMicro({ qual }: { qual: Qual }) {
-  const t = TEXTOS[qual];
+function useTanquinhos() {
   const [lista, setLista] = useState<Lista | null>(null);
   const [erro, setErro] = useState("");
-  const [aviso, setAviso] = useState("");
-  const [identificacao, setIdentificacao] = useState("");
-  const [dia, setDia] = useState(hojeEmSaoPaulo);
-  const [ct, setCt] = useState("");
-  const [bl, setBl] = useState("");
-  const [diluicao, setDiluicao] = useState("1");
-  const [previa, setPrevia] = useState<Linha | null>(null);
-
   const carregar = useCallback(async () => {
     try {
-      setLista(await lerJson<Lista>(`/fcoj-micro/${qual}`));
+      setLista(await lerJson<Lista>("/fcoj-micro/tanquinhos"));
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar.");
     }
-  }, [qual]);
-
+  }, []);
   useEffect(() => {
     void carregar();
   }, [carregar]);
+  return { lista, setLista, erro, setErro, carregar };
+}
 
-  function corpo(previaDoServidor: boolean) {
-    const vct = numero(ct);
-    const vbl = numero(bl);
-    if (vct === undefined || vbl === undefined) throw new Error("Use só números, sem sinal de menos (ex.: 12 ou 12,5).");
-    if (vct === null && vbl === null) throw new Error(`Preencha ${t.ct} ou B.L.`);
-    const d = Number(diluicao);
-    if (qual === "swab-srk" && (!Number.isInteger(d) || d < 1)) throw new Error("A diluição é um número inteiro, 1 ou mais.");
-    return { identificacao: identificacao.trim(), coletado_em: dia, ct: vct, bl: vbl, diluicao: qual === "swab-srk" ? d : 1, previa: previaDoServidor };
+export default function Tanquinhos() {
+  const t = useTanquinhos();
+  return (
+    <AppDeAnalise
+      app="recebimento-fcoj"
+      sigla="TQ"
+      cor="fcoj"
+      titulo="Tanquinhos de FCOJ"
+      descricao="Bomba 0 a 5, com Swab opcional, C.T 48h, B.L 72h e B.L 120h, a situação pelo alerta e pela ação, e o laudo."
+      abas={ABAS_TANQUINHOS}
+    >
+      {(aba, irPara) => (
+        <>
+          {t.erro && (
+            <p className="mensagem-erro" role="alert">
+              {t.erro}
+            </p>
+          )}
+          {t.lista && !t.lista.tem_limites && aba !== "laudo" && (
+            <p className="texto-secundario">
+              Ainda não há limite cadastrado: os resultados aparecem sem cor. O Admin cadastra em Administração › Limites.
+            </p>
+          )}
+          {aba === "registrar" && (
+            <SoQuemGrava pode={!!t.lista?.pode_lancar}>
+              <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
+            </SoQuemGrava>
+          )}
+          {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
+          {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
+        </>
+      )}
+    </AppDeAnalise>
+  );
+}
+
+function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
+  const [dia, setDia] = useState(hojeEmSaoPaulo);
+  const [marcadas, setMarcadas] = useState<number[]>([]);
+  const [swab, setSwab] = useState<number[]>([]);
+  const [previa, setPrevia] = useState<Coleta | null>(null);
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  const corpo = (p: boolean) => ({ coletado_em: dia, bombas: marcadas.map((b) => ({ bomba: b, swab: swab.includes(b) })), previa: p });
+
+  function alternar(b: number) {
+    setPrevia(null);
+    if (marcadas.includes(b)) {
+      setMarcadas(marcadas.filter((x) => x !== b));
+      setSwab(swab.filter((x) => x !== b)); // sem a bomba, sem Swab
+    } else {
+      setMarcadas([...marcadas, b]);
+    }
   }
 
-  async function conferir(evento: FormEvent) {
-    evento.preventDefault();
+  async function conferir(e: FormEvent) {
+    e.preventDefault();
     setErro("");
-    setAviso("");
     try {
-      setPrevia(await enviarJson<Linha>(`/fcoj-micro/${qual}`, corpo(true)));
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível conferir.");
+      setPrevia(await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(true)));
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível conferir.");
     }
   }
 
   async function confirmar() {
+    setEnviando(true);
     setErro("");
     try {
-      await enviarJson<Linha>(`/fcoj-micro/${qual}`, corpo(false));
+      await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(false));
+      setMarcadas([]);
+      setSwab([]);
       setPrevia(null);
-      setIdentificacao("");
-      setCt("");
-      setBl("");
-      setDiluicao("1");
-      setAviso(`${t.titulo}: resultado registrado.`);
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível registrar.");
+      await aoGravar();
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível registrar.");
+    } finally {
+      setEnviando(false);
     }
   }
 
   return (
-    <section className="app-analise">
-      <CabecalhoDaPagina icone={t.icone} cor={t.cor} titulo={t.titulo} descricao={t.descricao} />
+    <form className="cartao" onSubmit={conferir} aria-label="Registrar Tanquinhos de FCOJ">
+      <h2>Registrar coleta</h2>
+      <div className="campo">
+        <label htmlFor="tanquinho-data">Data da coleta</label>
+        <CampoData id="tanquinho-data" value={dia} max={hojeEmSaoPaulo()} required onChange={(e) => { setDia(e.target.value); setPrevia(null); }} />
+      </div>
+      <p className="texto-secundario">Bombas coletadas (desmarque o que não foi coletado):</p>
+      <div className="botoes-tipo" role="group" aria-label="Bombas coletadas">
+        {BOMBAS.map((b) => (
+          <div key={b}>
+            <button type="button" className="botao-secundario botao-tipo" aria-pressed={marcadas.includes(b)} onClick={() => alternar(b)}>
+              Bomba {b}
+            </button>
+            <label className="campo-marcar">
+              <input
+                type="checkbox"
+                checked={swab.includes(b)}
+                disabled={!marcadas.includes(b)}
+                onChange={(e) => { setPrevia(null); setSwab(e.target.checked ? [...swab, b] : swab.filter((x) => x !== b)); }}
+              />
+              Swab<span className="so-leitor"> da bomba {b}</span>
+            </label>
+          </div>
+        ))}
+      </div>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
       )}
-      {aviso && <p role="status">{aviso}</p>}
-      {lista && !lista.tem_limites && (
-        <p className="texto-secundario" role="note">
-          Ainda não há limite cadastrado: os resultados aparecem sem cor. O Admin cadastra em Administração › Limites.
-        </p>
-      )}
-
-      {lista?.pode_lancar && (
-        <form className="cartao" onSubmit={conferir} aria-label={`Registrar ${t.titulo}`}>
-          <h2>Registrar resultado</h2>
-          <label className="campo">
-            Identificação da amostra
-            <input value={identificacao} maxLength={40} required onChange={(e) => { setIdentificacao(e.target.value); setPrevia(null); }} />
-          </label>
-          <div className="campo">
-            <label htmlFor="micro-data">Data da coleta</label>
-            <CampoData id="micro-data" value={dia} max={hojeEmSaoPaulo()} required onChange={(e) => { setDia(e.target.value); setPrevia(null); }} />
-          </div>
-          <label className="campo">
-            {t.ct}
-            <input inputMode="decimal" value={ct} onChange={(e) => { setCt(e.target.value); setPrevia(null); }} />
-          </label>
-          <label className="campo">
-            B.L
-            <input inputMode="decimal" value={bl} onChange={(e) => { setBl(e.target.value); setPrevia(null); }} />
-          </label>
-          {qual === "swab-srk" && (
-            <label className="campo">
-              Diluição
-              <input inputMode="numeric" value={diluicao} onChange={(e) => { setDiluicao(e.target.value); setPrevia(null); }} />
-            </label>
-          )}
-          {previa ? (
-            <div role="group" aria-label="Prévia do que vai para o banco">
-              <p>
-                <strong>{previa.identificacao}</strong> · {formatar(previa.coletado_em, "data")} · {t.ct} {mostrar(previa.ct)} · B.L {mostrar(previa.bl)}
-                {previa.diluicao !== null && ` · diluição ${previa.diluicao}`}
-              </p>
-              <p>
-                <span className={classeDaSituacaoMicro(previa.situacao)}>{previa.texto}</span>
-              </p>
-              <div className="botoes-lado">
-                <button type="button" className="botao" onClick={() => void confirmar()}>
-                  Confirmar
-                </button>
-                <button type="button" className="botao-secundario" onClick={() => setPrevia(null)}>
-                  Corrigir
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="submit" className="botao">
-              Conferir
+      {previa ? (
+        <div role="group" aria-label="Prévia do que vai para o banco">
+          <p>
+            Coleta de {formatar(previa.coletado_em, "data")}:{" "}
+            {previa.bombas.map((b) => `${b.nome}${b.swab ? " (Swab)" : ""}`).join(", ")}
+          </p>
+          <div className="botoes-lado">
+            <button type="button" className="botao" disabled={enviando} onClick={() => void confirmar()}>
+              Confirmar
             </button>
-          )}
-        </form>
-      )}
-
-      {lista && lista.itens.length === 0 && (
-        <div className="cartao">
-          <p>Nenhum resultado registrado ainda.</p>
+            <button type="button" className="botao-secundario" onClick={() => setPrevia(null)}>
+              Corrigir
+            </button>
+          </div>
         </div>
+      ) : (
+        <button type="submit" className="botao botao-principal" disabled={marcadas.length === 0}>
+          Conferir
+        </button>
       )}
-      {lista && lista.itens.length > 0 && (
-        <div className="cartao">
-          <h2>Resultados</h2>
+    </form>
+  );
+}
+
+function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => Promise<void>; aoErro: (m: string) => void }) {
+  if (lista.coletas.length === 0) {
+    return (
+      <div className="cartao">
+        <p>Nenhuma coleta registrada ainda.</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {lista.coletas.map((c) => (
+        <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
+          <h2>Coleta de {formatar(c.coletado_em, "data")}</h2>
           <div className="tabela-rolavel">
             <table className="tabela-dados">
               <thead>
                 <tr>
-                  <th>Data</th>
-                  <th>Amostra</th>
-                  {qual === "swab-srk" && <th>Diluição</th>}
-                  <th>{t.ct}</th>
-                  <th>B.L</th>
+                  <th>Bomba</th>
+                  {CAMPOS.map((x) => (
+                    <th key={x.campo}>{x.rotulo}</th>
+                  ))}
                   <th>Situação</th>
                 </tr>
               </thead>
               <tbody>
-                {lista.itens.map((l) => (
-                  <tr key={l.id ?? l.identificacao}>
-                    <td>{formatar(l.coletado_em, "data")}</td>
-                    <td>{l.identificacao}</td>
-                    {qual === "swab-srk" && <td>{l.diluicao}</td>}
+                {c.bombas.map((b) => (
+                  <tr key={b.id ?? b.bomba}>
                     <td>
-                      {l.ct !== null ? <span className={classeDaSituacaoMicro(l.ct_situacao)}>{mostrar(l.ct)}</span> : lista.pode_lancar && l.id !== null ? <Completar qual={qual} id={l.id} campo="ct" rotulo={t.ct} aoSalvar={carregar} aoErro={setErro} /> : "—"}
+                      {b.nome}
+                      {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
                     </td>
+                    {CAMPOS.map((x) => (
+                      <td key={x.campo}>
+                        {b[x.campo] !== null ? (
+                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo])}</span>
+                        ) : lista.pode_lancar && b.id !== null ? (
+                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ))}
                     <td>
-                      {l.bl !== null ? <span className={classeDaSituacaoMicro(l.bl_situacao)}>{mostrar(l.bl)}</span> : lista.pode_lancar && l.id !== null ? <Completar qual={qual} id={l.id} campo="bl" rotulo="B.L" aoSalvar={carregar} aoErro={setErro} /> : "—"}
-                    </td>
-                    <td>
-                      <span className={classeDaSituacaoMicro(l.situacao)}>{l.texto}</span>
+                      <span className={classeDaSituacaoMicro(b.situacao)}>{b.texto}</span>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-    </section>
+        </section>
+      ))}
+    </>
   );
 }
 
-/** O resultado que ainda não foi lido (Contagem/C.T ou B.L): digita e salva só o que estava vazio. */
+/** O resultado que ainda não foi lido: digita e salva só o que estava vazio. */
 function Completar({
-  qual, id, campo, rotulo, aoSalvar, aoErro,
+  id, campo, rotulo, nome, aoSalvar, aoErro,
 }: {
-  qual: Qual; id: number; campo: "ct" | "bl"; rotulo: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
+  id: number; campo: Campo; rotulo: string; nome: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
 }) {
   const [valor, setValor] = useState("");
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     const n = numero(valor);
-    if (n === undefined || n === null) {
+    if (n === undefined) {
       aoErro("Use só números, sem sinal de menos (ex.: 12 ou 12,5).");
       return;
     }
     try {
-      await enviarJson(`/fcoj-micro/${qual}/${id}`, { [campo]: n }, "PUT");
+      await enviarJson(`/fcoj-micro/tanquinhos/bombas/${id}`, { [campo]: n }, "PUT");
       aoErro("");
       await aoSalvar();
     } catch (e) {
@@ -280,8 +309,8 @@ function Completar({
     }
   }
   return (
-    <form onSubmit={salvar} aria-label={`Completar ${rotulo} da amostra ${id}`} className="botoes-lado">
-      <input aria-label={`${rotulo} da amostra ${id}`} inputMode="decimal" size={6} value={valor} onChange={(e) => setValor(e.target.value)} />
+    <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
+      <input aria-label={`${rotulo} da ${nome}`} inputMode="decimal" size={6} value={valor} onChange={(e) => setValor(e.target.value)} />
       <button type="submit" className="botao-secundario">
         Salvar
       </button>
