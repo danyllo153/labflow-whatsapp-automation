@@ -2,14 +2,14 @@ import { CampoData } from "../componentes/CampoData";
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina } from "../componentes/CabecalhoDaPagina";
-import { enviarArquivo, lerJson } from "../api";
+import { enviarArquivo, enviarJson, lerJson } from "../api";
 import { AVISO_FOLHA_FINALIZADA, LinhaDeCorrecao } from "../componentes/BotaoCorrigir";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../componentes/BotaoExcluir";
 import { useSessao } from "../sessao";
 import { dm } from "../componentes/SeletorDeDias";
 import { CartaoDeCaixa, LegendaDeCaixas, type DadosDoCartao } from "../componentes/CartaoDeCaixa";
 import { AcoesDeDescarte, BagsDaCaixa, ConfigurarFaixas } from "./ArquivoCaixas";
-import { hojeEmSaoPaulo, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
+import { hojeEmSaoPaulo, mensagem, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
 import LaudoEsterilizacao, { IconeAcao } from "./LaudoEsterilizacao";
 
 // Os laudos da contra-amostra (26/10), como o papel: a folha impressa fecha com o traço nas linhas vazias.
@@ -29,7 +29,7 @@ const LAUDO_CONTRA_RECEBIMENTO = {
 };
 
 /**
- * Arquivo de contra-amostras (PB21, migration 105 do bot; spec 11): as caixas de navio, do recebimento (121 a 153) e dos
+ * Arquivo de contra-amostras (PB21, migration 105 do bot; spec 11): as caixas de navio, do recebimento (as faixas vêm do Admin › Faixas) e dos
  * tanques de terra (caixa = número do tanque), o que tem em cada uma e quando vence. O vencido fica em vermelho (ninguém é
  * avisado). Arquivar o recebimento e descartar usam as mesmas funções do bot, com a prévia e um Confirmar.
  */
@@ -52,6 +52,7 @@ export interface Caixa {
   inicio_fixado?: boolean;
   da_planilha?: boolean; // veio da planilha (carga inicial): o laudo é o PDF pronto que se sobe nela (01/11)
   laudo_pdf?: boolean; // já tem o PDF do laudo
+  pendentes?: number; // bags, potes e FCOJ que ainda esperam alguém marcar "Arquivado" (P03, 02/12)
 }
 
 interface Arquivo {
@@ -74,6 +75,9 @@ interface Item {
   situacao: "Arquivado" | "Vencido" | "Descartado";
   descartado_em: string | null;
   ref_id: number | null;
+  pendente_arquivar?: boolean; // bag, pote e FCOJ só contam como arquivados depois que alguém marca
+  arquivado_por?: string | null;
+  arquivado_em?: string | null;
 }
 
 // o que cada item da caixa é na Lixeira (o laudo de FCOJ do navio nasce do embarque, que não se exclui por aqui)
@@ -256,6 +260,22 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
   const [avisoDaFolha, setAvisoDaFolha] = useState("");
   const [versao, setVersao] = useState(0);
   const recarregarCaixa = () => (setVersao((v) => v + 1), aoMudar());
+  const [erroMarca, setErroMarca] = useState("");
+  const [marcando, setMarcando] = useState(false);
+
+  /** "Arquivado" só quando a pessoa marca: grava quem e quando (P03). Sem prévia: é um clique de conferência. */
+  async function marcar(url: string, corpo: Record<string, unknown>) {
+    setMarcando(true);
+    setErroMarca("");
+    try {
+      await enviarJson(url, corpo);
+      recarregarCaixa();
+    } catch (e) {
+      setErroMarca(mensagem(e, "Não foi possível marcar como arquivado."));
+    } finally {
+      setMarcando(false);
+    }
+  }
 
   useEffect(() => {
     let vivo = true;
@@ -315,6 +335,12 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
           <dt>{caixa.tipo === "navio" ? "Descarte da caixa" : "Próximo descarte"}</dt>
           <dd>{dataBr(caixa.descarte_em)}</dd>
         </div>
+        {!!caixa.pendentes && (
+          <div>
+            <dt>Pendentes para arquivar</dt>
+            <dd>{caixa.pendentes}</dd>
+          </div>
+        )}
       </dl>
       {caixa.tipo === "navio" && caixa.navio && <DataInicialDoNavio caixa={caixa} pode={pode} aoMudar={aoMudar} />}
       {erro && <p className="mensagem-erro">{erro}</p>}
@@ -348,9 +374,25 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
                   <td>{i.quantidade ?? "-"}</td>
                   <td>{dataBr(i.data_ref)}</td>
                   <td>{dataBr(i.data_descarte)}</td>
-                  <td>{i.situacao === "Descartado" && i.descartado_em ? `Descartado em ${i.descartado_em}` : i.situacao}</td>
+                  <td>
+                    {i.situacao === "Descartado" && i.descartado_em ? `Descartado em ${i.descartado_em}` : i.situacao}
+                    {i.pendente_arquivar && i.situacao !== "Descartado" && (
+                      <>
+                        {" "}
+                        <span className="etiqueta etiqueta-pendente">Pendente para arquivar</span>
+                      </>
+                    )}
+                    {i.situacao !== "Descartado" && !i.pendente_arquivar && i.arquivado_em && (
+                      <span className="texto-secundario"> · arquivado {i.arquivado_por ? `por ${i.arquivado_por} ` : ""}em {i.arquivado_em}</span>
+                    )}
+                  </td>
                   {pode && (
                     <td className="acoes-celula">
+                      {i.pendente_arquivar && i.situacao !== "Descartado" && i.ref_id !== null && (
+                        <button type="button" className="link-botao" disabled={marcando} aria-label={`Marcar como arquivado o item ${i.descricao}`} onClick={() => void marcar("/arquivo/marcar-arquivado", { item: i.item, ref_id: i.ref_id })}>
+                          Marcar arquivado
+                        </button>
+                      )}
                       {i.item === "recebimento" && i.ref_id !== null && (
                         <button type="button" className="link-botao link-excluir" aria-label={`Corrigir o item ${i.descricao}`} onClick={() => (setAvisoDaFolha(""), setCorrigindo(n))}>
                           Corrigir
@@ -367,7 +409,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
                     id={i.ref_id}
                     oQue={`o item ${i.descricao}`}
                     campos={[
-                      { chave: "caixa", rotulo: "Caixa (121 a 153)", valor: String(caixa.numero), tipo: "number" },
+                      { chave: "caixa", rotulo: "Caixa (das faixas do recebimento)", valor: String(caixa.numero), tipo: "number" },
                       { chave: "data_arquivada", rotulo: "Arquivado em", valor: i.data_ref ?? "", tipo: "date" },
                     ]}
                     aoCorrigir={(r, enviados) => {
@@ -395,7 +437,17 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
           </table>
         </div>
       )}
+      {erroMarca && (
+        <p className="mensagem-erro" role="alert">
+          {erroMarca}
+        </p>
+      )}
       <div className="botoes-lado acoes-caixa">
+        {pode && !!caixa.pendentes && (
+          <button type="button" className="botao botao-principal" disabled={marcando} onClick={() => void marcar("/arquivo/marcar-caixa", { tipo: caixa.tipo, numero: caixa.numero })}>
+            Marcar tudo como arquivado
+          </button>
+        )}
         {pode && caixa.situacao === "Vencida" && !g.previa && (
           <button type="button" className="botao botao-principal" disabled={g.enviando} onClick={() => void g.ver({ tipo: caixa.tipo, numero: caixa.numero })}>
             Descartar o que venceu

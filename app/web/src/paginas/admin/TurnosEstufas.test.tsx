@@ -87,6 +87,19 @@ describe("Admin → Turnos e estufas (APP-028)", () => {
     expect(within(grupo).getByText(/Coliformes demais fábricas/)).toHaveTextContent("sex");
   });
 
+  it("o botão do turno clicado fica selecionado (azul, como os outros seletores)", async () => {
+    abrir();
+    const grupo = await screen.findByRole("group", { name: "Atividades fixas" });
+    const manha = within(grupo).getByRole("button", { name: "Manhã" });
+    const madrugada = within(grupo).getByRole("button", { name: "Madrugada" });
+    expect(manha).toHaveAttribute("aria-pressed", "true");
+    expect(manha).toHaveClass("botao-tipo");
+    await userEvent.click(madrugada);
+    expect(madrugada).toHaveAttribute("aria-pressed", "true");
+    expect(madrugada).toHaveClass("botao-tipo");
+    expect(manha).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("adiciona atividade, desativa, sobe e edita", async () => {
     const api = abrir({
       "POST /admin/turnos/atividades": () => ({ status: 201, corpo: BASE }),
