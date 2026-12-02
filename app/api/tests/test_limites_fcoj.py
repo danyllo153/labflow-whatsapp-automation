@@ -45,7 +45,7 @@ def _situacao(cliente, dia: str, ct48: float) -> str:
 
 
 def _gravar(cliente, **campos):
-    corpo = {"analise": "tanquinho", "parametro": "ct", "vigencia": "2026-12-01", "alerta": 10, "acao": 20, **campos}
+    corpo = {"analise": "tanquinho", "parametro": "ct", "vigencia": "2026-12-01", "alerta": 7, "acao": 13, **campos}
     return cliente.put("/admin/limites", json=corpo)
 
 
@@ -75,43 +75,43 @@ def test_gravar_cria_o_limite_vigente_e_ele_vale_na_tela_de_resultados(cliente, 
     r = _gravar(cliente)
     assert r.status_code == 200, r.text
     alerta = _nivel(r.json(), "tanquinho", "ct", "alerta")["vigente"]
-    assert (alerta["valor"], alerta["vigencia"]) == (10, "2026-12-01") and alerta["criado_por"]
-    assert _nivel(r.json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 20
+    assert (alerta["valor"], alerta["vigencia"]) == (7, "2026-12-01") and alerta["criado_por"]
+    assert _nivel(r.json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 13
     assert _nivel(r.json(), "swab_srk", "ct", "alerta")["vigente"] is None  # a outra análise não muda
-    assert [_situacao(cliente, "2026-12-02", ct) for ct in (5, 15, 25)] == ["ok", "alerta", "acao"]
+    assert [_situacao(cliente, "2026-12-02", ct) for ct in (5, 10, 21)] == ["ok", "alerta", "acao"]
 
 
 def test_valor_novo_vale_da_vigencia_e_o_antigo_fica_no_historico(cliente, logado):
     logado()
-    _gravar(cliente, vigencia="2026-01-01", alerta=10, acao=20)
-    r = _gravar(cliente, vigencia="2026-12-02", alerta=50, acao=90)
+    _gravar(cliente, vigencia="2026-01-01", alerta=7, acao=13)
+    r = _gravar(cliente, vigencia="2026-12-02", alerta=47, acao=91)
     nivel = _nivel(r.json(), "tanquinho", "ct", "alerta")
-    assert nivel["vigente"]["valor"] == 50
-    assert [(h["valor"], h["vigencia"]) for h in nivel["historico"]] == [(50, "2026-12-02"), (10, "2026-01-01")]
+    assert nivel["vigente"]["valor"] == 47
+    assert [(h["valor"], h["vigencia"]) for h in nivel["historico"]] == [(47, "2026-12-02"), (7, "2026-01-01")]
     # uma coleta de antes da nova vigência continua avaliada pelo valor antigo
-    assert _situacao(cliente, "2026-06-01", 30) == "acao"
-    assert _situacao(cliente, "2026-12-02", 30) == "ok"
+    assert _situacao(cliente, "2026-06-01", 31) == "acao"
+    assert _situacao(cliente, "2026-12-02", 31) == "ok"
 
 
 def test_vigencia_futura_ainda_nao_vale_hoje(cliente, logado):
     logado()
-    _gravar(cliente, vigencia="2026-01-01", alerta=10, acao=20)
-    r = _gravar(cliente, vigencia="2027-01-01", alerta=100, acao=200)
+    _gravar(cliente, vigencia="2026-01-01", alerta=7, acao=13)
+    r = _gravar(cliente, vigencia="2027-01-01", alerta=113, acao=211)
     nivel = _nivel(r.json(), "tanquinho", "ct", "alerta")
-    assert nivel["vigente"]["valor"] == 10 and len(nivel["historico"]) == 2
+    assert nivel["vigente"]["valor"] == 7 and len(nivel["historico"]) == 2
 
 
 def test_mesma_vigencia_e_recusada_com_409_e_nada_e_sobrescrito(cliente, logado):
     logado()
-    _gravar(cliente, alerta=10, acao=20)
-    r = _gravar(cliente, alerta=12, acao=24)
+    _gravar(cliente, alerta=7, acao=13)
+    r = _gravar(cliente, alerta=9, acao=17)
     assert r.status_code == 409 and "use outra data" in r.json()["detail"]
     nivel = _nivel(cliente.get("/admin/limites").json(), "tanquinho", "ct", "alerta")
-    assert nivel["vigente"]["valor"] == 10 and len(nivel["historico"]) == 1
+    assert nivel["vigente"]["valor"] == 7 and len(nivel["historico"]) == 1
     # só um dos níveis repetido também recusa, e o outro nível não é gravado pela metade
-    assert _gravar(cliente, alerta=None, acao=30).status_code == 409
-    assert _nivel(cliente.get("/admin/limites").json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 20
-    assert _gravar(cliente, vigencia="2026-12-02", alerta=12, acao=24).status_code == 200  # outra data vale
+    assert _gravar(cliente, alerta=None, acao=41).status_code == 409
+    assert _nivel(cliente.get("/admin/limites").json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 13
+    assert _gravar(cliente, vigencia="2026-12-02", alerta=9, acao=17).status_code == 200  # outra data vale
 
 
 def test_pode_gravar_so_o_alerta_ou_so_a_acao(cliente, logado):
@@ -124,7 +124,7 @@ def test_pode_gravar_so_o_alerta_ou_so_a_acao(cliente, logado):
 
 @pytest.mark.parametrize(
     "campos",
-    [{"alerta": -1}, {"acao": -0.01}, {"alerta": "abc"}, {"alerta": None, "acao": None}, {"alerta": 30, "acao": 20},
+    [{"alerta": -1}, {"acao": -0.01}, {"alerta": "abc"}, {"alerta": None, "acao": None}, {"alerta": 41, "acao": 13},
      {"vigencia": "2019-12-31"}, {"vigencia": "2028-01-01"}, {"vigencia": "ontem"}, {"alerta": 1e12}, {"analise": "outra"},
      {"parametro": "ph"}],
 )
@@ -137,8 +137,8 @@ def test_entradas_invalidas_sao_recusadas_e_nada_e_gravado(cliente, logado, camp
 
 def test_acao_menor_que_o_alerta_vigente_tambem_e_recusada(cliente, logado):
     logado()
-    _gravar(cliente, alerta=50, acao=80)
-    assert _gravar(cliente, alerta=None, acao=40, vigencia="2026-12-02").status_code == 422
+    _gravar(cliente, alerta=47, acao=91)
+    assert _gravar(cliente, alerta=None, acao=41, vigencia="2026-12-02").status_code == 422
 
 
 def test_valor_decimal_e_aceito_e_so_com_duas_casas(cliente, logado):

@@ -52,18 +52,18 @@ def limites(conexao):
 
 
 def test_classificar_abaixo_do_alerta_entre_alerta_e_acao_e_acima():
-    assert classificar(D(5), D(10), D(20)) == "ok"
-    assert classificar(D(10), D(10), D(20)) == "ok"  # igual não passa
-    assert classificar(D(15), D(10), D(20)) == "alerta"
-    assert classificar(D(20), D(10), D(20)) == "alerta"
-    assert classificar(D("20.01"), D(10), D(20)) == "acao"
+    assert classificar(D(5), D(7), D(13)) == "ok"
+    assert classificar(D(7), D(7), D(13)) == "ok"  # igual não passa
+    assert classificar(D(11), D(7), D(13)) == "alerta"
+    assert classificar(D(13), D(7), D(13)) == "alerta"
+    assert classificar(D("13.01"), D(7), D(13)) == "acao"
 
 
 def test_sem_limite_nao_pinta_e_sem_resultado_fica_pendente():
     assert classificar(D(999), None, None) == "sem_limite"
-    assert classificar(None, D(10), D(20)) == "pendente"
-    assert classificar(D(15), None, D(20)) == "ok"  # só a ação cadastrada
-    assert classificar(D(25), None, D(20)) == "acao"
+    assert classificar(None, D(7), D(13)) == "pendente"
+    assert classificar(D(11), None, D(13)) == "ok"  # só a ação cadastrada
+    assert classificar(D(21), None, D(13)) == "acao"
 
 
 def test_resumo_da_linha_e_o_pior_dos_parametros():
@@ -74,10 +74,10 @@ def test_resumo_da_linha_e_o_pior_dos_parametros():
 
 
 def test_limite_vale_da_vigencia_em_diante_e_o_antigo_fica_no_historico():
-    hist = {("ct", "alerta"): [(date(2026, 1, 1), D(10)), (date(2026, 6, 1), D(30))]}
+    hist = {("ct", "alerta"): [(date(2026, 1, 1), D(7)), (date(2026, 6, 1), D(47))]}
     assert limite_em(hist, "ct", "alerta", date(2025, 12, 31)) is None
-    assert limite_em(hist, "ct", "alerta", date(2026, 5, 31)) == D(10)
-    assert limite_em(hist, "ct", "alerta", date(2026, 6, 1)) == D(30)
+    assert limite_em(hist, "ct", "alerta", date(2026, 5, 31)) == D(7)
+    assert limite_em(hist, "ct", "alerta", date(2026, 6, 1)) == D(47)
     assert limite_em(hist, "bl", "alerta", date(2026, 6, 1)) is None
 
 
@@ -114,12 +114,12 @@ def test_sem_limite_cadastrado_nao_pinta_nem_de_verde_nem_de_vermelho(cliente, l
 
 
 def test_tanquinho_abaixo_do_alerta_entre_alerta_e_acao_e_acima(cliente, logado, limites):
-    limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200, ("bl", "alerta"): 10, ("bl", "acao"): 20})
+    limites("tanquinho", {("ct", "alerta"): 47, ("ct", "acao"): 91, ("bl", "alerta"): 7, ("bl", "acao"): 13})
     logado()
     ids = [b["id"] for b in _coleta(cliente, [(0, False), (1, False), (2, False)]).json()["bombas"]]
-    _resultados(cliente, ids[0], ct48=50, bl72=5)
-    _resultados(cliente, ids[1], ct48=150, bl72=5)
-    lista = _resultados(cliente, ids[2], ct48=150, bl72=5, bl120=21).json()
+    _resultados(cliente, ids[0], ct48=40, bl72=5)
+    _resultados(cliente, ids[1], ct48=60, bl72=5)
+    lista = _resultados(cliente, ids[2], ct48=60, bl72=5, bl120=21).json()
     b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
     assert b[0]["situacao"] == "ok"
     assert b[1]["situacao"] == "alerta" and b[1]["ct_situacao"] == "alerta" and b[1]["bl72_situacao"] == "ok"
@@ -127,25 +127,25 @@ def test_tanquinho_abaixo_do_alerta_entre_alerta_e_acao_e_acima(cliente, logado,
 
 
 def test_com_swab_marcado_valem_os_limites_do_swab_srk(cliente, logado, limites):
-    limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200})
-    limites("swab_srk", {("ct", "alerta"): 10, ("ct", "acao"): 20})
+    limites("tanquinho", {("ct", "alerta"): 47, ("ct", "acao"): 91})
+    limites("swab_srk", {("ct", "alerta"): 7, ("ct", "acao"): 13})
     logado()
     ids = [b["id"] for b in _coleta(cliente, [(0, False), (1, True)]).json()["bombas"]]
-    _resultados(cliente, ids[0], ct48=30)
-    lista = _resultados(cliente, ids[1], ct48=30).json()
+    _resultados(cliente, ids[0], ct48=21)
+    lista = _resultados(cliente, ids[1], ct48=21).json()
     b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
-    assert b[0]["situacao"] == "ok"  # 30 está abaixo do alerta do tanquinho
+    assert b[0]["situacao"] == "ok"  # 21 está abaixo do alerta do tanquinho
     assert b[1]["situacao"] == "acao" and b[1]["texto"] == "Passou do limite"  # e acima do limite do Swab SRK
 
 
 def test_a_vigencia_vale_pela_data_da_coleta(cliente, logado, limites):
-    limites("tanquinho", {("ct", "alerta"): 100, ("ct", "acao"): 200}, "2026-01-01")
-    limites("tanquinho", {("ct", "alerta"): 400, ("ct", "acao"): 800}, "2026-11-15")
+    limites("tanquinho", {("ct", "alerta"): 47, ("ct", "acao"): 91}, "2026-01-01")
+    limites("tanquinho", {("ct", "alerta"): 371, ("ct", "acao"): 733}, "2026-11-15")
     logado()
     velha = _coleta(cliente, [(0, False)], dia="2026-11-01").json()["bombas"][0]["id"]
     nova = _coleta(cliente, [(0, False)], dia="2026-11-20").json()["bombas"][0]["id"]
-    _resultados(cliente, velha, ct48=300)
-    lista = _resultados(cliente, nova, ct48=300).json()
+    _resultados(cliente, velha, ct48=301)
+    lista = _resultados(cliente, nova, ct48=301).json()
     por_dia = {c["coletado_em"]: c["bombas"][0]["situacao"] for c in lista["coletas"]}
     assert por_dia == {"2026-11-01": "acao", "2026-11-20": "ok"}
 
@@ -234,15 +234,15 @@ def test_laudo_uma_data_por_folha_e_coleta_inteira_na_mesma_folha(cliente, logad
 
 
 def test_nao_ha_fator_de_diluicao_o_valor_digitado_e_o_do_laudo_e_o_comparado_ao_limite(cliente, logado, limites):
-    limites("swab_srk", {("ct", "acao"): 2})
-    limites("tanquinho", {("ct", "acao"): 20})
+    limites("swab_srk", {("ct", "acao"): 7})
+    limites("tanquinho", {("ct", "acao"): 47})
     logado()
     c = _coleta(cliente, [(0, False), (1, True)]).json()
     _resultados(cliente, c["bombas"][0]["id"], ct48=20, bl72=20, bl120=20)
     lista = _resultados(cliente, c["bombas"][1]["id"], ct48=2, bl72=2, bl120=2).json()
     b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
     assert (b[0]["ct48"], b[1]["ct48"]) == (20, 2)  # nada de ×10 ou outro fator
-    assert (b[0]["ct_situacao"], b[1]["ct_situacao"]) == ("ok", "ok")  # igual ao limite não passa
+    assert (b[0]["ct_situacao"], b[1]["ct_situacao"]) == ("ok", "ok")  # abaixo do limite
     _, texto = _pdf_do_laudo(cliente)
     celulas = texto.splitlines()
     celulas = celulas[celulas.index("B Ø"):]
