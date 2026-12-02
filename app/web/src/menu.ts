@@ -23,5 +23,6 @@ export const MENU: ItemDoMenu[] = [
   { caminho: "/admin/turnos", rotulo: "Turnos e estufas", pronto: true, pode: "configurar_turnos", soNoMenuLateral: true },
   { caminho: "/admin/coletas-excluidas", rotulo: "Coletas excluídas", pronto: true, pode: "configurar_turnos", soNoMenuLateral: true },
   { caminho: "/admin/lixeira", rotulo: "Lixeira", pronto: true, pode: "usar_lixeira", soNoMenuLateral: true },
+  { caminho: "/admin/limites", rotulo: "Limites", pronto: true, pode: "configurar_turnos", soNoMenuLateral: true },
   { caminho: "/admin/pessoas", rotulo: "Pessoas", pronto: true, pode: "gerenciar_pessoas", soNoMenuLateral: true },
 ];
