@@ -1,0 +1,36 @@
+
+NAVIO EXEMPLO 999
+DATA: 05/01/2027
+REVISÃO: 2
+
+11
+
+9C          900 ton      L08
+Load: 90.001     item: 2001
+Origem: ORI     TT: 11
+Destino: DESTINO-A    FASE 1
+
+8C    2.000 ton           L07
+Load: 90.002 / 90.003       item: 2002
+Origem: ORI         TT: 12
+Destino: DESTINO-B      FASE 1
+
+2P   1.200 ton
+2S   1.200 ton        Load: 90.011     item: 129
+Load: 90.012       TT: 36
+Destino: DESTINO-A    FASE 1
+Destino: DESTINO-A    FASE 2
+
+3P   1.200 ton
+Load: 90.021       item: 129
+      TT: 35
+Destino: DESTINO-B    FASE 3
+3S   1.200 ton
+Load: 90.022       item: 129
+      TT: 35
+Destino: DESTINO-B    FASE 4
+
+1C     2.400 ton
+Load: 90.031         item: 129
+        TT: 37
+Destino: DESTINO-A      FASE 1

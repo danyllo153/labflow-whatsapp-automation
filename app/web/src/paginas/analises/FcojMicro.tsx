@@ -4,6 +4,7 @@ import { enviarJson, lerJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import { formatar } from "../dados/formatos";
 import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
+import ImportarBombas from "./ImportarBombas";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
 /**
@@ -26,6 +27,10 @@ interface Bomba {
   ct48: number | null;
   bl72: number | null;
   bl120: number | null;
+  ct48_sinal?: string | null; // "<" ou ">": só nas importadas da planilha
+  bl72_sinal?: string | null;
+  bl120_sinal?: string | null;
+  importada?: boolean;
   ct_situacao: Situacao;
   bl72_situacao: Situacao;
   bl120_situacao: Situacao;
@@ -42,6 +47,7 @@ interface Coleta {
 
 interface Lista {
   pode_lancar: boolean;
+  pode_exportar?: boolean;
   tem_limites: boolean;
   coletas: Coleta[];
 }
@@ -74,7 +80,7 @@ function numero(texto: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-const mostrar = (n: number | null) => (n === null ? "—" : String(n).replace(".", ","));
+const mostrar = (n: number | null, sinal?: string | null) => (n === null ? "—" : `${sinal ?? ""}${String(n).replace(".", ",")}`);
 
 function useTanquinhos() {
   const [lista, setLista] = useState<Lista | null>(null);
@@ -121,6 +127,8 @@ export default function Tanquinhos() {
               <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
             </SoQuemGrava>
           )}
+          {(aba === "registrar" || aba === "resultados") && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
+          {aba === "resultados" && t.lista?.pode_exportar && <Exportar />}
           {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
           {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
         </>
@@ -213,7 +221,7 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
             {previa.bombas.map((b) => `${b.nome}${b.swab ? " (Swab)" : ""}`).join(", ")}
           </p>
           <div className="botoes-lado">
-            <button type="button" className="botao" disabled={enviando} onClick={() => void confirmar()}>
+            <button type="button" className="botao botao-principal" disabled={enviando} onClick={() => void confirmar()}>
               Confirmar
             </button>
             <button type="button" className="botao-secundario" onClick={() => setPrevia(null)}>
@@ -227,6 +235,28 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
         </button>
       )}
     </form>
+  );
+}
+
+/** Exportar Excel no padrão da planilha das bombas do laboratório (uma aba por mês), no período escolhido. */
+function Exportar() {
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const consulta = new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) }).toString();
+  return (
+    <div className="cartao botoes-lado" role="group" aria-label="Exportar bombas">
+      <div className="campo">
+        <label htmlFor="bombas-de">De</label>
+        <CampoData id="bombas-de" value={de} max={ate || hojeEmSaoPaulo()} onChange={(e) => setDe(e.target.value)} />
+      </div>
+      <div className="campo">
+        <label htmlFor="bombas-ate">Até</label>
+        <CampoData id="bombas-ate" value={ate} min={de || undefined} max={hojeEmSaoPaulo()} onChange={(e) => setAte(e.target.value)} />
+      </div>
+      <a className="botao-icone" aria-label="Exportar Excel" title="Exportar para o Excel no padrão da planilha das bombas" href={`/fcoj-micro/importar-bombas/exportar${consulta ? `?${consulta}` : ""}`} download>
+        Exportar Excel
+      </a>
+    </div>
   );
 }
 
@@ -244,7 +274,7 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
         <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
           <h2>Coleta de {formatar(c.coletado_em, "data")}</h2>
           <div className="tabela-rolavel">
-            <table className="tabela-dados">
+            <table className="tabela-dados tabela-tanquinhos">
               <thead>
                 <tr>
                   <th>Bomba</th>
@@ -260,11 +290,12 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
                     <td>
                       {b.nome}
                       {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
+                      {b.importada && <span className="etiqueta etiqueta-neutra"> Importada</span>}
                     </td>
                     {CAMPOS.map((x) => (
                       <td key={x.campo}>
                         {b[x.campo] !== null ? (
-                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo])}</span>
+                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
                         ) : lista.pode_lancar && b.id !== null ? (
                           <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
                         ) : (
@@ -310,7 +341,7 @@ function Completar({
   }
   return (
     <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
-      <input aria-label={`${rotulo} da ${nome}`} inputMode="decimal" size={6} value={valor} onChange={(e) => setValor(e.target.value)} />
+      <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} />
       <button type="submit" className="botao-secundario">
         Salvar
       </button>
