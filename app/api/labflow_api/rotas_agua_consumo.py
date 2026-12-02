@@ -21,6 +21,7 @@ Regras:
 
 import hashlib
 import io
+import re
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -745,8 +746,15 @@ def _preencher_cabecalho(campos: dict, quando: str | None, quem: str | None) -> 
 
 
 def _do_bloco(qual: str, c: Coleta) -> list[Resultado]:
-    """As linhas de uma coleta no laudo semanal: a mensal entra só com os pontos que valem também como semanal (080)."""
-    return c.resultados if c.tipo == "semanal" else [r for r in c.resultados if r.semanal]
+    """As linhas de uma coleta no laudo semanal: a mensal entra só com os pontos que valem também como semanal (080).
+    Na ordem do app (a numeração dos pontos cadastrados, P30)."""
+    return sorted(c.resultados if c.tipo == "semanal" else [r for r in c.resultados if r.semanal], key=lambda r: r.ordem)
+
+
+def _ponto_numerado(r: Resultado) -> str:
+    """P30: o ponto como no app, com o número da ordem ("1 - Cavalete"); se o nome já vem com o número, não repete."""
+    nome = " ".join(r.ponto.split())
+    return nome if re.match(r"^\d+\s*[-–.]", nome) else f"{r.ordem} - {nome}"
 
 
 def _gerar_semanal(qual: str, unidade: str) -> Callable[[psycopg.Connection, int, bytes | None], bytes]:
@@ -779,7 +787,7 @@ def _gerar_semanal(qual: str, unidade: str) -> Callable[[psycopg.Connection, int
                     celulas.append(laudos.Celula(quem or "", 454, direita, linha_y - 3, linha_y + 11, centro=False, tamanho=9))
             for n, r in enumerate(linhas[: tabela.linhas]):
                 if qual == "fq":
-                    textos = (r.ponto, _br(r.ph), _br(r.cloro), r.observacao or "")  # o "-" já vem impresso no papel
+                    textos = (_ponto_numerado(r), _br(r.ph), _br(r.cloro), r.observacao or "")  # o "-" já vem impresso no papel
                 else:
                     textos = (r.ponto, r.coliformes or "", r.ecoli or "")
                 for j, texto in enumerate(textos):

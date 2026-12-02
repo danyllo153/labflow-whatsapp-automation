@@ -232,3 +232,40 @@ def test_apagar_vencidas_continua_apagando_de_vez(cliente, logado, criar_pessoa,
     import inspect
 
     assert "apagar(con, laudo.nome, pagina_id)" in inspect.getsource(laudos.apagar_vencidas)
+
+
+def _linhas_do_coli(cliente, monkeypatch) -> list[list[str]]:
+    """As linhas do laudo de Coliformes (data, amostra, totais, fecais, observação), lidas das células antes de virar PDF."""
+    achadas: list = []
+    original = laudos.preencher
+
+    def espiao(modelo, demo, celulas, *a, **k):
+        achadas.extend(celulas)
+        return original(modelo, demo, celulas, *a, **k)
+
+    monkeypatch.setattr(laudos, "preencher", espiao)
+    for pagina in cliente.get("/laudos/coliformes").json()["paginas"]:
+        assert cliente.get(f"/laudos/coliformes/{pagina['id']}/pdf").status_code == 200
+    textos = [c.texto for c in achadas]
+    return [textos[i:i + 5] for i in range(0, len(textos), 5)]
+
+
+def test_coliformes_ao_abrir_fecais_em_branco_e_negativo_marca_os_dois(cliente, logado, conexao, monkeypatch):
+    # P27: composta no caldo/estriada -> totais e fecais em branco; negativa -> "Ausência" nos dois campos
+    conexao.execute("UPDATE testes SET status = 'Estriada', resultado = NULL WHERE id = 22")
+    linhas = {l[1]: l for l in _linhas_do_coli(cliente, monkeypatch)}
+    aberta = linhas["90002 (1-5)"]
+    assert aberta[2] == "" and aberta[3] == ""
+    negativa = linhas["90001 (1-5)"]
+    assert negativa[2] == "Ausência" and negativa[3] == "Ausência"
+
+
+def test_coliformes_composta_aberta_entra_com_as_amostras_dela(cliente, logado, monkeypatch):
+    # P28: a composta aberta (Em confirmação) sai e entram as 5 amostras dela, sem escrever "em confirmação"
+    linhas = _linhas_do_coli(cliente, monkeypatch)
+    amostras = [l[1] for l in linhas]
+    assert "90009 (6-10)" not in amostras
+    assert [f"90009 ({n})" for n in range(6, 11)] == [a for a in amostras if a.startswith("90009 (") and "-" not in a]
+    assert not any("confirma" in c.lower() for l in linhas for c in l)
+    uma = next(l for l in linhas if l[1] == "90009 (6)")
+    assert uma[2] == "" and uma[3] == ""  # ainda estriada: sem resultado

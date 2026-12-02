@@ -178,7 +178,7 @@ export default function AguaProcesso() {
             </div>
           )}
           {!dados && !erro && <p className="carregando">Carregando...</p>}
-          {dados?.pode_coletar && <NovaColeta aoGravar={mudou} />}
+          {dados?.pode_coletar && <NovaColeta coletas={dados.coletas} aoGravar={mudou} />}
           {dados && (
             <div className="cartao" aria-label="Coletas da água do processo">
               <h2>
@@ -223,10 +223,21 @@ export default function AguaProcesso() {
   );
 }
 
-function NovaColeta({ aoGravar }: { aoGravar: (d: AguaDoProcesso) => void }) {
+/** Os pontos que já foram coletados naquele dia (em coletas anteriores): na nova coleta do mesmo dia (P23) eles vêm riscados e
+ * desmarcados, e a linha nova do laudo fica só com o que falta. */
+export function jaColetadosNoDia(coletas: Coleta[], dia: string): Ponto[] {
+  return PONTOS.filter((p) => coletas.some((c) => c.dia === dia && c.pontos[p.chave].coletado)).map((p) => p.chave);
+}
+
+function NovaColeta({ coletas, aoGravar }: { coletas: Coleta[]; aoGravar: (d: AguaDoProcesso) => void }) {
   const [dia, setDia] = useState(hojeSP());
   const [hora, setHora] = useState(agoraSP());
-  const [pontos, setPontos] = useState<Ponto[]>(["manifold", "camara4", "camara5", "camara6"]);
+  const jaColetados = jaColetadosNoDia(coletas, dia);
+  const chaveDosJa = jaColetados.join(",");
+  const [pontos, setPontos] = useState<Ponto[]>(() => PONTOS.map((p) => p.chave).filter((c) => !jaColetados.includes(c)));
+  useEffect(() => {
+    setPontos(PONTOS.map((p) => p.chave).filter((c) => !chaveDosJa.split(",").includes(c)));
+  }, [chaveDosJa]);
   const [observacao, setObservacao] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -258,7 +269,10 @@ function NovaColeta({ aoGravar }: { aoGravar: (d: AguaDoProcesso) => void }) {
           <CampoHora value={hora} onChange={(e) => setHora(e.target.value)} />
         </label>
       </div>
-      <p className="texto-secundario">Pontos coletados (desmarque o que não foi coletado):</p>
+      <p className="texto-secundario">
+        Pontos coletados (desmarque o que não foi coletado).
+        {jaColetados.length > 0 && " Os riscados já foram coletados neste dia e saem sem marca na linha nova do laudo."}
+      </p>
       <div className="botoes-tipo" role="group" aria-label="Pontos coletados">
         {PONTOS.map((p) => (
           <button
@@ -266,6 +280,8 @@ function NovaColeta({ aoGravar }: { aoGravar: (d: AguaDoProcesso) => void }) {
             type="button"
             className="botao-secundario botao-tipo"
             aria-pressed={pontos.includes(p.chave)}
+            title={jaColetados.includes(p.chave) ? "Já coletado neste dia" : undefined}
+            style={jaColetados.includes(p.chave) ? { textDecoration: "line-through" } : undefined}
             onClick={() => setPontos((a) => (a.includes(p.chave) ? a.filter((x) => x !== p.chave) : [...a, p.chave]))}
           >
             {p.nome}
