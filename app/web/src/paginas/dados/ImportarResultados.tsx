@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { enviarArquivo, lerJson } from "../../api";
+import { enviarArquivo, enviarJson, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 
 /**
@@ -17,6 +17,20 @@ interface ErroDeLinha {
   linha: number;
   motivo: string;
   aba?: string | null;
+}
+export interface FabricaAConferir {
+  como_veio: string;
+  linhas: number;
+  sugestao: string | null;
+}
+interface FabricaAjustada {
+  como_veio: string;
+  para: string;
+  linhas: number;
+}
+interface FabricasImportadas {
+  a_conferir: FabricaAConferir[];
+  fabricas_cadastro: string[];
 }
 interface MotivoContado {
   motivo: string;
@@ -54,6 +68,9 @@ export interface PreviaDaImportacao {
   abas_lidas: number;
   abas_puladas: number;
   nomes_abas_puladas: string[];
+  fabricas_a_conferir?: FabricaAConferir[];
+  fabricas_ajustadas?: FabricaAjustada[];
+  fabricas_cadastro?: string[];
 }
 interface Gravado {
   importacao_id: number | null;
@@ -78,6 +95,72 @@ function dia(iso: string | null): string {
   return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
 }
 
+const SEM_FABRICA = "__sem__";
+
+/** As escolhas de fábrica começam na sugestão (a pessoa confirma ou troca); sem sugestão fica vazio e ela precisa escolher. */
+function escolhasIniciais(itens: FabricaAConferir[]): Record<string, string> {
+  return Object.fromEntries(itens.map((i) => [i.como_veio, i.sugestao ?? ""]));
+}
+
+/** O que vai para a API: texto como veio -> fábrica do cadastro, ou null (sem fábrica). */
+function ajustesParaApi(escolhas: Record<string, string>): Record<string, string | null> {
+  return Object.fromEntries(Object.entries(escolhas).map(([k, v]) => [k, v === SEM_FABRICA ? null : v]));
+}
+
+function TabelaDeFabricas({
+  itens,
+  cadastro,
+  escolhas,
+  aoEscolher,
+  desabilitado,
+}: {
+  itens: FabricaAConferir[];
+  cadastro: string[];
+  escolhas: Record<string, string>;
+  aoEscolher: (comoVeio: string, valor: string) => void;
+  desabilitado: boolean;
+}) {
+  return (
+    <div className="tabela-rolagem importar-fabricas">
+      <table className="tabela-dados">
+        <caption>Fábricas fora do padrão do sistema: confirme a sugestão ou escolha a certa (nenhuma fábrica nova é criada)</caption>
+        <thead>
+          <tr>
+            <th>Veio na planilha</th>
+            <th>Linhas</th>
+            <th>Fábrica do sistema</th>
+          </tr>
+        </thead>
+        <tbody>
+          {itens.map((i) => (
+            <tr key={i.como_veio}>
+              <td>{i.como_veio}</td>
+              <td>{i.linhas}</td>
+              <td>
+                <select
+                  aria-label={`Fábrica para ${i.como_veio}`}
+                  value={escolhas[i.como_veio] ?? ""}
+                  disabled={desabilitado}
+                  onChange={(e) => aoEscolher(i.como_veio, e.target.value)}
+                >
+                  <option value="">{i.sugestao ? "Escolha..." : "Sem sugestão: escolha..."}</option>
+                  {cadastro.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                      {f === i.sugestao ? " (sugerida)" : ""}
+                    </option>
+                  ))}
+                  <option value={SEM_FABRICA}>Deixar sem fábrica</option>
+                </select>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Um ano atrás (aaaa-mm-dd), o padrão de "Importar a partir de". */
 function umAnoAtras(): string {
   const d = new Date();
@@ -100,6 +183,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
   const [aPartirDe, setAPartirDe] = useState(umAnoAtras);
   const [lista, setLista] = useState<Importacao[] | null>(null);
   const [listaAberta, setListaAberta] = useState(false);
+  const [escolhas, setEscolhas] = useState<Record<string, string>>({});
+  const [ajuste, setAjuste] = useState<FabricasImportadas | null>(null); // "Ajustar fábricas dos importados" (aberto quando não é null)
 
   const carregarLista = useCallback(async () => {
     try {
@@ -117,8 +202,12 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     setArquivo(null);
     setPrevia(null);
     setErro("");
+    setEscolhas({});
     if (entrada.current) entrada.current.value = "";
   }
+
+  const aConferir = previa?.fabricas_a_conferir ?? [];
+  const faltaEscolher = aConferir.some((i) => !escolhas[i.como_veio]);
 
   async function escolher(f: File | undefined, de: string = aPartirDe) {
     if (!f) return;
@@ -130,7 +219,9 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     setOcupado(true);
     try {
       const consulta = de ? `?a_partir_de=${encodeURIComponent(de)}` : "";
-      setPrevia(await enviarArquivo<PreviaDaImportacao>(`${BASE}/${teste}/previa${consulta}`, f, "POST", TIPO_BINARIO));
+      const nova = await enviarArquivo<PreviaDaImportacao>(`${BASE}/${teste}/previa${consulta}`, f, "POST", TIPO_BINARIO);
+      setPrevia(nova);
+      setEscolhas(escolhasIniciais(nova.fabricas_a_conferir ?? []));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível ler a planilha.");
     } finally {
@@ -148,13 +239,42 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
     setOcupado(true);
     setErro("");
     try {
-      const r = await enviarArquivo<Gravado>(`${BASE}/${teste}/gravar?arquivo=${encodeURIComponent(arquivo.name)}${aPartirDe ? `&a_partir_de=${encodeURIComponent(aPartirDe)}` : ""}`, arquivo, "POST", TIPO_BINARIO);
+      const r = await enviarArquivo<Gravado>(`${BASE}/${teste}/gravar?arquivo=${encodeURIComponent(arquivo.name)}${aPartirDe ? `&a_partir_de=${encodeURIComponent(aPartirDe)}` : ""}${aConferir.length ? `&ajustes_fabricas=${encodeURIComponent(JSON.stringify(ajustesParaApi(escolhas)))}` : ""}`, arquivo, "POST", TIPO_BINARIO);
       fechar();
       setFeito(r.importadas > 0 ? `${r.importadas} resultado(s) importado(s). Os gráficos e a lista já mostram.` : r.texto);
       aoMudar();
       if (listaAberta) void carregarLista();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível importar.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function abrirAjuste() {
+    setErro("");
+    setFeito("");
+    try {
+      const r = await lerJson<FabricasImportadas>(`${BASE}/${teste}/fabricas-importadas`);
+      setAjuste(r);
+      setEscolhas(escolhasIniciais(r.a_conferir));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível ver as fábricas dos importados.");
+    }
+  }
+
+  async function confirmarAjuste() {
+    if (!ajuste) return;
+    setOcupado(true);
+    setErro("");
+    try {
+      const r = await enviarJson<Gravado>(`${BASE}/${teste}/fabricas-importadas`, { ajustes: ajustesParaApi(escolhas) });
+      setAjuste(null);
+      setEscolhas({});
+      setFeito(`${r.importadas} resultado(s) com a fábrica ajustada. Os gráficos e a lista já mostram.`);
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível ajustar.");
     } finally {
       setOcupado(false);
     }
@@ -175,6 +295,14 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
       >
         Importar resultados
       </button>
+      <button
+        type="button"
+        className="botao-icone"
+        onClick={() => void abrirAjuste()}
+        title="Corrigir a fábrica dos resultados já importados que vieram com nome fora do padrão (ex.: Com)"
+      >
+        Ajustar fábricas dos importados
+      </button>
       <button type="button" className="botao-icone" aria-pressed={listaAberta} onClick={() => setListaAberta(!listaAberta)} title="Ver e desfazer as importações já feitas">
         Importações feitas
       </button>
@@ -190,7 +318,7 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
   );
 
   const painel =
-    aberto || feito || listaAberta ? (
+    aberto || feito || listaAberta || ajuste || erro ? (
       <section className="cartao importar-resultados" aria-label={`Importar resultados de ${NOME[teste]}`}>
         <div className="importar-topo">
           <h2>Importar resultados antigos de {NOME[teste]}</h2>
@@ -203,6 +331,51 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
             {feito}
           </p>
         )}
+        {!aberto && !ajuste && erro && (
+          <p className="mensagem-erro" role="alert">
+            {erro}
+          </p>
+        )}
+        {ajuste && (
+          <div className="importar-previa" aria-live="polite">
+            {ajuste.a_conferir.length === 0 ? (
+              <p>Todos os resultados importados já estão com fábrica do sistema. Nada a ajustar.</p>
+            ) : (
+              <>
+                <p>
+                  <strong>{ajuste.a_conferir.reduce((t, i) => t + i.linhas, 0)}</strong> resultados já importados estão com fábrica fora do padrão.
+                </p>
+                <TabelaDeFabricas
+                  itens={ajuste.a_conferir}
+                  cadastro={ajuste.fabricas_cadastro}
+                  escolhas={escolhas}
+                  desabilitado={ocupado}
+                  aoEscolher={(k, v) => setEscolhas({ ...escolhas, [k]: v })}
+                />
+              </>
+            )}
+            {erro && (
+              <p className="mensagem-erro" role="alert">
+                {erro}
+              </p>
+            )}
+            <div className="botoes-lado">
+              {ajuste.a_conferir.length > 0 && (
+                <button
+                  type="button"
+                  className="botao botao-principal"
+                  disabled={ocupado || ajuste.a_conferir.some((i) => !escolhas[i.como_veio])}
+                  onClick={() => void confirmarAjuste()}
+                >
+                  {ocupado ? "Ajustando..." : "Confirmar ajuste"}
+                </button>
+              )}
+              <button type="button" className="botao botao-simples" disabled={ocupado} onClick={() => setAjuste(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
         {aberto && (
           <div className="importar-previa" aria-live="polite">
             <p>
@@ -213,6 +386,9 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
               <label className="importar-data">
                 Importar a partir de{" "}
                 <input type="date" value={aPartirDe} min="2000-01-01" disabled={ocupado} onChange={(e) => mudarData(e.target.value)} />
+                <button type="button" className="link-botao" disabled={ocupado} onClick={() => mudarData("2018-01-01")}>
+                  Desde 2018
+                </button>
                 <span className="texto-secundario"> (o padrão é 1 ano atrás; escolha uma data mais antiga para trazer mais)</span>
               </label>
             )}
@@ -275,6 +451,24 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
                     ))}
                   </ul>
                 )}
+                {(previa.fabricas_ajustadas ?? []).length > 0 && (
+                  <ul className="importar-contagem texto-secundario" aria-label="Fábricas ajustadas sozinhas">
+                    {(previa.fabricas_ajustadas ?? []).map((a) => (
+                      <li key={a.como_veio}>
+                        {a.linhas} × {a.como_veio} entra como {a.para}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {aConferir.length > 0 && (
+                  <TabelaDeFabricas
+                    itens={aConferir}
+                    cadastro={previa.fabricas_cadastro ?? []}
+                    escolhas={escolhas}
+                    desabilitado={ocupado}
+                    aoEscolher={(k, v) => setEscolhas({ ...escolhas, [k]: v })}
+                  />
+                )}
                 {previa.exemplos.length > 0 && (
                   <div className="tabela-rolagem">
                     <table className="tabela-dados">
@@ -332,8 +526,8 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
             )}
             <div className="botoes-lado">
               {previa && (
-                <button type="button" className="botao botao-principal" disabled={ocupado || previa.novas === 0} onClick={() => void importar()}>
-                  {ocupado ? "Importando..." : previa.novas === 0 ? "Nada novo para importar" : `Importar ${previa.novas} ${previa.novas === 1 ? "resultado" : "resultados"}`}
+                <button type="button" className="botao botao-principal" disabled={ocupado || previa.novas === 0 || faltaEscolher} onClick={() => void importar()}>
+                  {ocupado ? "Importando..." : previa.novas === 0 ? "Nada novo para importar" : faltaEscolher ? "Escolha as fábricas acima" : `Importar ${previa.novas} ${previa.novas === 1 ? "resultado" : "resultados"}`}
                 </button>
               )}
               <button type="button" className="botao botao-simples" disabled={ocupado} onClick={fechar}>

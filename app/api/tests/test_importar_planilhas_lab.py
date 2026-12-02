@@ -34,6 +34,13 @@ def logado(cliente, criar_pessoa):
     return _logar
 
 
+@pytest.fixture(autouse=True)
+def fabricas_ficticias(conexao):
+    """Só valem as fábricas do cadastro: o teste cadastra as fictícias (nenhuma é criada pela importação)."""
+    for nome in ("FÁBRICA A", "FÁBRICA B", "FAB1", "FAB2", "CON"):
+        conexao.execute("INSERT INTO fabricas (nome) VALUES (%s) ON CONFLICT DO NOTHING", (nome,))
+
+
 def salvar(livro: Workbook) -> bytes:
     saida = io.BytesIO()
     livro.save(saida)
@@ -339,3 +346,106 @@ def test_xlsx_com_dimensao_forjada_le_so_as_primeiras_colunas(cliente, logado):
     from labflow_api import importar_resultados as imp
 
     assert imp.MAX_COLUNAS == lab.MAX_COLUNAS == 40
+
+
+# ---------------------------------------------------------------- P16, P17 e P20 (leva 02/12): NFC desde 2018 e fábrica só do cadastro
+ANTIGO_2018 = date(2018, 3, 14)
+
+
+def nfc_com(linhas) -> bytes:
+    return nfc_lab([[None, *l] for l in linhas], extras=False)
+
+
+def test_nfc_aceita_datas_desde_2018(cliente, logado, conexao):
+    logado()
+    arq = nfc_com([[ANTIGO_2018, 95101, "FÁBRICA A", "FRESH", 1, 120, 10], [RECENTE, 95102, "FÁBRICA A", "FRESH", 2, 30, 0]])
+    assert previa(cliente, arq, "nfc").json()["novas"] == 1  # o padrão (1 ano) deixa a de 2018 de fora, sem erro
+    p = previa(cliente, arq, "nfc", a_partir_de="2018-01-01").json()
+    assert (p["novas"], p["com_erro"], p["fora_do_periodo"], p["periodo_de"]) == (2, 0, 0, "2018-03-14")
+    assert gravar(cliente, arq, "nfc", a_partir_de="2018-01-01").json()["importadas"] == 2
+    assert gravar(cliente, arq, "nfc", a_partir_de="2018-01-01").json()["importacao_id"] is None  # reimportar não duplica
+
+
+def test_com_vira_con_e_aparece_no_filtro_do_grafico(cliente, logado, conexao):
+    """P20 + P17: "Com" (Excel estragou) vira CON; o filtro de fábrica do gráfico traz importado e digitado juntos."""
+    logado()
+    arq = nfc_com([[RECENTE, 95111, "Com", "FRESH", 1, 120, 10], [RECENTE, 95112, "CON", "FRESH", 2, 30, 0]])
+    p = previa(cliente, arq, "nfc").json()
+    assert p["fabricas_ajustadas"] == [{"como_veio": "COM", "para": "CON", "linhas": 1}]
+    assert p["fabricas_a_conferir"] == [] and "CON" in p["fabricas_cadastro"]
+    assert gravar(cliente, arq, "nfc").json()["importadas"] == 2
+    assert {r[0] for r in conexao.execute("SELECT fabrica FROM app.resultados_nfc_importados").fetchall()} == {"CON"}
+    # um digitado no app, da mesma fábrica
+    load_id = conexao.execute("SELECT id FROM loads ORDER BY id LIMIT 1").fetchone()[0]
+    conexao.execute("UPDATE loads SET fabrica_id = (SELECT id FROM fabricas WHERE nome = 'CON') WHERE id = %s", (load_id,))
+    rid = conexao.execute(
+        "INSERT INTO recebimento_nfc (load_id, lote, amostra, diluicao, data_recebimento) VALUES (%s, 7, 'fresh', 3, CURRENT_DATE - 2) RETURNING id", (load_id,)
+    ).fetchone()[0]
+    conexao.execute("INSERT INTO contagens_nfc (analise, recebimento_nfc_id, sinal, valor, valor_lido, diluicao) VALUES ('CT', %s, '=', 14000, 14, 3)", (rid,))
+    # o gráfico filtrado pela fábrica traz o digitado e os importados juntos (antes, o texto "Com" ficava de fora)
+    r = cliente.get("/paginas/recebimento-nfc/resultados", params={"fabrica": "CON"})
+    assert r.status_code == 200, r.text
+    assert {p["fabrica"] for p in r.json()["pontos"]} == {"CON"}
+    assert len(r.json()["pontos"]) >= 3  # 1 digitado + 2 importados (C.T 48h)
+    assert {p["load"] for p in r.json()["pontos"]} >= {"95111", "95112"}
+
+
+def test_nome_fora_do_padrao_pede_confirmacao_e_nao_cria_fabrica(cliente, logado, conexao):
+    logado()
+    arq = nfc_com([[RECENTE, 95121, "Fábrica Aa", "FRESH", 1, 120, 10], [RECENTE, 95122, "Zzzz qualquer", "FRESH", 2, 30, 0]])
+    p = previa(cliente, arq, "nfc").json()
+    por = {f["como_veio"]: f for f in p["fabricas_a_conferir"]}
+    assert por["FÁBRICA AA"]["sugestao"] == "FÁBRICA A"  # a mais parecida, para a pessoa confirmar
+    assert por["ZZZZ QUALQUER"]["sugestao"] is None  # sem sugestão segura: a pessoa escolhe
+    antes = conexao.execute("SELECT count(*) FROM fabricas").fetchone()[0]
+    # sem escolha, nada vai com fábrica inventada: fica sem fábrica
+    assert gravar(cliente, arq, "nfc").json()["importadas"] == 2
+    assert conexao.execute("SELECT count(*) FROM app.resultados_nfc_importados WHERE fabrica IS NULL").fetchone()[0] == 2
+    assert conexao.execute("SELECT count(*) FROM fabricas").fetchone()[0] == antes
+
+
+def test_gravar_com_as_escolhas_da_pessoa(cliente, logado, conexao):
+    logado()
+    arq = nfc_com([[RECENTE, 95131, "Fábrica Aa", "FRESH", 1, 120, 10], [RECENTE, 95132, "Zzzz qualquer", "FRESH", 2, 30, 0]])
+    ajustes = '{"FÁBRICA AA": "FÁBRICA A", "ZZZZ QUALQUER": null}'
+    assert gravar(cliente, arq, "nfc", ajustes_fabricas=ajustes).json()["importadas"] == 2
+    got = dict(conexao.execute("SELECT load, fabrica FROM app.resultados_nfc_importados ORDER BY load").fetchall())
+    assert got == {"95131": "FÁBRICA A", "95132": None}
+
+
+def test_escolha_fora_do_cadastro_e_ajuste_malformado_sao_recusados(cliente, logado, conexao):
+    logado()
+    arq = nfc_com([[RECENTE, 95141, "Zzzz qualquer", "FRESH", 1, 120, 10]])
+    assert gravar(cliente, arq, "nfc", ajustes_fabricas='{"ZZZZ QUALQUER": "FÁBRICA NOVA"}').status_code == 422
+    assert previa(cliente, arq, "nfc").status_code == 200
+    assert gravar(cliente, arq, "nfc", ajustes_fabricas="[1, 2]").status_code == 422
+    assert gravar(cliente, arq, "nfc", ajustes_fabricas="{isso nao e json").status_code == 422
+    assert conexao.execute("SELECT count(*) FROM app.resultados_nfc_importados").fetchone()[0] == 0
+
+
+def test_ajustar_fabricas_dos_ja_importados(cliente, logado, conexao):
+    """Os já importados com nome fora do padrão ("Com") ganham o ajuste por prévia + Confirmar. (Usa o GRANT UPDATE da migration 125.)"""
+    uid = logado()
+    lote = conexao.execute("INSERT INTO app.importacoes_resultados (teste, arquivo, linhas, importado_por) VALUES ('NFC recebimento', 'x.xlsx', 2, %s) RETURNING id", (uid,)).fetchone()[0]
+    for i, fab in enumerate(("COM", "ZZZZ QUALQUER", "FÁBRICA A")):
+        conexao.execute(
+            "INSERT INTO app.resultados_nfc_importados (importacao_id, chave, linha, data_coleta, load, fabrica, lote, amostra, ct_sinal, ct) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'Fresh', '=', 10)", (lote, f"c|{i}", i + 1, RECENTE, f"9515{i}", fab, i + 1),
+        )
+    p = cliente.get(f"{BASE}/nfc/fabricas-importadas").json()
+    por = {f["como_veio"]: f for f in p["a_conferir"]}
+    assert set(por) == {"COM", "ZZZZ QUALQUER"} and por["COM"]["sugestao"] == "CON" and por["ZZZZ QUALQUER"]["sugestao"] is None
+    # a prévia não gravou nada
+    assert conexao.execute("SELECT count(*) FROM app.resultados_nfc_importados WHERE fabrica = 'COM'").fetchone()[0] == 1
+    assert cliente.post(f"{BASE}/nfc/fabricas-importadas", json={"ajustes": {"COM": "FÁBRICA NOVA"}}).status_code == 422
+    r = cliente.post(f"{BASE}/nfc/fabricas-importadas", json={"ajustes": {"COM": "CON", "ZZZZ QUALQUER": None, "FÁBRICA A": "CON"}})
+    assert r.status_code == 200 and r.json()["importadas"] == 2  # a fábrica do cadastro nunca é trocada por aqui
+    got = dict(conexao.execute("SELECT load, fabrica FROM app.resultados_nfc_importados ORDER BY load").fetchall())
+    assert got == {"95150": "CON", "95151": None, "95152": "FÁBRICA A"}
+    assert cliente.get(f"{BASE}/nfc/fabricas-importadas").json()["a_conferir"] == []
+
+
+def test_ajustar_exige_login_e_cargo(cliente, logado):
+    assert cliente.get(f"{BASE}/nfc/fabricas-importadas").status_code in (401, 403)
+    logado(cargo="Coletor")
+    assert cliente.get(f"{BASE}/nfc/fabricas-importadas").status_code == 403

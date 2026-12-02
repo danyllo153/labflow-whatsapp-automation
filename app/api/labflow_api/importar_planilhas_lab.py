@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from difflib import SequenceMatcher
 from typing import Any
 
 from openpyxl import load_workbook
@@ -57,6 +58,7 @@ class LinhaNfc:
     bl: Decimal | None
     aba: str = ""
     chave: str = ""
+    fabrica_veio: str | None = None  # o texto da fábrica que NÃO está no cadastro (espera a confirmação)
 
     @property
     def resultado(self) -> str:  # para a prévia
@@ -98,6 +100,7 @@ class LidoLab(Lido):
     a_partir_de: date | None = None
     lidas_total: int = 0  # linhas percorridas na planilha (limite de leitura), com ou sem conteúdo útil
     erros_aba: dict[int, str] = field(default_factory=dict)  # índice do erro -> nome da aba (só TAB)
+    ajustadas: dict[str, tuple[str, int]] = field(default_factory=dict)  # fábrica como veio -> (a do cadastro, linhas): ajuste certo, automático
 
 
 # ---------------------------------------------------------------- reconhecer o formato
@@ -171,6 +174,45 @@ def fabrica_como_veio(valor: Any, cadastro: dict[str, str]) -> str | None:
     if len(t) > 40:
         raise ValueError("Fábrica com texto grande demais (até 40 caracteres).")
     return t
+
+
+# Erros de digitação que o Excel/ a planilha repetem sempre: valem sozinhos, sem perguntar (só se a fábrica certa existir no cadastro).
+ALIAS_FABRICA = {"COM": "CON"}
+
+
+def sugerir_fabrica(veio: str, cadastro: dict[str, str]) -> str | None:
+    """A fábrica do cadastro mais parecida com o texto que veio, ou None se não houver uma parecida de forma clara (a pessoa escolhe)."""
+    n = normalizar(veio)
+    if not n or not cadastro:
+        return None
+    notas = sorted(((SequenceMatcher(None, n, c).ratio(), c) for c in cadastro), reverse=True)
+    melhor, segunda = notas[0], (notas[1][0] if len(notas) > 1 else 0.0)
+    if melhor[0] >= 0.6 and melhor[0] - segunda >= 0.1:
+        return cadastro[melhor[1]]
+    return None
+
+
+def resolver_fabricas(lido: "LidoLab", cadastro: dict[str, str], ajustes: dict[str, str | None] | None = None) -> None:
+    """Só valem as fábricas do cadastro (nenhuma é criada). O que veio fora do cadastro:
+      * alias certo (ex.: "Com" estragado pelo Excel = CON): vira a do cadastro sozinho e fica contado em `lido.ajustadas`;
+      * escolha da pessoa (`ajustes`, texto como veio -> fábrica do cadastro ou None = sem fábrica), já feita na prévia;
+      * sem escolha: a linha fica sem fábrica e o texto em `fabrica_veio` (a prévia lista para a pessoa decidir)."""
+    escolhas = {normalizar(k): v for k, v in (ajustes or {}).items()}
+    for linha in lido.validas:
+        veio = linha.fabrica
+        if veio is None or normalizar(veio) in cadastro and cadastro[normalizar(veio)] == veio:
+            continue
+        n = normalizar(veio)
+        alvo = ALIAS_FABRICA.get(n)
+        if alvo is not None and alvo in cadastro:
+            linha.fabrica = cadastro[alvo]
+            antes = lido.ajustadas.get(veio, (linha.fabrica, 0))[1]
+            lido.ajustadas[veio] = (linha.fabrica, antes + 1)
+        elif n in escolhas:
+            linha.fabrica = escolhas[n]
+            linha.fabrica_veio = None
+        else:
+            linha.fabrica, linha.fabrica_veio = None, veio
 
 
 def _conferir_texto(t: str, nome: str, limite: int) -> None:
@@ -516,7 +558,7 @@ def ler_tab_lab(conteudo: bytes, cadastro: dict[str, str], hoje: date, a_partir_
 
 
 # ---------------------------------------------------------------- a porta de entrada
-def ler_qualquer(conteudo: bytes, teste: str, fabricas: set[str], hoje: date, a_partir_de: date | None) -> LidoLab:
+def ler_qualquer(conteudo: bytes, teste: str, fabricas: set[str], hoje: date, a_partir_de: date | None, ajustes: dict[str, str | None] | None = None) -> LidoLab:
     """Reconhece o formato (modelo do app ou planilha do laboratório), lê e valida. Nunca grava.
 
     `a_partir_de` só vale para a planilha do laboratório (padrão: um ano atrás); o modelo do app entra inteiro, como sempre.
@@ -532,6 +574,7 @@ def ler_qualquer(conteudo: bytes, teste: str, fabricas: set[str], hoje: date, a_
     inicio = a_partir_de or (hoje - timedelta(days=DIAS_PADRAO))
     leitor = {"TAB": ler_tab_lab, "Coliformes": ler_coliformes_lab, NFC: ler_nfc_lab}[teste]
     lido = leitor(conteudo, cadastro, hoje, inicio)
+    resolver_fabricas(lido, cadastro, ajustes)
     if len(lido.validas) + len(lido.erros) > LIMITE_LINHAS:
         raise ArquivoRecusado(f"Há mais de {LIMITE_LINHAS:,} linhas desde {inicio:%d/%m/%Y}. Escolha uma data mais recente e importe em partes.".replace(",", "."))
     return lido
