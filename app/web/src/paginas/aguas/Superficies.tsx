@@ -202,8 +202,14 @@ export default function SuperficiesPagina({ tipo }: { tipo: Tipo }) {
   );
 }
 
+/** Pontos que existem (P26): linhas de embarque 1 a 9, baias do recebimento 6 a 14. */
+const PONTOS: Record<Tipo, number[]> = {
+  Baia: Array.from({ length: 9 }, (_, i) => i + 6),
+  Linha: Array.from({ length: 9 }, (_, i) => i + 1),
+};
+
 function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies) => void }) {
-  const [pontos, setPontos] = useState("");
+  const [pontos, setPontos] = useState<number[]>([]);
   const [dia, setDia] = useState(hojeSP());
   const [hora, setHora] = useState(agoraSP());
   const [analise, setAnalise] = useState(hojeSP());
@@ -216,9 +222,9 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
     setEnviando(true);
     setErro("");
     try {
-      const lista = pontos.split(/[,;\s]+/).filter(Boolean);
+      const lista = pontos.map(String);
       aoGravar(await enviarJson<Superficies>("/aguas/superficies", { tipo, pontos: lista, dia, hora, analisada_em: analise, observacao }));
-      setPontos("");
+      setPontos([]);
       setObservacao("");
     } catch (e) {
       setErro(mensagem(e, "Não foi possível registrar."));
@@ -230,10 +236,23 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
   return (
     <form className="cartao" onSubmit={gravar} aria-label={`Nova coleta de ${TEXTOS[tipo].plural}`}>
       <h2>Nova coleta</h2>
-      <label className="campo">
+      <div className="campo" role="group" aria-label={tipo === "Baia" ? "Baias (uma ou mais)" : "Linhas (uma ou mais)"}>
         {tipo === "Baia" ? "Baias (uma ou mais)" : "Linhas (uma ou mais)"}
-        <input value={pontos} placeholder={tipo === "Baia" ? "Ex.: 08, 10" : "Ex.: 4, 6"} onChange={(e) => setPontos(e.target.value)} />
-      </label>
+        <div className="botoes-pontos">
+          {PONTOS[tipo].map((n) => (
+            <button
+              key={n}
+              type="button"
+              className="botao botao-secundario"
+              aria-pressed={pontos.includes(n)}
+              aria-label={`${tipo} ${n}`}
+              onClick={() => setPontos((atual) => (atual.includes(n) ? atual.filter((x) => x !== n) : [...atual, n].sort((a, b) => a - b)))}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="linha-formulario">
         <label className="campo campo-hora">
           Data da coleta
@@ -264,7 +283,7 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
           {erro}
         </p>
       )}
-      <button type="submit" className="botao botao-principal" disabled={enviando || !pontos.trim()}>
+      <button type="submit" className="botao botao-principal" disabled={enviando || pontos.length === 0}>
         Salvar
       </button>
     </form>
@@ -358,7 +377,13 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar, aoExcluir }: 
                 <div className="linha-formulario">
                   <label className="campo campo-hora">
                     {c.tipo}
-                    <input maxLength={10} value={ponto} onChange={(e) => setPonto(e.target.value)} />
+                    <select value={String(Number(ponto))} onChange={(e) => setPonto(e.target.value)}>
+                      {PONTOS[c.tipo as Tipo].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label className="campo campo-hora">
                     Data da coleta
