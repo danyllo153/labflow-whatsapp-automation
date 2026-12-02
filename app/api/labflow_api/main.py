@@ -31,6 +31,7 @@ from labflow_api.rotas_paginas import roteador as roteador_paginas
 from labflow_api import laudos_analises  # noqa: F401 (registra os laudos de TAB, Coliformes, Howard, NFC, Embarque e contra-amostra)
 from labflow_api.laudos import roteador as roteador_laudos
 from labflow_api.rotas_agua_consumo import roteador as roteador_agua_consumo
+from labflow_api.rotas_importar_agua_fq import roteador as roteador_importar_agua_fq
 from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_limites import roteador as roteador_limites
@@ -112,6 +113,7 @@ app.include_router(roteador_laudos)
 app.include_router(roteador_nomes_laudo)  # quem vai em cada laudo e data (086)
 app.include_router(roteador_meios)
 app.include_router(roteador_agua_consumo)  # antes de /aguas
+app.include_router(roteador_importar_agua_fq)  # importar pH e CRL da água de consumo semanal (128)
 app.include_router(roteador_aguas)
 app.include_router(roteador_fluxo_laminar)
 app.include_router(roteador_incubacao)
