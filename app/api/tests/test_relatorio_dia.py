@@ -52,6 +52,11 @@ def test_relatorio_mostra_as_leituras_de_hoje_e_o_texto_do_bot(cliente, criar_pe
     ct = next(l for s in tank["secoes"] if s["titulo"] == "AMOSTRA NORMAL" for l in s["linhas"] if l["rotulo"] == "C.T 48h")
     textos = [e["texto"] for e in ct["entradas"]]
     assert "9951 ✅" in textos and "9952" not in textos and ct["situacao"] == "ok"
+    assert len(ct["lido_por"]) == 1 and ct["lido_por"][0]  # P06: quem leu vai à direita da linha lida
+    assert ct["lido_por"][0] not in rel["texto"]  # e não entra no texto do WhatsApp
+    antes = cliente.get("/relatorio-do-dia").json()
+    pend = next(l for b in antes["blocos"] if b["titulo"] == "NFC — Tank farm" for s in b["secoes"] if s["titulo"] == "AMOSTRA STRESS" for l in s["linhas"] if l["rotulo"] == "C.T 48h")
+    assert pend["lido_por"] == []  # linha sem leitura feita: ninguém
     assert "— completo*" in rel["texto"] and "9951 — ok" in rel["texto"]
     assert not any(m in rel["texto"] for m in ("✅", "🚨", "⚠️", "📋"))
 
@@ -98,3 +103,14 @@ def test_excel_das_leituras_do_dia_uma_aba_por_bloco(cliente, criar_pessoa, hoje
     terra = [dict(zip([c.value for c in livro["NFC Tank farm"][1]], [c.value for c in linha])) for linha in livro["NFC Tank farm"].iter_rows(min_row=2)]
     ct = [l for l in terra if l["Tanque"] == "9961" and l["Análise"] == "C.T 48h"]
     assert ct and ct[0]["Situação"] == "Falta ler" and ct[0]["Amostra"] == "Normal"
+
+
+def test_montar_leva_o_nome_de_quem_leu_so_para_a_tela(hoje):
+    conc = [{"bloco": "Recebimento", "linha": "C.T 48h", "onde": "", "load": "1", "numero": 1, "lotes": None, "composta_id": None,
+             "tanque": None, "data_coleta": None, "lido": True, "resultado": "10", "alarme": False}]
+    blocos, texto, *_ = montar(hoje, False, [], conc, {}, {("Recebimento", "", "C.T 48h"): ["Ana", "Bia"]})
+    linha = blocos[0].secoes[0].linhas[0]
+    assert linha.lido_por == ["Ana", "Bia"]
+    assert "Ana" not in texto
+    outra = blocos[0].secoes[0].linhas[1]
+    assert outra.lido_por == []

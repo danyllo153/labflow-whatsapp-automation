@@ -108,6 +108,70 @@ SELECT (SELECT u.nome FROM leituras_finalizadas f LEFT JOIN usuarios u ON u.id =
              OR (t.resultado_em AT TIME ZONE 'America/Sao_Paulo')::date = %(dia)s)
 """
 
+# Quem leu cada linha (P06, 02/12): só para a tela. Não entra no texto do WhatsApp nem no Excel. Devolve
+# (bloco, amostra, linha, nome); "amostra" é '' no FCOJ e Normal / Stress / Drops no NFC (o TAB dos tanques de terra fica em Drops).
+LEITORES_SQL = """
+SELECT DISTINCT bloco, amostra, linha, nome FROM (
+  SELECT CASE vp.origem WHEN 'recebimento' THEN 'Recebimento' ELSE 'Embarque' END AS bloco, ''::text AS amostra,
+         CASE vp.analise WHEN 'CT' THEN 'C.T 48h' WHEN 'BL72' THEN 'B.L 72h' ELSE 'B.L 120h' END AS linha, u.nome
+  FROM vw_contagens_previstas vp
+  JOIN vw_contagens c ON c.analise = vp.analise
+       AND (   (vp.origem = 'recebimento' AND c.recebimento_lote_id = vp.recebimento_lote_id)
+            OR (vp.origem = 'embarque' AND c.embarque_amostra_id = vp.embarque_amostra_id))
+  JOIN usuarios u ON u.id = c.lido_por
+  WHERE vp.prevista = %(dia)s
+
+  UNION ALL
+
+  SELECT CASE v.origem WHEN 'recebimento' THEN 'Recebimento' ELSE 'Embarque' END, '',
+         CASE t.tipo WHEN 'TAB' THEN 'TAB' WHEN 'COLIFORMES' THEN 'Coliformes' ELSE 'Howard' END, u.nome
+  FROM testes t
+  JOIN vw_compostas v ON v.id = t.composta_id
+  JOIN usuarios u ON u.id = COALESCE(t.resultado_por, t.feito_por)
+  WHERE t.status = 'Concluída'
+    AND (CASE t.tipo WHEN 'TAB' THEN COALESCE(t.leitura_prevista, t.espalhar_prevista + 5)
+                     WHEN 'COLIFORMES' THEN COALESCE(t.leitura_prevista, t.espalhar_prevista + 1)
+                     ELSE t.data_feito END) = %(dia)s
+
+  UNION ALL
+
+  SELECT 'Tank farm', 'Drops', 'TAB', u.nome
+  FROM testes t
+  JOIN coletas co ON co.id = t.coleta_id
+  JOIN usuarios u ON u.id = COALESCE(t.resultado_por, t.feito_por)
+  WHERE t.tipo = 'TAB' AND co.origem = 'terra' AND t.status = 'Concluída'
+    AND COALESCE(t.leitura_prevista, t.espalhar_prevista + 5) = %(dia)s
+
+  UNION ALL
+
+  SELECT CASE co.origem WHEN 'terra' THEN 'Tank farm' ELSE 'Navio' END, a.frasco,
+         CASE a.sub_analise WHEN 'BL' THEN 'B.L 72h' ELSE 'Psicrotróficos 120h' END, u.nome
+  FROM analises a
+  JOIN coletas co ON co.id = a.coleta_id
+  JOIN usuarios u ON u.id = a.pre_leitura_por
+  WHERE a.pre_leitura_prevista = %(dia)s AND a.status <> 'Aguardando Pré-Leitura'
+
+  UNION ALL
+
+  SELECT CASE co.origem WHEN 'terra' THEN 'Tank farm' ELSE 'Navio' END, a.frasco,
+         CASE a.sub_analise WHEN 'CT' THEN 'C.T 48h' WHEN 'BL' THEN 'B.L 120h' ELSE 'Psicrotróficos 240h' END, u.nome
+  FROM analises a
+  JOIN coletas co ON co.id = a.coleta_id
+  JOIN usuarios u ON u.id = a.leitura_final_por
+  WHERE a.leitura_final_prevista = %(dia)s AND a.status = 'Concluído'
+
+  UNION ALL
+
+  SELECT CASE co.origem WHEN 'terra' THEN 'Tank farm' ELSE 'Navio' END, 'Drops', 'Drop ' || d.dia, u.nome
+  FROM drops d
+  JOIN coletas co ON co.id = d.coleta_id
+  JOIN usuarios u ON u.id = d.concluido_por
+  WHERE d.data_prevista = %(dia)s AND d.status = 'Concluído'
+) x
+WHERE nome IS NOT NULL
+ORDER BY nome
+"""
+
 
 class Entrada(BaseModel):
     texto: str  # "77001 (4-5 ✅, 6 🚨, 7)", "42 ✅", "NAVIO TESTE 1 (1C ✅, 4P)"
@@ -121,6 +185,7 @@ class Linha(BaseModel):
     lidos: int
     total: int
     situacao: str | None = None  # "ok" / "não ok" (só no completo, quando há o que mostrar)
+    lido_por: list[str] = []  # quem leu (P06): vai à direita da linha na tela; vazio enquanto ninguém leu
 
 
 class Secao(BaseModel):
@@ -224,7 +289,12 @@ def _sem_emoji(texto: str) -> str:
     return texto.strip()
 
 
-def montar(dia: date, completo: bool, nfc: list[dict], conc: list[dict], fin: dict[str, Any]) -> tuple[list[Bloco], str, int, int, int]:
+def _quem(leitores: dict[tuple[str, str, str], list[str]] | None, bloco: str, amostra: str, linha: str) -> list[str]:
+    return list((leitores or {}).get((bloco, amostra, linha), []))
+
+
+def montar(dia: date, completo: bool, nfc: list[dict], conc: list[dict], fin: dict[str, Any],
+           leitores: dict[tuple[str, str, str], list[str]] | None = None) -> tuple[list[Bloco], str, int, int, int]:
     visivel = (lambda r: r["lido"]) if completo else (lambda r: True)
     desvios = fin.get("desvios") or []
     desvios_tanque = fin.get("desvios_tanque") or []
@@ -264,7 +334,8 @@ def montar(dia: date, completo: bool, nfc: list[dict], conc: list[dict], fin: di
                     if positivas:
                         alertas.append(f"🚨 {linha} POSITIVO — {rot} " + "".join(f"({_lotes(r, pref)})" for r in positivas))
             situacao = ("não ok" if any(r["alarme"] for r in lista) else "ok") if completo and lista else None
-            linhas.append(Linha(rotulo=linha, entradas=entradas, lidos=sum(r["lido"] for r in todas), total=len(todas), situacao=situacao))
+            linhas.append(Linha(rotulo=linha, entradas=entradas, lidos=sum(r["lido"] for r in todas), total=len(todas), situacao=situacao,
+                                lido_por=_quem(leitores, bloco, "", linha)))
         total = sum(l.total for l in linhas)
         if total:
             blocos.append(Bloco(titulo=f"FCOJ — {bloco}", secoes=[Secao(titulo="", linhas=linhas)], alertas=alertas,
@@ -299,7 +370,7 @@ def montar(dia: date, completo: bool, nfc: list[dict], conc: list[dict], fin: di
                 vis = [r for r in todas if visivel(r)]
                 situacao = ("não ok" if any(nao_ok(r) for r in vis) else "ok") if completo and vis else None
                 linhas.append(Linha(rotulo=linha, entradas=entradas_nfc(vis, bloco), lidos=sum(r["lido"] for r in todas),
-                                    total=len(todas), situacao=situacao))
+                                    total=len(todas), situacao=situacao, lido_por=_quem(leitores, bloco, amostra, linha)))
                 for r in todas:
                     if r["nao_ok"]:
                         navio = f" ({r['navio']})" if r["navio"] else ""
@@ -348,7 +419,8 @@ def montar(dia: date, completo: bool, nfc: list[dict], conc: list[dict], fin: di
                     for r in (r for r in tabs if visivel(r)):
                         est = _estado(r)
                         ents.append(Entrada(texto=f"{r['tanque']} (coleta {str(r['data_coleta'])[:5]}){' ' + est if est else ''}", alarme=r["alarme"]))
-                    linhas.append(Linha(rotulo="TAB", entradas=ents, lidos=sum(r["lido"] for r in tabs), total=len(tabs)))
+                    linhas.append(Linha(rotulo="TAB", entradas=ents, lidos=sum(r["lido"] for r in tabs), total=len(tabs),
+                                        lido_por=_quem(leitores, bloco, amostra, "TAB")))
                     for r in tabs:
                         if r["alarme"]:
                             alertas.append(f"🚨 TAB POSITIVO — tanque {r['tanque']} (coleta {str(r['data_coleta'])[:5]})")
@@ -411,7 +483,12 @@ def relatorio_do_dia(
     conc = cur.execute(CONCENTRADO_SQL, p).fetchall()
     por, as_, desvios, desvios_tanque = con.execute(FINALIZADA_SQL, p).fetchone()
     fin = {"finalizado_por": por, "finalizado_as": as_, "desvios": desvios, "desvios_tanque": desvios_tanque}
-    blocos, texto, lidos, total, alertas = montar(dia, completo, [r for r in nfc if r["linha"]], [r for r in conc if r["linha"]], fin)
+    leitores: dict[tuple[str, str, str], list[str]] = {}
+    for r in cur.execute(LEITORES_SQL, p).fetchall():
+        nomes = leitores.setdefault((r["bloco"], r["amostra"], r["linha"]), [])
+        if r["nome"] not in nomes:
+            nomes.append(r["nome"])
+    blocos, texto, lidos, total, alertas = montar(dia, completo, [r for r in nfc if r["linha"]], [r for r in conc if r["linha"]], fin, leitores)
     return Relatorio(dia=dia, hoje=hoje, completo=completo, blocos=blocos, lidos=lidos, total=total, alertas=alertas,
                      finalizado_por=por, finalizado_as=as_, texto=texto)
 
