@@ -110,4 +110,18 @@ describe("Importar planilha das bombas (C34)", () => {
     expect(await screen.findByText("<10")).toBeInTheDocument();
     expect(screen.getByText("Importada")).toBeInTheDocument();
   });
+
+  it("tem Exportar Excel com o período escolhido, só para quem pode exportar", async () => {
+    abrir({ "GET /fcoj-micro/tanquinhos": () => ({ status: 200, corpo: lista({ pode_exportar: true }) }) });
+    const link = await screen.findByRole("link", { name: "Exportar Excel" });
+    expect(link).toHaveAttribute("href", "/fcoj-micro/importar-bombas/exportar");
+    await userEvent.type(screen.getByLabelText("De"), "01/11/2026");
+    expect(screen.getByRole("link", { name: "Exportar Excel" }).getAttribute("href")).toContain("de=2026-11-01");
+  });
+
+  it("quem não exporta não vê o Exportar Excel", async () => {
+    abrir();
+    await screen.findByRole("button", { name: "Importar planilha" });
+    expect(screen.queryByRole("link", { name: "Exportar Excel" })).toBeNull();
+  });
 });

@@ -294,3 +294,86 @@ def test_arquivo_invalido_e_recusado_com_mensagem(cliente, logado):
     assert r.status_code == 422
     assert "xlsx" in r.json()["detail"]
     assert gravar(cliente, b"").status_code == 422
+
+
+# --- exportar no padrão da planilha (ida e volta) ----------------------------------------------------------------------
+
+
+def _valores(lido):
+    return sorted(
+        (l.data, l.bomba, l.swab, l.ct48, l.ct48_sinal, l.bl72, l.bl72_sinal, l.bl120, l.bl120_sinal) for l in lido.validas
+    )
+
+
+def exportar(cliente, **params):
+    return cliente.get(f"{BASE}/exportar", params=params)
+
+
+def test_exportado_tem_o_padrao_do_laboratorio(cliente, logado):
+    from openpyxl import load_workbook
+
+    logado()
+    gravar(cliente, planilha(MODELO))
+    r = exportar(cliente)
+    assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
+    ws = load_workbook(io.BytesIO(r.content)).worksheets[0]
+    assert ws.title == "NOVEMBRO" and ws["B2"].value == "BOMBAS - NOVEMBRO"
+    assert {str(m) for m in ws.merged_cells.ranges} >= {"B2:F3", "B4:B5", "C4:C5", "D4:D5", "E4:F4"}
+    assert [ws["B4"].value, ws["C4"].value, ws["D4"].value, ws["E4"].value, ws["E5"].value, ws["F5"].value] == [
+        "Lote", "Data\nColeta", "C.T (UFC/mL)\n48h ", "B.L (UFC/mL)", "72h", "120h",
+    ]
+    assert [ws.cell(6, c).value for c in (2, 4, 5, 6, 7)] == ["BOMBA 0", 21, 7, 9, None]
+    assert [ws.cell(7, c).value for c in (2, 4, 5, 6, 7)] == ["BOMBA 1", "<10", "<10", "<10", "SWAB"]
+    assert [ws.cell(8, c).value for c in (4, 5, 6)] == [3, "-", "-"]  # "-" onde não houve leitura
+    assert ws["C6"].value == datetime(2026, 11, 10) and ws["C6"].number_format == "dd/mm/yy"
+    assert ws["B6"].font.b and ws["B6"].border.left.style == "thin" and ws["D6"].alignment.horizontal == "center"
+    assert (ws.column_dimensions["B"].width, ws.column_dimensions["C"].width, ws.column_dimensions["D"].width) == (17.57, 10.71, 17.43)
+    assert ws["B10"].value == "BOMBAS - NOVEMBRO"  # o segundo bloco (outro dia) na mesma aba, com uma linha em branco antes
+    assert ws["B9"].value is None
+
+
+def test_ida_e_volta_nao_duplica_nem_perde(cliente, logado):
+    logado()
+    original = imp.ler_bombas(planilha(MODELO), HOJE)
+    gravar(cliente, planilha(MODELO))
+    cliente.post("/fcoj-micro/tanquinhos", json={"coletado_em": "2026-10-05", "bombas": [{"bomba": 3, "swab": True}], "previa": False})
+    arquivo = exportar(cliente).content
+    # 1) reimportar no mesmo banco: nada novo, nada duplicado (a do app já existe, as importadas já foram importadas)
+    p = previa(cliente, arquivo).json()
+    assert (p["novas"], p["com_erro"]) == (0, 0) and p["ja_importadas"] == 4 and p["ja_no_app"] == 1
+    # 2) o que o arquivo guarda é igual ao que entrou (sem perder valor, sinal, Swab nem data)
+    volta = imp.ler_bombas(arquivo, HOJE)
+    assert _valores(volta)[1:] == _valores(original)
+    assert len(volta.validas) == 5  # as 4 importadas + a do app (só Swab, sem resultado)
+
+
+def test_ida_e_volta_em_banco_vazio_recupera_tudo(cliente, logado):
+    logado()
+    gravar(cliente, planilha(MODELO))
+    arquivo = exportar(cliente).content
+    lote = cliente.get(BASE).json()[0]["id"]
+    assert cliente.post("/lixeira/excluir", json={"tipo": "importacoes_resultados", "id": lote}).status_code == 201
+    assert tela(cliente)["coletas"] == []
+    assert gravar(cliente, arquivo).json()["importadas"] == 4  # o exportado entra inteiro...
+    assert gravar(cliente, arquivo).json()["importadas"] == 0  # ...e não duplica na segunda vez
+    assert exportar(cliente).content and _valores(imp.ler_bombas(exportar(cliente).content, HOJE)) == _valores(imp.ler_bombas(planilha(MODELO), HOJE))
+
+
+def test_exportar_respeita_o_periodo_e_varios_anos(cliente, logado):
+    from openpyxl import load_workbook
+
+    logado()
+    gravar(cliente, planilha({"A": [[("BOMBA 0", datetime(2025, 12, 3), 1, 1, 1)], [("BOMBA 1", datetime(2026, 11, 10), 2, 2, 2)], [("BOMBA 2", datetime(2026, 11, 20), 3, 3, 3)]]}))
+    todos = load_workbook(io.BytesIO(exportar(cliente).content))
+    assert todos.sheetnames == ["NOVEMBRO 2026", "DEZEMBRO 2025"]  # a mais nova primeiro; com mais de um ano a aba leva o ano
+    so = load_workbook(io.BytesIO(exportar(cliente, de="2026-11-15", ate="2026-11-30").content))
+    assert so.sheetnames == ["NOVEMBRO"] and so.worksheets[0]["B6"].value == "BOMBA 2"
+    assert exportar(cliente, de="2026-12-01", ate="2026-11-01").status_code == 422
+    vazio = load_workbook(io.BytesIO(exportar(cliente, de="2020-01-01", ate="2020-01-02").content))
+    assert vazio.sheetnames == ["BOMBAS"]
+
+
+def test_exportar_quem_pode(cliente, logado):
+    assert exportar(cliente).status_code == 401
+    logado("Coletor", "coletor.exporta")
+    assert exportar(cliente).status_code == 403

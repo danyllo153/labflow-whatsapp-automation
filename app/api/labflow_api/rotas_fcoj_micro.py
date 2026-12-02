@@ -134,6 +134,7 @@ class Coleta(BaseModel):
 
 class Lista(BaseModel):
     pode_lancar: bool
+    pode_exportar: bool = False
     tem_limites: bool  # false = ainda ninguém cadastrou limite (a tela avisa e não pinta nada)
     coletas: list[Coleta]  # a mais nova primeiro
 
@@ -200,7 +201,7 @@ def _lista(con: psycopg.Connection, pessoa: PessoaLogada) -> Lista:
     ).fetchall():
         coleta = coletas.setdefault(tid, Coleta(id=tid, coletado_em=dia, registrado_por=quem, bombas=[]))
         coleta.bombas.append(_bomba(h_t, h_s, bid, bomba, swab, dia, c, b72, b120, (s_c, s_72, s_120), importada))
-    return Lista(pode_lancar=pode(pessoa.cargo, "registrar_analise"), tem_limites=bool(h_t or h_s), coletas=list(coletas.values()))
+    return Lista(pode_lancar=pode(pessoa.cargo, "registrar_analise"), pode_exportar=pode(pessoa.cargo, "imprimir_exportar"), tem_limites=bool(h_t or h_s), coletas=list(coletas.values()))
 
 
 @roteador.get("/tanquinhos", response_model=Lista)

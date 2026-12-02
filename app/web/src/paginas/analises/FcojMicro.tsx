@@ -47,6 +47,7 @@ interface Coleta {
 
 interface Lista {
   pode_lancar: boolean;
+  pode_exportar?: boolean;
   tem_limites: boolean;
   coletas: Coleta[];
 }
@@ -127,6 +128,7 @@ export default function Tanquinhos() {
             </SoQuemGrava>
           )}
           {(aba === "registrar" || aba === "resultados") && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
+          {aba === "resultados" && t.lista?.pode_exportar && <Exportar />}
           {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
           {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
         </>
@@ -233,6 +235,28 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
         </button>
       )}
     </form>
+  );
+}
+
+/** Exportar Excel no padrão da planilha das bombas do laboratório (uma aba por mês), no período escolhido. */
+function Exportar() {
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const consulta = new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) }).toString();
+  return (
+    <div className="cartao botoes-lado" role="group" aria-label="Exportar bombas">
+      <div className="campo">
+        <label htmlFor="bombas-de">De</label>
+        <CampoData id="bombas-de" value={de} max={ate || hojeEmSaoPaulo()} onChange={(e) => setDe(e.target.value)} />
+      </div>
+      <div className="campo">
+        <label htmlFor="bombas-ate">Até</label>
+        <CampoData id="bombas-ate" value={ate} min={de || undefined} max={hojeEmSaoPaulo()} onChange={(e) => setAte(e.target.value)} />
+      </div>
+      <a className="botao-icone" aria-label="Exportar Excel" title="Exportar para o Excel no padrão da planilha das bombas" href={`/fcoj-micro/importar-bombas/exportar${consulta ? `?${consulta}` : ""}`} download>
+        Exportar Excel
+      </a>
+    </div>
   );
 }
 

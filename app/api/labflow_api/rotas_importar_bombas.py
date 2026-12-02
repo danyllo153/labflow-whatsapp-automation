@@ -12,8 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from datetime import date
+
+from labflow_api import exportar_bombas
 from labflow_api import importar_bombas as bombas
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.excel import resposta_xlsx
 from labflow_api.importar_resultados import ArquivoRecusado
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_importar_resultados import _corpo, _hoje
@@ -240,3 +244,28 @@ def importacoes(pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con
         Importacao(id=i, arquivo=a, linhas=n, importado_por=q, importado_em=em.astimezone(FUSO).strftime("%d/%m/%Y %H:%M"))
         for i, a, n, q, em in linhas
     ]
+
+
+@roteador.get("/exportar")
+def exportar(
+    de: date | None = Query(default=None, ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    ate: date | None = Query(default=None, ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    pessoa: PessoaLogada = Depends(exigir("imprimir_exportar")),
+    con: psycopg.Connection = Depends(obter_conexao),
+):
+    """Excel das bombas (importadas e registradas) no padrão da planilha do laboratório, no período escolhido (as duas pontas valem)."""
+    _barrar_coletor(pessoa)
+    if de and ate and ate < de:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data final não pode ser antes da inicial.")
+    coletas: dict = {}
+    for dia, bomba, swab, c, sc, b72, s72, b120, s120 in con.execute(
+        """
+        SELECT t.coletado_em, b.bomba, b.swab, b.ct48, b.ct48_sinal, b.bl72, b.bl72_sinal, b.bl120, b.bl120_sinal
+        FROM app.tanquinhos_bombas b JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
+        WHERE (%s::date IS NULL OR t.coletado_em >= %s) AND (%s::date IS NULL OR t.coletado_em <= %s)
+        ORDER BY t.coletado_em, b.bomba
+        """,
+        (de, de, ate, ate),
+    ).fetchall():
+        coletas.setdefault(dia, []).append((bomba, swab, c, sc, b72, s72, b120, s120))
+    return resposta_xlsx(exportar_bombas.gerar(coletas), "bombas")
