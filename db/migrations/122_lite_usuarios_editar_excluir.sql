@@ -22,6 +22,7 @@ DECLARE
     v_nome text := NULLIF(trim(COALESCE(p_nome, '')), '');
     v      usuarios;
 BEGIN
+    PERFORM usuario_exigir_admin(p_quem);  -- só cargo Admin no banco (como 031/035)
     IF NOT EXISTS (SELECT 1 FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id
                     WHERE u.id = p_quem AND c.acesso_ativo AND u.excluido_em IS NULL) THEN
         RAISE EXCEPTION 'Quem pede precisa ter acesso ativo.';
@@ -55,6 +56,7 @@ DECLARE
     v      usuarios;
     v_ativos int;
 BEGIN
+    PERFORM usuario_exigir_admin(p_quem);  -- só cargo Admin no banco (como 031/035)
     IF NOT EXISTS (SELECT 1 FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id
                     WHERE u.id = p_quem AND c.acesso_ativo AND u.excluido_em IS NULL) THEN
         RAISE EXCEPTION 'Quem pede precisa ter acesso ativo.';

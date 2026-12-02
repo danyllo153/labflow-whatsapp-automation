@@ -356,3 +356,16 @@ def test_na_completa_as_rotas_novas_nao_existem(cliente, criar_pessoa):
     assert cliente.post("/login", json={"usuario": "ana.admin", "senha": "Senha-de-teste-1"}).status_code == 200
     assert cliente.put("/admin/pessoas/1/nome", json={"nome": "Xis"}).status_code == 404
     assert cliente.delete("/admin/pessoas/1").status_code == 404
+
+
+def test_analista_nao_chama_as_funcoes_novas_direto_no_banco(cliente_lite, conexao, registro_inicial, criar_pessoa):
+    import psycopg
+
+    bia = _duas_pessoas(cliente_lite)
+    conexao.execute("RESET ROLE")
+    analista = criar_pessoa(usuario="caio.analista", cargo="Analista")  # com acesso ativo, mas sem cargo Admin
+    conexao.execute("SET ROLE labflow_app_web")
+    with pytest.raises(psycopg.errors.RaiseException), conexao.transaction():
+        conexao.execute("SELECT id FROM lite_excluir_usuario(%s, %s)", (bia["id"], analista))
+    with pytest.raises(psycopg.errors.RaiseException), conexao.transaction():
+        conexao.execute("SELECT id FROM lite_editar_nome_usuario(%s, %s, %s)", (bia["id"], "Nome Novo", analista))
