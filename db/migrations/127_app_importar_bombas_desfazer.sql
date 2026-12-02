@@ -6,7 +6,8 @@
 BEGIN;
 
 -- a foto de qualquer importação de bombas na Lixeira sai (a restauração dela dependeria das colunas que vão sumir)
-DELETE FROM app.lixeira WHERE tipo = 'importacoes_resultados' AND dados::text LIKE '%tanquinhos_bombas%';
+DELETE FROM app.lixeira WHERE tipo = 'importacoes_resultados'
+  AND dados @? '$.tabelas[*] ? (@.tabela == "app.importacoes_resultados").linhas[*] ? (@.teste == "Bombas")';
 
 DELETE FROM app.tanquinhos_bombas WHERE chave IS NOT NULL;
 DELETE FROM app.tanquinhos_fcoj WHERE importacao_id IS NOT NULL;
