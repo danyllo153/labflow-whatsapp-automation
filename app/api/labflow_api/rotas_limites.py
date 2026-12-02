@@ -7,7 +7,7 @@ Regras:
 - só o Admin lê e grava (configurar_turnos); o app nunca apaga limite (sem DELETE no banco);
 - cada gravação vale da data de vigência em diante e o valor antigo continua na tabela (histórico); a amostra é avaliada
   pelo limite que valia na data da coleta dela (ver rotas_fcoj_micro);
-- gravar de novo no mesmo dia de vigência corrige o valor daquele dia (digitação errada);
+- gravar de novo com a mesma data de vigência é recusado (409): nada é sobrescrito, o histórico fica inteiro; use outra data;
 - número negativo, texto, infinito e NaN são recusados; a ação não pode ser menor que o alerta;
 - a vigência vai de 2020 até 1 ano à frente (vigência futura vale quando chegar o dia).
 """
@@ -123,14 +123,16 @@ def gravar(
     acao = Decimal(str(pedido.acao)) if pedido.acao is not None else limite_em(historico, pedido.parametro, "acao", pedido.vigencia)
     if alerta is not None and acao is not None and acao < alerta:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{NOMES[pedido.analise]['acao']} não pode ser menor que o alerta.")
-    for nivel, valor in novos.items():
-        if valor is None:
-            continue
+    escritos = [n for n, v in novos.items() if v is not None]
+    if con.execute(
+        "SELECT 1 FROM app.limites_fcoj_micro WHERE analise = %s AND parametro = %s AND nivel = ANY(%s) AND vigencia = %s",
+        (pedido.analise, pedido.parametro, escritos, pedido.vigencia),
+    ).fetchone():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Já existe limite com essa vigência; use outra data.")
+    for nivel in escritos:
         con.execute(
             """INSERT INTO app.limites_fcoj_micro (analise, parametro, nivel, valor, vigencia, criado_por)
-               VALUES (%s, %s, %s, %s, %s, %s)
-               ON CONFLICT (analise, parametro, nivel, vigencia)
-               DO UPDATE SET valor = EXCLUDED.valor, criado_por = EXCLUDED.criado_por, criado_em = clock_timestamp()""",
-            (pedido.analise, pedido.parametro, nivel, Decimal(str(valor)).quantize(Decimal("0.01")), pedido.vigencia, pessoa.usuario_id),
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (pedido.analise, pedido.parametro, nivel, Decimal(str(novos[nivel])).quantize(Decimal("0.01")), pedido.vigencia, pessoa.usuario_id),
         )
     return _montar(con)

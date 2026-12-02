@@ -91,6 +91,14 @@ describe("Admin → Limites (C20)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Ação não pode ser menor que o alerta.");
   });
 
+  it("mostra a recusa de vigência repetida (409)", async () => {
+    abrir(limites(), { "PUT /admin/limites": () => ({ status: 409, corpo: { detail: "Já existe limite com essa vigência; use outra data." } }) });
+    const form = await screen.findByRole("form", { name: "Tanquinhos de FCOJ · Contagem" });
+    await userEvent.type(within(form).getByLabelText("Alerta (novo valor)"), "9");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar limite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Já existe limite com essa vigência; use outra data.");
+  });
+
   it("aparece em Administração só para quem tem a permissão do Admin", async () => {
     abrir();
     expect(await screen.findByRole("link", { name: "Limites" })).toHaveAttribute("href", "/admin/limites");

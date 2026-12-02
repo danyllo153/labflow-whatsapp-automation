@@ -101,12 +101,17 @@ def test_vigencia_futura_ainda_nao_vale_hoje(cliente, logado):
     assert nivel["vigente"]["valor"] == 10 and len(nivel["historico"]) == 2
 
 
-def test_gravar_de_novo_no_mesmo_dia_corrige_o_valor_sem_duplicar(cliente, logado):
+def test_mesma_vigencia_e_recusada_com_409_e_nada_e_sobrescrito(cliente, logado):
     logado()
     _gravar(cliente, alerta=10, acao=20)
     r = _gravar(cliente, alerta=12, acao=24)
-    nivel = _nivel(r.json(), "tanquinho", "ct", "alerta")
-    assert nivel["vigente"]["valor"] == 12 and len(nivel["historico"]) == 1
+    assert r.status_code == 409 and "use outra data" in r.json()["detail"]
+    nivel = _nivel(cliente.get("/admin/limites").json(), "tanquinho", "ct", "alerta")
+    assert nivel["vigente"]["valor"] == 10 and len(nivel["historico"]) == 1
+    # só um dos níveis repetido também recusa, e o outro nível não é gravado pela metade
+    assert _gravar(cliente, alerta=None, acao=30).status_code == 409
+    assert _nivel(cliente.get("/admin/limites").json(), "tanquinho", "ct", "acao")["vigente"]["valor"] == 20
+    assert _gravar(cliente, vigencia="2026-12-02", alerta=12, acao=24).status_code == 200  # outra data vale
 
 
 def test_pode_gravar_so_o_alerta_ou_so_a_acao(cliente, logado):
