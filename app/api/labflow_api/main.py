@@ -34,6 +34,7 @@ from labflow_api.rotas_agua_consumo import roteador as roteador_agua_consumo
 from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_limites import roteador as roteador_limites
+from labflow_api.rotas_navios import roteador as roteador_navios
 from labflow_api.rotas_fluxo_laminar import roteador as roteador_fluxo_laminar
 from labflow_api.rotas_incubacao import roteador as roteador_incubacao
 from labflow_api.rotas_painel import roteador as roteador_painel
@@ -132,4 +133,5 @@ app.include_router(roteador_equipe)  # antes do turno: /turno/equipe e /turno/re
 app.include_router(roteador_turno)
 app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)
 app.include_router(roteador_limites)  # Admin › Limites (124)
+app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz

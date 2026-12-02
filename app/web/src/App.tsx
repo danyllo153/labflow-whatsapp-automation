@@ -9,6 +9,8 @@ import ArquivoDeContraAmostras from "./paginas/Arquivo";
 import ColetasExcluidas from "./paginas/admin/ColetasExcluidas";
 import Lixeira from "./paginas/Lixeira";
 import LimitesDoAdmin from "./paginas/admin/Limites";
+import Navios from "./paginas/Navios";
+import NossosNavios from "./paginas/NossosNavios";
 import Pessoas from "./paginas/admin/Pessoas";
 import TurnosEstufas from "./paginas/admin/TurnosEstufas";
 import Conta from "./paginas/Conta";
@@ -120,6 +122,8 @@ export default function App() {
         <Route path="/turno/relatorio" element={<RelatorioDoTurno />} />
         <Route path="/leituras" element={<Leituras />} />
         <Route path="/relatorio-do-dia" element={<Navigate to="/leituras" replace />} />  {/* Leituras virou página com abas (27/10) */}
+        <Route path="/navios" element={<Navios />} />
+        <Route path="/navios/nossos" element={<NossosNavios />} />
         <Route path="/arquivo" element={<ArquivoDeContraAmostras />} />
         <Route path="/paginas" element={<ListaDePaginas />} />
         <Route path="/analises/recebimento-fcoj" element={<RecebimentoFcoj />} />
