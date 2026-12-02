@@ -53,9 +53,9 @@ describe("Turno na Lite e na Completa", () => {
     const quem = await screen.findByRole("region", { name: "Atividades realizadas" });
     const estufas = await screen.findByRole("region", { name: "Estufas agora" });
     expect(quem.compareDocumentPosition(estufas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const grupo = within(estufas).getByRole("group", { name: "Supervisório da Estufa 04" });
-    expect(within(grupo).getByRole("button", { name: "Ok" })).toBeInTheDocument();
-    expect(within(estufas).getByRole("group", { name: "Field chart da Estufa 04" })).toBeInTheDocument();
+    const grupo = within(estufas).getByRole("group", { name: "Painel da Estufa 04" });
+    expect(within(grupo).getByRole("textbox")).toBeInTheDocument();
+    expect(within(estufas).getByRole("group", { name: "Field da Estufa 04" })).toBeInTheDocument();
     expect(api.vezes("GET /estufas")).toBeGreaterThan(0);
   });
 });
@@ -81,7 +81,7 @@ describe("Estufas em duas colunas", () => {
       </MemoryRouter>,
     );
     const cartao = await screen.findByRole("region", { name: "Estufas agora" });
-    await within(cartao).findByRole("group", { name: "Supervisório da Estufa 06" }); // a conferência lê as estufas por conta própria
+    await within(cartao).findByRole("group", { name: "Painel da Estufa 06" }); // a conferência lê as estufas por conta própria
     const colunas = cartao.querySelectorAll(".coluna-estufas");
     expect(colunas).toHaveLength(2);
     const nomes = (c: Element) => [...c.querySelectorAll("section[aria-label]")].map((n) => n.getAttribute("aria-label"));

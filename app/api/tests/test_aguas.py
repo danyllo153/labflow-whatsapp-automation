@@ -142,6 +142,27 @@ def test_corrigir_coleta_de_baia(cliente, logado, agora):
     assert (c["ponto"], c["dia"], c["hora"], c["analisada_em"]) == ("09", "2026-10-21", "23:12", "2026-10-22")
 
 
+def test_superficie_so_aceita_linhas_1_a_9_e_baias_6_a_14(cliente, logado, agora):
+    logado()
+    def novo(tipo, ponto):
+        return cliente.post("/aguas/superficies", json={"tipo": tipo, "pontos": [ponto], "dia": "2026-10-22", "hora": "07:10"})
+    assert novo("Linha", "10").status_code == 422
+    assert novo("Linha", "0").status_code == 422
+    assert novo("Baia", "5").status_code == 422
+    assert novo("Baia", "15").status_code == 422
+    assert novo("Baia", "abc").status_code == 422
+    assert novo("Linha", "9").status_code == 201 and novo("Linha", "1").status_code == 201
+    assert novo("Baia", "6").status_code == 201 and novo("Baia", "14").status_code == 201
+    # um ponto ruim no meio não grava os bons
+    r = cliente.post("/aguas/superficies", json={"tipo": "Baia", "pontos": ["7", "20"], "dia": "2026-10-22", "hora": "07:10"})
+    assert r.status_code == 422
+    assert sorted(c["ponto"] for c in cliente.get("/aguas/superficies", params={"tipo": "Baia"}).json()["coletas"]) == ["06", "14"]
+    c = cliente.get("/aguas/superficies", params={"tipo": "Linha"}).json()["coletas"][0]
+    edit = {"dia": "2026-10-22", "hora": "07:10", "analisada_em": "2026-10-22"}
+    assert cliente.put(f"/aguas/superficies/{c['id']}", json={"ponto": "10", **edit}).status_code == 422
+    assert cliente.put(f"/aguas/superficies/{c['id']}", json={"ponto": "5", **edit}).status_code == 200
+
+
 def test_desvios_da_agua_do_processo_so_com_crescimento_e_encerrar_com_nota(cliente, logado, agora):
     """081: desvio é a coleta com C.T. ou B.L. maior que zero ("<1" não conta); fica aberto até encerrar com a nota."""
     logado()
@@ -159,3 +180,35 @@ def test_desvios_da_agua_do_processo_so_com_crescimento_e_encerrar_com_nota(clie
     r = cliente.post(f"/aguas/processo/{com}/encerrar-desvio", json={"nota": "Anel esterilizado e recoletado"}).json()
     assert not r["desvios"][0]["aberto"] and r["desvios"][0]["nota"] == "Anel esterilizado e recoletado" and r["desvios"][0]["encerrado_por"]
     assert cliente.post(f"/aguas/processo/{com}/encerrar-desvio", json={"nota": "de novo"}).status_code == 404
+
+
+def test_laudo_da_agua_com_duas_coletas_no_mesmo_dia_usa_duas_linhas(cliente, logado, agora):
+    """P23: a 2ª coleta do dia vai para a linha de baixo; o ponto já coletado de manhã sai "-" (não selecionado) na linha dela."""
+    logado()
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "07:30", "pontos": ["manifold", "camara4"]})
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "09:30", "pontos": ["camara5", "camara6"]})
+    paginas = cliente.get("/laudos/agua-processo").json()["paginas"]
+    assert [p["linhas"] for p in paginas] == [2]
+    texto = PdfReader(io.BytesIO(cliente.get(f"/laudos/agua-processo/{paginas[0]['id']}/pdf").content)).pages[0].extract_text()
+    assert texto.count("22.10.26") == 2 and texto.index("07:30") < texto.index("09:30")
+
+
+def test_laudo_da_agua_cenario_do_danyllo_18h40_e_19h00(cliente, logado, agora, monkeypatch):
+    """P23: coleta 1 (18:40: Câmaras 4 e 5) e coleta 2 (19:00: Manifold e Câmara 6) no mesmo dia: 2 linhas, mesma data;
+    em cada uma, os pontos coletados na outra saem "-" (não selecionados)."""
+    from labflow_api import laudos
+
+    agora(em(22, 23))
+    logado()
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "18:40", "pontos": ["camara4", "camara5"]})
+    cliente.post("/aguas/processo", json={"dia": "2026-10-22", "hora": "19:00", "pontos": ["manifold", "camara6"]})
+    achadas: list = []
+    original = laudos.preencher
+    monkeypatch.setattr(laudos, "preencher", lambda m, d, celulas, *a, **k: (achadas.extend(celulas), original(m, d, celulas, *a, **k))[1])
+    pagina = cliente.get("/laudos/agua-processo").json()["paginas"][0]
+    assert cliente.get(f"/laudos/agua-processo/{pagina['id']}/pdf").status_code == 200
+    textos = [c.texto for c in achadas]
+    linha1, linha2 = textos[0:12], textos[12:24]
+    assert linha1[:2] == ["22.10.26", "18:40"] and linha2[:2] == ["22.10.26", "19:00"]
+    assert linha1[2:10] == ["-", "-", "", "", "", "", "-", "-"]  # Manifold e Câmara 6 não coletados; Câmaras 4 e 5 em branco (a ler)
+    assert linha2[2:10] == ["", "", "-", "-", "-", "-", "", ""]  # Câmaras 4 e 5 já coletadas na linha de cima

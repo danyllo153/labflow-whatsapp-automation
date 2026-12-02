@@ -43,13 +43,18 @@ DEMO_TAB = laudos.demonstracao("TAB – Método II (IFU 2019)", TAB, ("Amostra",
 
 TESTES_SQL = """
 SELECT t.id, t.data_feito, t.status, t.resultado, t.percentual, t.campos_positivos, t.criado_em,
-       v.id, v.load, v.item, v.fabrica, v.origem, v.rotulo, lista_compacta(v.lotes), co.tanque, n.nome || ' ' || n.viagem,
-       co.data_coleta
+       v.id, v.load, v.item, v.fabrica, v.origem, v.rotulo,
+       CASE WHEN t.teste_pai_id IS NULL THEN lista_compacta(v.lotes)
+            ELSE coalesce((SELECT rl.lote FROM recebimento_lotes rl WHERE rl.id = t.recebimento_lote_id),
+                          (SELECT ea.numero FROM embarque_amostras ea WHERE ea.id = t.embarque_amostra_id))::text END,
+       co.tanque, n.nome || ' ' || n.viagem,
+       co.data_coleta, EXISTS (SELECT 1 FROM testes f WHERE f.teste_pai_id = t.id)
 FROM testes t
-LEFT JOIN vw_compostas v ON v.id = t.composta_id
+LEFT JOIN testes pai ON pai.id = t.teste_pai_id
+LEFT JOIN vw_compostas v ON v.id = coalesce(t.composta_id, pai.composta_id)
 LEFT JOIN coletas co ON co.id = t.coleta_id
 LEFT JOIN navios n ON n.id = co.navio_id
-WHERE t.tipo = %(tipo)s AND t.teste_pai_id IS NULL
+WHERE t.tipo = %(tipo)s
 """
 
 
@@ -139,7 +144,9 @@ def _preparar_coli(con: psycopg.Connection) -> None:
     itens = [
         (str(i), "", d)
         for i, d in con.execute(
-            "SELECT id, data_feito FROM testes WHERE tipo = 'COLIFORMES' AND teste_pai_id IS NULL AND data_feito >= %s ORDER BY data_feito, id",
+            # P28: a composta aberta (Em confirmação) sai e entram as amostras dela (os testes-filho), uma por linha
+            "SELECT t.id, t.data_feito FROM testes t WHERE t.tipo = 'COLIFORMES' AND t.data_feito >= %s"
+            " AND NOT EXISTS (SELECT 1 FROM testes f WHERE f.teste_pai_id = t.id) ORDER BY t.data_feito, t.id",
             (DESDE,),
         ).fetchall()
     ]
@@ -151,14 +158,17 @@ def _gerar_coli(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -
     testes = _testes(con, "COLIFORMES", [r for r, _ in linhas])
     tabela = laudos.encaixar(COLI, modelo)
     celulas = []
-    for n, (ref, _) in enumerate(_em_ordem(linhas, testes)):
+    n = -1
+    for ref, _ in _em_ordem(linhas, testes):
         t = testes.get(ref)
-        if not t:
+        if not t or t[17]:  # composta já aberta: as amostras dela têm linha própria (P28); a dela sai e as de baixo sobem
             continue
-        total = {"Positivo": "Presença", "Negativo": "Ausência"}.get(t[3] or "", "em confirmação" if t[2] == "Em confirmação" else "")
+        n += 1
+        total = {"Positivo": "Presença", "Negativo": "Ausência"}.get(t[3] or "", "")
         # 27/10: a data sem a hora, a amostra "90001 (1-5)" e, na Observação, a fábrica e o item ("AQA, 2323")
         observacao = ", ".join(v for v in (t[10], t[9]) if v)
-        textos = [_br(t[1]), _amostra(t), total, "-", observacao]  # E. coli "-": o bot não registra (25/10)
+        # P27: o campo de fecais (E. coli) fica em branco ao abrir; só o resultado negativo marca negativo nos dois campos
+        textos = [_br(t[1]), _amostra(t), total, "Ausência" if t[3] == "Negativo" else "", observacao]
         celulas += [laudos.TABELA_CELULA(tabela, texto, n, i, centro=i not in (1, 4)) for i, texto in enumerate(textos)]
     return laudos.preencher(modelo, DEMO_COLI, celulas)
 
@@ -369,7 +379,7 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
 
 # --- Contra-amostra – Embarque: uma folha por caixa de navio (28 linhas) e o navio na Observação ------------------------
 
-CA_EMB = laudos.Tabela(colunas=(42.6, 113.6, 375.7, 475.2, 560.1), topo=195.6, base=580.6, linhas=28)
+CA_EMB = laudos.Tabela(colunas=(43.0, 113.4, 390.4, 475.8, 560.9), topo=197.0, base=604.0, linhas=28)
 DEMO_CA_EMB = laudos.demonstracao(
     "Controle de Contra Amostra – Embarque", CA_EMB, ("Número da caixa", "Número dos Loads", "Quantidade de Amostra", "Liberada para Descarte")
 )
@@ -424,7 +434,6 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
     linhas = laudos.linhas_da_pagina(con, pagina_id)
     dados = {r[0]: r for r in con.execute(ITENS_ARQUIVO_SQL + " WHERE i.item || ':' || i.ref_id = ANY(%s)", ([r for r, _ in linhas],))}
     tabela = laudos.encaixar(CA_EMB, modelo)
-    desvio = tabela.base - CA_EMB.base  # a Observação vem logo abaixo da tabela
     celulas = []
     for n, (ref, _) in enumerate(sorted(linhas, key=lambda linha: _ordem_ca(dados.get(linha[0])))):
         d = dados.get(ref)
@@ -435,7 +444,7 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
         quantidade = str(d[8] or "") if d[5] else "1"
         celulas += [laudos.TABELA_CELULA(tabela, t, n, i) for i, t in enumerate([str(d[2]), loads, quantidade, _br4(d[10])])]
     if linhas and (d := dados.get(linhas[0][0])):  # Observação: o navio, em letra grande, como no papel
-        celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, 604.0 + desvio, 652.0 + desvio, tamanho=28, fonte="Times-Bold", fixo=True))
+        celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, tabela.base + 23.0, tabela.base + 71.0, tamanho=28, fonte="Times-Bold", fixo=True))
     if nome := _nome_de_quem_finalizou(con, pagina_id, modelo, tabela.base):
         celulas.append(nome)
     return laudos.preencher(modelo, DEMO_CA_EMB, celulas)
@@ -443,7 +452,7 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
 
 # --- Contra-amostra – Recebimento: uma folha corrida, na ordem em que os loads foram arquivados (35 linhas) ------------
 
-CA_REC = laudos.Tabela(colunas=(28.9, 128.2, 262.8, 418.8, 559.6), topo=174.2, base=683.5, linhas=35)
+CA_REC = laudos.Tabela(colunas=(37.2, 170.0, 302.9, 435.7, 568.6), topo=176.5, base=677.0, linhas=35)
 DEMO_CA_REC = laudos.demonstracao(
     "Controle de Contra Amostra Load (Recebimento)", CA_REC, ("Número da Caixa", "Número do Load", "Número dos Lotes", "Liberada para Descarte")
 )

@@ -201,7 +201,7 @@ function AtividadesFixas({ config, aoMudar }: { config: Configuracao; aoMudar: M
       <h2>Atividades fixas de cada turno</h2>
       <div className="botoes-tipo" role="group" aria-label="Turno das atividades">
         {config.turnos.map((t) => (
-          <button key={t.id} type="button" className="botao-secundario" aria-pressed={turnoId === t.id} onClick={() => setTurnoId(t.id)}>
+          <button key={t.id} type="button" className="botao-secundario botao-tipo" aria-pressed={turnoId === t.id} onClick={() => setTurnoId(t.id)}>
             {t.nome}
           </button>
         ))}

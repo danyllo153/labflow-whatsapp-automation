@@ -68,6 +68,7 @@ def pessoa_logada(
           AND s.encerrada_em IS NULL
           AND s.ultimo_uso_em > now() - make_interval(days => %s)
           AND c.acesso_ativo
+          AND u.excluido_em IS NULL
         """,
         (hash_token(labflow_sessao), DIAS_SEM_USO),
     ).fetchone()

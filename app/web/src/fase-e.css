@@ -709,6 +709,7 @@ button.numero-app {
 .linha-relatorio:last-child { border-bottom: 0; }
 .linha-relatorio dt { font-weight: 600; }
 .linha-relatorio dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.linha-relatorio dd .lido-por { margin-left: auto; font-size: 0.85em; white-space: nowrap; }
 .linha-relatorio.com-alarme dt { color: var(--nao-ok); }
 .entrada-alarme { color: var(--nao-ok-texto, #a02d20); }
 .marca-lido, .marca-alarme { display: inline-block; margin-left: 3px; font-weight: 700; }
@@ -902,3 +903,12 @@ button.numero-app {
 .ficha-caixa dt { font-size: 0.72rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--texto-secundario); }
 .ficha-caixa dd { margin: 0; font-weight: 600; }
 .acoes-descarte { margin-top: 10px; }
+
+/* C06 (02/12): Painel e Field digitados. Verde dentro da faixa da estufa, vermelho fora; "Chamar técnico" em destaque. */
+.temp-estufa { width: 100%; max-width: 96px; min-width: 0; box-sizing: border-box; height: 30px; padding: 2px 8px; font: inherit; font-weight: 600; text-align: center; border: 1px solid var(--borda-forte, #d5dbe4); border-radius: 6px; background: var(--cartao, #fff); color: var(--texto); }
+.temp-estufa.temp-dentro { border-color: var(--ok); background: var(--ok-fundo, #e5f3ea); color: var(--ok-texto, #1d6a3d); }
+.temp-estufa.temp-fora { border-color: var(--nao-ok); background: var(--nao-ok-fundo, #fee2e2); color: var(--nao-ok-texto, #991b1b); }
+.temp-estufa-texto { display: inline-flex; align-items: center; justify-content: center; }
+.estufa-salvar .nao-ok-quem { font-weight: 400; }
+.chamar-tecnico { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--nao-ok-fundo, #fee2e2); border: 1px solid var(--nao-ok); color: var(--nao-ok-texto, #991b1b); font-weight: 700; }
+.estufa-linha.estufa-chamar { box-shadow: inset 0 0 0 2px var(--nao-ok); }

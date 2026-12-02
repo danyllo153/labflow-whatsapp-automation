@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+import { enviarJson, lerJson } from "../../api";
+import { CampoData } from "../../componentes/CampoData";
+import { formatar } from "../dados/formatos";
+import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
+import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
+
+/**
+ * Tanquinhos de FCOJ (pedidos P18 e P19, correções de 02/12): no menu Análises FCOJ, com Recebimento e Embarque FCOJ.
+ * Botões Bomba 0 a 5 (como os pontos da Água do processo) e, embaixo de cada um, a opção "Swab" (o Swab SRK não é tela à
+ * parte). Resultados por bomba: C.T 48h, B.L 72h e B.L 120h, lidos em dias diferentes. A cor vem da situação que a API
+ * calcula pelos limites cadastrados (Admin › Limites, com vigência); sem limite cadastrado a linha fica sem cor e diz
+ * "Sem limite cadastrado". Todo texto vai para a tela pelo React (textContent), nunca como HTML.
+ */
+
+type Situacao = "sem_limite" | "ok" | "alerta" | "acao" | "pendente";
+type Campo = "ct48" | "bl72" | "bl120";
+
+interface Bomba {
+  id: number | null;
+  bomba: number;
+  nome: string;
+  lote: string;
+  swab: boolean;
+  ct48: number | null;
+  bl72: number | null;
+  bl120: number | null;
+  ct_situacao: Situacao;
+  bl72_situacao: Situacao;
+  bl120_situacao: Situacao;
+  situacao: Situacao;
+  texto: string;
+}
+
+interface Coleta {
+  id: number | null;
+  coletado_em: string;
+  registrado_por: string | null;
+  bombas: Bomba[];
+}
+
+interface Lista {
+  pode_lancar: boolean;
+  tem_limites: boolean;
+  coletas: Coleta[];
+}
+
+export const ABAS_TANQUINHOS = [
+  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "resultados", rotulo: "Resultados" },
+  ABA_LAUDO,
+];
+
+const BOMBAS = [0, 1, 2, 3, 4, 5];
+const CAMPOS: { campo: Campo; rotulo: string; situacao: keyof Bomba }[] = [
+  { campo: "ct48", rotulo: "C.T 48h", situacao: "ct_situacao" },
+  { campo: "bl72", rotulo: "B.L 72h", situacao: "bl72_situacao" },
+  { campo: "bl120", rotulo: "B.L 120h", situacao: "bl120_situacao" },
+];
+
+export function classeDaSituacaoMicro(s: Situacao): string {
+  if (s === "ok") return "etiqueta etiqueta-ok";
+  if (s === "acao") return "etiqueta etiqueta-nao-ok";
+  if (s === "alerta") return "etiqueta etiqueta-pendente";
+  return "etiqueta etiqueta-neutra"; // sem limite ou sem resultado: nada de verde nem de vermelho
+}
+
+/** "12,5" ou "12.5" -> 12.5; texto ou negativo -> undefined (inválido). */
+function numero(texto: string): number | undefined {
+  const t = texto.trim().replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+const mostrar = (n: number | null) => (n === null ? "—" : String(n).replace(".", ","));
+
+function useTanquinhos() {
+  const [lista, setLista] = useState<Lista | null>(null);
+  const [erro, setErro] = useState("");
+  const carregar = useCallback(async () => {
+    try {
+      setLista(await lerJson<Lista>("/fcoj-micro/tanquinhos"));
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível carregar.");
+    }
+  }, []);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  return { lista, setLista, erro, setErro, carregar };
+}
+
+export default function Tanquinhos() {
+  const t = useTanquinhos();
+  return (
+    <AppDeAnalise
+      app="recebimento-fcoj"
+      sigla="TQ"
+      cor="fcoj"
+      titulo="Tanquinhos de FCOJ"
+      descricao="Bomba 0 a 5, com Swab opcional, C.T 48h, B.L 72h e B.L 120h, a situação pelo alerta e pela ação, e o laudo."
+      abas={ABAS_TANQUINHOS}
+    >
+      {(aba, irPara) => (
+        <>
+          {t.erro && (
+            <p className="mensagem-erro" role="alert">
+              {t.erro}
+            </p>
+          )}
+          {t.lista && !t.lista.tem_limites && aba !== "laudo" && (
+            <p className="texto-secundario">
+              Ainda não há limite cadastrado: os resultados aparecem sem cor. O Admin cadastra em Administração › Limites.
+            </p>
+          )}
+          {aba === "registrar" && (
+            <SoQuemGrava pode={!!t.lista?.pode_lancar}>
+              <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
+            </SoQuemGrava>
+          )}
+          {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
+          {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
+        </>
+      )}
+    </AppDeAnalise>
+  );
+}
+
+function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
+  const [dia, setDia] = useState(hojeEmSaoPaulo);
+  const [marcadas, setMarcadas] = useState<number[]>([]);
+  const [swab, setSwab] = useState<number[]>([]);
+  const [previa, setPrevia] = useState<Coleta | null>(null);
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  const corpo = (p: boolean) => ({ coletado_em: dia, bombas: marcadas.map((b) => ({ bomba: b, swab: swab.includes(b) })), previa: p });
+
+  function alternar(b: number) {
+    setPrevia(null);
+    if (marcadas.includes(b)) {
+      setMarcadas(marcadas.filter((x) => x !== b));
+      setSwab(swab.filter((x) => x !== b)); // sem a bomba, sem Swab
+    } else {
+      setMarcadas([...marcadas, b]);
+    }
+  }
+
+  async function conferir(e: FormEvent) {
+    e.preventDefault();
+    setErro("");
+    try {
+      setPrevia(await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(true)));
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível conferir.");
+    }
+  }
+
+  async function confirmar() {
+    setEnviando(true);
+    setErro("");
+    try {
+      await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(false));
+      setMarcadas([]);
+      setSwab([]);
+      setPrevia(null);
+      await aoGravar();
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível registrar.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form className="cartao" onSubmit={conferir} aria-label="Registrar Tanquinhos de FCOJ">
+      <h2>Registrar coleta</h2>
+      <div className="campo">
+        <label htmlFor="tanquinho-data">Data da coleta</label>
+        <CampoData id="tanquinho-data" value={dia} max={hojeEmSaoPaulo()} required onChange={(e) => { setDia(e.target.value); setPrevia(null); }} />
+      </div>
+      <p className="texto-secundario">Bombas coletadas (desmarque o que não foi coletado):</p>
+      <div className="botoes-tipo" role="group" aria-label="Bombas coletadas">
+        {BOMBAS.map((b) => (
+          <div key={b}>
+            <button type="button" className="botao-secundario botao-tipo" aria-pressed={marcadas.includes(b)} onClick={() => alternar(b)}>
+              Bomba {b}
+            </button>
+            <label className="campo-marcar">
+              <input
+                type="checkbox"
+                checked={swab.includes(b)}
+                disabled={!marcadas.includes(b)}
+                onChange={(e) => { setPrevia(null); setSwab(e.target.checked ? [...swab, b] : swab.filter((x) => x !== b)); }}
+              />
+              Swab<span className="so-leitor"> da bomba {b}</span>
+            </label>
+          </div>
+        ))}
+      </div>
+      {erro && (
+        <p className="mensagem-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      {previa ? (
+        <div role="group" aria-label="Prévia do que vai para o banco">
+          <p>
+            Coleta de {formatar(previa.coletado_em, "data")}:{" "}
+            {previa.bombas.map((b) => `${b.nome}${b.swab ? " (Swab)" : ""}`).join(", ")}
+          </p>
+          <div className="botoes-lado">
+            <button type="button" className="botao" disabled={enviando} onClick={() => void confirmar()}>
+              Confirmar
+            </button>
+            <button type="button" className="botao-secundario" onClick={() => setPrevia(null)}>
+              Corrigir
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="submit" className="botao botao-principal" disabled={marcadas.length === 0}>
+          Conferir
+        </button>
+      )}
+    </form>
+  );
+}
+
+function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => Promise<void>; aoErro: (m: string) => void }) {
+  if (lista.coletas.length === 0) {
+    return (
+      <div className="cartao">
+        <p>Nenhuma coleta registrada ainda.</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {lista.coletas.map((c) => (
+        <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
+          <h2>Coleta de {formatar(c.coletado_em, "data")}</h2>
+          <div className="tabela-rolavel">
+            <table className="tabela-dados">
+              <thead>
+                <tr>
+                  <th>Bomba</th>
+                  {CAMPOS.map((x) => (
+                    <th key={x.campo}>{x.rotulo}</th>
+                  ))}
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.bombas.map((b) => (
+                  <tr key={b.id ?? b.bomba}>
+                    <td>
+                      {b.nome}
+                      {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
+                    </td>
+                    {CAMPOS.map((x) => (
+                      <td key={x.campo}>
+                        {b[x.campo] !== null ? (
+                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo])}</span>
+                        ) : lista.pode_lancar && b.id !== null ? (
+                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ))}
+                    <td>
+                      <span className={classeDaSituacaoMicro(b.situacao)}>{b.texto}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** O resultado que ainda não foi lido: digita e salva só o que estava vazio. */
+function Completar({
+  id, campo, rotulo, nome, aoSalvar, aoErro,
+}: {
+  id: number; campo: Campo; rotulo: string; nome: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
+}) {
+  const [valor, setValor] = useState("");
+  async function salvar(evento: FormEvent) {
+    evento.preventDefault();
+    const n = numero(valor);
+    if (n === undefined) {
+      aoErro("Use só números, sem sinal de menos (ex.: 12 ou 12,5).");
+      return;
+    }
+    try {
+      await enviarJson(`/fcoj-micro/tanquinhos/bombas/${id}`, { [campo]: n }, "PUT");
+      aoErro("");
+      await aoSalvar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : "Não foi possível salvar.");
+    }
+  }
+  return (
+    <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
+      <input aria-label={`${rotulo} da ${nome}`} inputMode="decimal" size={6} value={valor} onChange={(e) => setValor(e.target.value)} />
+      <button type="submit" className="botao-secundario">
+        Salvar
+      </button>
+    </form>
+  );
+}

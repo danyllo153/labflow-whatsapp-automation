@@ -111,7 +111,7 @@ SQL_PESSOAS = """
 
 
 def _pessoas(con: psycopg.Connection, usuario_id: int | None = None) -> list[Pessoa]:
-    sql, valores, filtros = SQL_PESSOAS, [], []
+    sql, valores, filtros = SQL_PESSOAS, [], ["u.excluido_em IS NULL"]  # excluída (P05) some da lista; a linha fica
     if usuario_id is not None:
         filtros.append("u.id = %s")
         valores.append(usuario_id)

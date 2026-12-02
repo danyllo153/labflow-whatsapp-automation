@@ -237,3 +237,18 @@ describe("Tanques lado a lado (27/11)", () => {
     expect(screen.queryByRole("region", { name: "Por situação" })).not.toBeInTheDocument(); // nem o cartão de barras
   });
 });
+
+describe("Drops lado a lado (02/12)", () => {
+  it("o drop que ainda vai ser analisado diz 'Para analisar', nunca 'Para ler'", async () => {
+    const t = { data_coleta: "2026-11-20", origem: "Terra", navio: null, tanque: "T98", concluido_por: null, desvio_resultado: null };
+    const todas = [
+      { ...t, drop: "D5", prevista: "2026-12-25", situacao: "No prazo" },
+      { ...t, drop: "D10", prevista: "2026-12-30", situacao: "Vence hoje" },
+    ];
+    abrir("/paginas/drops", { "GET /paginas/drops": (url: string) => paginaDe(todas, url) });
+    expect(await screen.findByText("Para analisar")).toBeInTheDocument();
+    expect(screen.getByText("Em análise")).toBeInTheDocument();
+    expect(screen.queryByText("Para ler")).not.toBeInTheDocument();
+  });
+});
+

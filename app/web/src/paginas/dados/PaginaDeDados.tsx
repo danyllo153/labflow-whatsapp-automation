@@ -11,7 +11,7 @@ import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
 import { classeDaSituacao, formatar } from "./formatos";
 import Dashboard, { type Linha } from "./Dashboard";
 import { BarrasPorSituacao, type ItemDeSituacao } from "../../componentes/Graficos";
-import { ROTULO_DO_ESTADO, agruparLinhas, resumoDasLinhas, type Agrupada, type CelulaDeAnalise } from "./ladoALado";
+import { ROTULO_DO_ESTADO_DROP, agruparLinhas, resumoDasLinhas, type Agrupada, type CelulaDeAnalise } from "./ladoALado";
 
 /**
  * Página do laboratório em leitura (07 §5; APP-015): filtros com etiquetas removíveis, tabela (cartões no celular),
@@ -79,7 +79,7 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
   if (coluna.formato === "analise") {
     const c = linha[coluna.chave] as CelulaDeAnalise | undefined;
     if (!c) return <span className="texto-secundario">—</span>;
-    // Drops: "Concluído" com etiqueta; senão "Para ler" / "Em análise" com a data prevista
+    // Drops: "Concluído" com etiqueta; senão "Para analisar" / "Em análise" com a data prevista
     if (c.situacao && c.estado === "resultado")
       return (
         <>
@@ -89,7 +89,7 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
     if (c.situacao && c.estado)
       return (
         <>
-          <span className={`estado-celula estado-${c.estado}`}>{ROTULO_DO_ESTADO[c.estado]}</span> <span className="texto-secundario">{c.texto}</span>
+          <span className={`estado-celula estado-${c.estado}`}>{ROTULO_DO_ESTADO_DROP[c.estado]}</span> <span className="texto-secundario">{c.texto}</span>
         </>
       );
     if (c.partes)

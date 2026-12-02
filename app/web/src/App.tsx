@@ -8,6 +8,7 @@ import { MENU } from "./menu";
 import ArquivoDeContraAmostras from "./paginas/Arquivo";
 import ColetasExcluidas from "./paginas/admin/ColetasExcluidas";
 import Lixeira from "./paginas/Lixeira";
+import LimitesDoAdmin from "./paginas/admin/Limites";
 import Pessoas from "./paginas/admin/Pessoas";
 import TurnosEstufas from "./paginas/admin/TurnosEstufas";
 import Conta from "./paginas/Conta";
@@ -33,6 +34,7 @@ import RecebimentoFcoj from "./paginas/analises/RecebimentoFcoj";
 import Desvios from "./paginas/analises/Desvios";
 import Drops from "./paginas/analises/Drops";
 import Embarque from "./paginas/analises/Embarque";
+import Tanquinhos from "./paginas/analises/FcojMicro";
 import RecebimentoNfc from "./paginas/analises/RecebimentoNfc";
 import Tanques from "./paginas/analises/Tanques";
 import Testes from "./paginas/analises/Testes";
@@ -130,6 +132,7 @@ export default function App() {
         <Route path="/analises/testes" element={<Navigate to="/analises/tab" replace />} />
         <Route path="/analises/drops" element={<Drops />} />
         <Route path="/analises/embarque-fcoj" element={<Embarque />} />
+        <Route path="/analises/tanquinhos-fcoj" element={<Tanquinhos />} />
         <Route path="/analises/recebimento-nfc" element={<RecebimentoNfc />} />
         <Route path="/analises/desvios" element={<Desvios />} />
         <Route path="/paginas/agua-processo" element={<AguaProcesso />} />
@@ -152,6 +155,7 @@ export default function App() {
         <Route path="/admin/turnos" element={<TurnosEstufas />} />
         <Route path="/admin/coletas-excluidas" element={<ColetasExcluidas />} />
         <Route path="/admin/lixeira" element={<Lixeira />} />
+        <Route path="/admin/limites" element={<LimitesDoAdmin />} />
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
     </Routes>

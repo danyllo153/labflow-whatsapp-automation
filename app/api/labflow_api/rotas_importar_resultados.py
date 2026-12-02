@@ -7,6 +7,7 @@ de novo, valida tudo outra vez e grava numa transação só. Desfazer o lote int
 O arquivo vem como corpo cru do pedido (sem multipart), com limite de tamanho conferido antes de ler.
 """
 
+import json
 import re
 from datetime import date, datetime
 from typing import Literal
@@ -45,6 +46,18 @@ class Exemplo(BaseModel):
     aba: str | None = None
 
 
+class FabricaAConferir(BaseModel):
+    como_veio: str  # o texto que não está no cadastro de fábricas
+    linhas: int
+    sugestao: str | None  # a fábrica do cadastro mais parecida (None: a pessoa escolhe)
+
+
+class FabricaAjustada(BaseModel):
+    como_veio: str
+    para: str
+    linhas: int
+
+
 class MotivoContado(BaseModel):
     motivo: str
     quantidade: int
@@ -72,6 +85,9 @@ class Previa(BaseModel):
     abas_lidas: int = 0
     abas_puladas: int = 0  # abas que não seguem o formato (resumos, safra...)
     nomes_abas_puladas: list[str] = []  # as primeiras
+    fabricas_a_conferir: list[FabricaAConferir] = []  # fora do cadastro: a pessoa confirma a sugestão ou escolhe, antes de importar
+    fabricas_ajustadas: list[FabricaAjustada] = []  # ajuste certo e automático (ex.: "Com" vira CON)
+    fabricas_cadastro: list[str] = []  # as fábricas do sistema (as únicas que valem)
 
 
 class Gravado(BaseModel):
@@ -116,10 +132,33 @@ async def _corpo(pedido: Request) -> bytes:
     return b"".join(partes)
 
 
-def _analisar(con: psycopg.Connection, teste: str, conteudo: bytes, a_partir_de: date | None = None):
-    """Lê o arquivo e separa: (lido, novas, ja_importadas, ja_no_app, repetidas_no_arquivo). Só lê o banco."""
+def _ajustes(texto: str) -> dict[str, str | None]:
+    """O `ajustes_fabricas` do pedido: JSON {"como veio": "fábrica do cadastro" ou null (sem fábrica)}. Limitado e conferido."""
+    if not texto:
+        return {}
     try:
-        lido = lab.ler_qualquer(conteudo, teste, set(_fabricas(con)), _hoje(), a_partir_de)
+        dado = json.loads(texto)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ajuste de fábricas inválido.") from None
+    if not isinstance(dado, dict) or len(dado) > 200 or not all(
+        isinstance(k, str) and len(k) <= 40 and (v is None or (isinstance(v, str) and len(v) <= 40)) for k, v in dado.items()
+    ):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ajuste de fábricas inválido.")
+    return dado
+
+
+def _conferir_ajustes(ajustes: dict[str, str | None], cadastro: list[str]) -> None:
+    """Nenhuma fábrica nova nasce aqui: o destino tem de ser uma do cadastro (ou None = sem fábrica)."""
+    if any(v is not None and v not in cadastro for v in ajustes.values()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha só fábricas do cadastro (ou deixe sem fábrica).")
+
+
+def _analisar(con: psycopg.Connection, teste: str, conteudo: bytes, a_partir_de: date | None = None, ajustes: dict | None = None):
+    """Lê o arquivo e separa: (lido, novas, ja_importadas, ja_no_app, repetidas_no_arquivo). Só lê o banco."""
+    cadastro = _fabricas(con)
+    _conferir_ajustes(ajustes or {}, cadastro)
+    try:
+        lido = lab.ler_qualquer(conteudo, teste, set(cadastro), _hoje(), a_partir_de, ajustes)
     except imp.ArquivoRecusado as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
     if not lido.validas:
@@ -165,7 +204,17 @@ def _analisar(con: psycopg.Connection, teste: str, conteudo: bytes, a_partir_de:
     return lido, novas, ja_importadas, ja_no_app_n, repetidas_n
 
 
-def _montar_previa(teste: str, lido, novas: list, ja_importadas: int, ja_no_app: int, repetidas: int) -> Previa:
+def _a_conferir(novas: list, cadastro: list[str]) -> list[FabricaAConferir]:
+    contados: dict[str, int] = {}
+    for l in novas:
+        veio = getattr(l, "fabrica_veio", None)
+        if veio:
+            contados[veio] = contados.get(veio, 0) + 1
+    mapa = {imp.normalizar(f): f for f in cadastro}
+    return [FabricaAConferir(como_veio=v, linhas=n, sugestao=lab.sugerir_fabrica(v, mapa)) for v, n in sorted(contados.items(), key=lambda kv: -kv[1])]
+
+
+def _montar_previa(teste: str, lido, novas: list, ja_importadas: int, ja_no_app: int, repetidas: int, cadastro: list[str] | None = None) -> Previa:
     erros = lido.erros
     por_aba = getattr(lido, "erros_aba", {})
     contados: dict[str, int] = {}
@@ -202,6 +251,9 @@ def _montar_previa(teste: str, lido, novas: list, ja_importadas: int, ja_no_app:
         abas_lidas=lido.abas_lidas,
         abas_puladas=len(puladas),
         nomes_abas_puladas=puladas[:10],
+        fabricas_a_conferir=_a_conferir(novas, cadastro or []),
+        fabricas_ajustadas=[FabricaAjustada(como_veio=k, para=p, linhas=n) for k, (p, n) in getattr(lido, "ajustadas", {}).items()],
+        fabricas_cadastro=cadastro or [],
     )
 
 
@@ -230,7 +282,7 @@ async def previa(
 
     def trabalhar() -> Previa:
         lido, novas, ja_i, ja_a, rep = _analisar(con, nome, conteudo, a_partir_de)
-        return _montar_previa(nome, lido, novas, ja_i, ja_a, rep)
+        return _montar_previa(nome, lido, novas, ja_i, ja_a, rep, _fabricas(con))
 
     return await run_in_threadpool(trabalhar)
 
@@ -241,6 +293,7 @@ async def gravar(
     pedido: Request,
     arquivo: str = Query(default="", max_length=200),
     a_partir_de: date | None = Query(default=None, ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    ajustes_fabricas: str = Query(default="", max_length=8000),
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Gravado:
@@ -248,9 +301,10 @@ async def gravar(
     conteudo = await _corpo(pedido)
     nome = _teste(teste)
     nome_do_arquivo = "".join(c for c in arquivo if c.isprintable() and c not in "\\/")[:120].strip() or None
+    ajustes = _ajustes(ajustes_fabricas)
 
     def trabalhar() -> Gravado:
-        lido, novas, ja_i, ja_a, rep = _analisar(con, nome, conteudo, a_partir_de)
+        lido, novas, ja_i, ja_a, rep = _analisar(con, nome, conteudo, a_partir_de, ajustes)
         ja_existem = ja_i + ja_a + rep
         if not novas:
             return Gravado(importacao_id=None, importadas=0, ja_existem=ja_existem, com_erro=len(lido.erros), texto="Nada novo para importar.")
@@ -328,3 +382,64 @@ def importacoes(
         Importacao(id=i, arquivo=a, linhas=n, importado_por=q, importado_em=em.astimezone(FUSO).strftime("%d/%m/%Y %H:%M"))
         for i, a, n, q, em in linhas
     ]
+
+
+# ---------------------------------------------------------------- ajustar a fábrica dos já importados (P20)
+class AjusteDeImportados(BaseModel):
+    ajustes: dict[str, str | None]  # fábrica como veio -> fábrica do cadastro, ou None (sem fábrica)
+
+
+class FabricasImportadas(BaseModel):
+    a_conferir: list[FabricaAConferir]
+    fabricas_cadastro: list[str]
+
+
+def _tabela_importados(nome: str) -> tuple[str, str, tuple]:
+    """(tabela, filtro extra, parâmetros) dos resultados já importados do teste."""
+    if nome == lab.NFC:
+        return "app.resultados_nfc_importados", "TRUE", ()
+    return "app.resultados_importados", "teste = %s", (nome,)
+
+
+@roteador.get("/{teste}/fabricas-importadas", response_model=FabricasImportadas)
+def fabricas_importadas(
+    teste: Teste, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> FabricasImportadas:
+    """Prévia do ajuste: as fábricas dos já importados que não estão no cadastro (ex.: "COM"), com a sugestão. Não grava."""
+    cadastro = _fabricas(con)
+    tabela, filtro, params = _tabela_importados(_teste(teste))
+    linhas = con.execute(
+        f"SELECT fabrica, count(*) FROM {tabela} WHERE {filtro} AND fabrica IS NOT NULL AND NOT (fabrica = ANY(%s)) GROUP BY fabrica ORDER BY 2 DESC, 1",  # noqa: S608
+        (*params, cadastro),
+    ).fetchall()
+    mapa = {imp.normalizar(f): f for f in cadastro}
+    itens = []
+    for veio, n in linhas:
+        alias = lab.ALIAS_FABRICA.get(imp.normalizar(veio))
+        sugestao = mapa[alias] if alias in mapa else lab.sugerir_fabrica(veio, mapa)
+        itens.append(FabricaAConferir(como_veio=veio, linhas=n, sugestao=sugestao))
+    return FabricasImportadas(a_conferir=itens, fabricas_cadastro=cadastro)
+
+
+@roteador.post("/{teste}/fabricas-importadas", response_model=Gravado)
+def ajustar_fabricas_importadas(
+    teste: Teste,
+    corpo: AjusteDeImportados,
+    pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Gravado:
+    """O Confirmar do ajuste: troca a fábrica dos importados pela escolhida (só do cadastro; nenhuma fábrica nova). Uma transação."""
+    cadastro = _fabricas(con)
+    ajustes = corpo.ajustes
+    if len(ajustes) > 200 or any(len(k) > 40 for k in ajustes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ajuste de fábricas inválido.")
+    _conferir_ajustes(ajustes, cadastro)
+    tabela, filtro, params = _tabela_importados(_teste(teste))
+    total = 0
+    with con.transaction():
+        for veio, destino in ajustes.items():
+            if veio in cadastro:
+                continue  # uma fábrica do cadastro nunca é trocada por aqui
+            cur = con.execute(f"UPDATE {tabela} SET fabrica = %s WHERE {filtro} AND fabrica = %s", (destino, *params, veio))  # noqa: S608
+            total += cur.rowcount
+    return Gravado(importacao_id=None, importadas=total, ja_existem=0, com_erro=0, texto=f"{total} resultado(s) ajustado(s).")

@@ -148,6 +148,6 @@ describe("Turno como central (APP-033)", () => {
       }),
     });
     const aviso = await screen.findByRole("alert", { name: "Estufas fora da faixa" });
-    expect(aviso).toHaveTextContent("Estufa 03 · field chart Não ok desde 22/10 09:10 (última: 44,1 °C) · porta aberta");
+    expect(aviso).toHaveTextContent("Estufa 03 · field fora da faixa desde 22/10 09:10 (última: 44,1 °C) · porta aberta");
   });
 });

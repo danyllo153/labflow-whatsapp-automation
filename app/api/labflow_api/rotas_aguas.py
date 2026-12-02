@@ -418,6 +418,18 @@ def ver_superficies(
     return _superficies(con, pessoa, tipo, de)
 
 
+# Pontos que existem (pedido P26): linhas de embarque 1 a 9 e baias do recebimento 6 a 14.
+FAIXA_SUPERFICIE = {"Baia": range(6, 15), "Linha": range(1, 10)}
+
+
+def _ponto_valido(tipo: str, ponto: str) -> str:
+    """Devolve o ponto no formato gravado (baia com 2 dígitos) ou recusa o que está fora da faixa."""
+    if not ponto.isdigit() or int(ponto) not in FAIXA_SUPERFICIE[tipo]:
+        faixa = FAIXA_SUPERFICIE[tipo]
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{tipo} {ponto or '?'} não existe: use de {faixa[0]} a {faixa[-1]}.")
+    return str(int(ponto)).zfill(2) if tipo == "Baia" else str(int(ponto))
+
+
 class NovaColetaSuperficie(BaseModel):
     tipo: TipoSuperficie
     pontos: list[str] = Field(min_length=1, max_length=20)  # uma coleta por ponto (ex.: ["08", "10"])
@@ -438,13 +450,14 @@ def coletar_superficie(
     pontos = [p.strip().upper().removeprefix(pedido.tipo.upper()).strip() for p in pedido.pontos if p.strip()]
     if not pontos or any(len(p) > 10 or not p for p in pontos):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Informe o número da {pedido.tipo.lower()}.")
+    pontos = [_ponto_valido(pedido.tipo, p) for p in pontos]
     for ponto in pontos:
         con.execute(
             """
             INSERT INTO app.coletas_superficie (tipo, ponto, coletada_em, analisada_em, observacao, coletada_por, pagina_id)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
-            (pedido.tipo, ponto.zfill(2) if ponto.isdigit() and pedido.tipo == "Baia" else ponto, quando, analise,
+            (pedido.tipo, ponto, quando, analise,
              _obs(pedido.observacao), pessoa.usuario_id, laudos.pagina_com_vaga(con, f"superficies-{pedido.tipo}")),
         )
     return _superficies(con, pessoa, pedido.tipo)
@@ -497,9 +510,10 @@ def corrigir_superficie(
     ponto = pedido.ponto.strip().upper().removeprefix(tipo.upper()).strip()
     if not ponto:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Informe o número da {tipo.lower()}.")
+    ponto = _ponto_valido(tipo, ponto)
     con.execute(
         "UPDATE app.coletas_superficie SET ponto = %s, coletada_em = %s, analisada_em = %s, observacao = %s WHERE id = %s",
-        (ponto.zfill(2) if ponto.isdigit() and tipo == "Baia" else ponto, quando, pedido.analisada_em, _obs(pedido.observacao), coleta_id),
+        (ponto, quando, pedido.analisada_em, _obs(pedido.observacao), coleta_id),
     )
     return _superficies(con, pessoa, tipo)
 

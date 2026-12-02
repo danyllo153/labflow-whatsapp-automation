@@ -86,15 +86,23 @@ def nomes_da_lista(con: psycopg.Connection) -> list[tuple[str, str]]:
         f"""
         SELECT c.usuario, coalesce(nullif(trim(u.nome), ''), c.usuario)
         FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id
-        WHERE c.acesso_ativo AND {SQL_NAO_E_REGISTRO_INICIAL}
+        WHERE c.acesso_ativo AND u.excluido_em IS NULL AND {SQL_NAO_E_REGISTRO_INICIAL}
         ORDER BY 2
         """
     ).fetchall()
 
 
+def conferir_nome_livre(con: psycopg.Connection, nome: str, ignorar_id: int | None = None) -> None:
+    """Recusa nome já usado por outra pessoa (sem contar quem foi excluída: o nome dela volta a ficar livre)."""
+    chave = chave_do_nome(nome)
+    for uid, existente in con.execute("SELECT id, nome FROM usuarios WHERE nome IS NOT NULL AND excluido_em IS NULL"):
+        if uid != ignorar_id and chave_do_nome(existente) == chave:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Já existe uma pessoa com esse nome.")
+
+
 def _conferir_novo(con: psycopg.Connection, nome: str) -> None:
     chave = chave_do_nome(nome)
-    for (existente,) in con.execute("SELECT nome FROM usuarios WHERE nome IS NOT NULL"):
+    for (existente,) in con.execute("SELECT nome FROM usuarios WHERE nome IS NOT NULL AND excluido_em IS NULL"):
         if chave_do_nome(existente) == chave:
             raise HTTPException(status.HTTP_409_CONFLICT, "Já existe uma pessoa com esse nome: escolha-a na lista.")
     if con.execute("SELECT count(*) FROM app.credenciais").fetchone()[0] >= MAXIMO_DE_PESSOAS:

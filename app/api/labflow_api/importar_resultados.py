@@ -189,6 +189,7 @@ class Linha:
     observacao: str | None
     chave: str = ""
     aba: str = ""  # só a planilha do laboratório (uma aba por load): onde a linha estava; não vai para o banco
+    fabrica_veio: str | None = None  # só a planilha do laboratório: o texto da fábrica que NÃO está no cadastro (espera a confirmação)
 
 
 @dataclass
