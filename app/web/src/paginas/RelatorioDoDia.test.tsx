@@ -24,7 +24,7 @@ const REL: Relatorio = {
       lidos: 3,
       total: 4,
       alertas: ["🚨 C.T 48h ≥ 200 — 77001: lote 6 = 250"],
-      secoes: [{ titulo: "", linhas: [{ rotulo: "C.T 48h", entradas: [{ texto: "77001 (4-5 ✅, 6 🚨, 7)", alarme: true }], lidos: 3, total: 4, situacao: null }] }],
+      secoes: [{ titulo: "", linhas: [{ rotulo: "C.T 48h", entradas: [{ texto: "77001 (4-5 ✅, 6 🚨, 7)", alarme: true }], lidos: 3, total: 4, situacao: null, lido_por: ["Ana Teste", "Bia Teste"] }] }],
     },
     {
       titulo: "NFC — Tank farm",
@@ -66,6 +66,10 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
     expect(within(fcoj).getByText("3 de 4 lidas")).toBeInTheDocument();
     expect(within(fcoj).getByText("C.T 48h")).toBeInTheDocument();
     expect(within(fcoj).getAllByLabelText("lido")).toHaveLength(1);
+    // P06: quem leu vai à direita da linha lida; a linha sem leitura não mostra ninguém, e o texto copiado não leva o nome
+    expect(within(fcoj).getByText("Lido por Ana Teste, Bia Teste")).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "NFC — Tank farm" })).not.toHaveTextContent("Lido por");
+    expect(REL.texto).not.toContain("Ana Teste");
     expect(within(fcoj).getByText("C.T 48h ≥ 200 — 77001: lote 6 = 250")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "NFC — Tank farm" })).toHaveTextContent("Amostra normal");
     expect(screen.getByRole("link", { name: "Enviar no WhatsApp" }).getAttribute("href")).toContain(encodeURIComponent("FCOJ — Recebimento"));

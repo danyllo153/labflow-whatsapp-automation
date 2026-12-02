@@ -27,6 +27,7 @@ interface Linha {
   lidos: number;
   total: number;
   situacao: string | null;
+  lido_por?: string[]; // P06: quem leu, à direita da linha
 }
 
 interface Bloco {
@@ -227,6 +228,11 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
                               ))}
                           {l.situacao && (
                             <span className={l.situacao === "ok" ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-nao-ok"}>{l.situacao}</span>
+                          )}
+                          {!!l.lido_por?.length && (
+                            <span className="lido-por texto-secundario" title="Quem leu">
+                              Lido por {l.lido_por.join(", ")}
+                            </span>
                           )}
                         </dd>
                       </div>

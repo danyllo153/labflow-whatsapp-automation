@@ -9,6 +9,9 @@ import type { Coluna } from "./definicoes";
 export type Estado = "para_ler" | "em_analise" | "atrasado" | "resultado";
 export const ROTULO_DO_ESTADO: Record<Estado, string> = { para_ler: "Para ler", em_analise: "Em análise", atrasado: "Atrasado", resultado: "" };
 
+/** Nos Drops o primeiro estado se chama "Para analisar" (pedido de 02/12); nos Tanques continua "Para ler". */
+export const ROTULO_DO_ESTADO_DROP: Record<Estado, string> = { ...ROTULO_DO_ESTADO, para_ler: "Para analisar" };
+
 /** Uma etapa dentro da célula (Pré-leitura, Leitura final, D5...): o estado e o texto que a tela mostra. */
 export interface ParteDaCelula {
   prefixo?: string; // "Pré" / "Final" quando a célula tem mais de uma etapa
