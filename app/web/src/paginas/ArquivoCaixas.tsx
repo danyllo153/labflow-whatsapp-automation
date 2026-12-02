@@ -124,6 +124,9 @@ export interface Bag {
   descartado_por: string | null;
   automatico: boolean;
   registrado_por: string | null;
+  pendente_arquivar?: boolean; // só vale como arquivada depois que alguém marca (P03)
+  arquivado_por?: string | null;
+  arquivado_em?: string | null;
 }
 
 interface Bags {
@@ -145,6 +148,19 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
   const [versao, setVersao] = useState(0);
   const descartar = useGravacao("/arquivo/descartar-manual", () => (setVersao((v) => v + 1), aoMudar()));
   const reabrir = useGravacao("/arquivo/reabrir", () => (setVersao((v) => v + 1), aoMudar()));
+  const [erroMarca, setErroMarca] = useState("");
+
+  /** "Arquivada" só quando a pessoa marca (P03): grava quem e quando. */
+  async function marcar(url: string, corpo: Record<string, unknown>) {
+    setErroMarca("");
+    try {
+      await enviarJson(url, corpo);
+      setVersao((v) => v + 1);
+      aoMudar();
+    } catch (e) {
+      setErroMarca(mensagem(e, "Não foi possível marcar como arquivada."));
+    }
+  }
 
   useEffect(() => {
     let vivo = true;
@@ -191,7 +207,11 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
                   <td>
                     {bag.situacao === "Descartado"
                       ? `Descartada em ${bag.descartado_em}${bag.automatico ? " (sozinha)" : bag.descartado_por ? ` por ${bag.descartado_por}` : ""}`
-                      : bag.situacao === "Vencido" ? "Vencida" : "Guardada"}
+                      : bag.situacao === "Vencido" ? "Vencida" : bag.pendente_arquivar ? "Pendente para arquivar" : "Arquivada"}
+                    {bag.situacao === "Vencido" && bag.pendente_arquivar && " · pendente para arquivar"}
+                    {bag.situacao !== "Descartado" && !bag.pendente_arquivar && bag.arquivado_em && (
+                      <span className="texto-secundario"> · {bag.arquivado_por ? `por ${bag.arquivado_por} ` : ""}em {bag.arquivado_em}</span>
+                    )}
                   </td>
                   <td>
                     {folhas_nfc.length === 0 ? "-" : folhas_nfc.map((f, i) => (
@@ -204,6 +224,11 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
                     <Link className="link-botao" to={rastreio} aria-label={`Rastrear a coleta de ${dataBr(bag.data_coleta)}`}>
                       Rastrear
                     </Link>
+                    {pode && !emPrevia && bag.situacao !== "Descartado" && bag.pendente_arquivar && (
+                      <button type="button" className="link-botao" aria-label={`Marcar como arquivada a bag de ${dataBr(bag.data_coleta)}`} onClick={() => void marcar("/arquivo/marcar-arquivado", { item: "bag", ref_id: bag.id })}>
+                        Marcar arquivada
+                      </button>
+                    )}
                     {pode && !emPrevia && bag.situacao !== "Descartado" && (
                       <button type="button" className="link-botao" aria-label={`Marcar como descartada a bag de ${dataBr(bag.data_coleta)}`} onClick={() => void descartar.ver({ tipo: "tanque", numero: caixa.numero, id: bag.id })}>
                         Marcar como descartada
@@ -220,6 +245,11 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
             </tbody>
           </table>
         </div>
+      )}
+      {erroMarca && (
+        <p className="mensagem-erro" role="alert">
+          {erroMarca}
+        </p>
       )}
       <PreviaDaGravacao g={descartar} titulo="Marcar como descartada" rotulo="Confirmar descarte" />
       <PreviaDaGravacao g={reabrir} titulo="Desfazer o descarte" rotulo="Desfazer" />
@@ -240,6 +270,19 @@ interface Faixa {
   ate: number;
   caixas: number;
   ocupadas: number;
+}
+
+interface FaixaRecebimento {
+  de: number;
+  ate: number;
+  caixas: number;
+  ocupadas: number;
+}
+
+interface FaixasRecebimentoDaApi {
+  faixas: FaixaRecebimento[];
+  texto: string;
+  pode_configurar: boolean;
 }
 
 interface FaixasDaApi {
@@ -263,6 +306,128 @@ const MOTIVOS: Record<string, string> = {
   caixa_ocupada: "caixa já ocupada",
   sem_navio_ou_viagem: "sem navio ou viagem",
 };
+
+/** As caixas do recebimento (P04, 02/12): o Admin marca quais caixas ou intervalos são do recebimento, como nas faixas dos
+ * navios. Acrescentar é na hora; tirar recusa (e diz quais) se alguma caixa tem ou já teve amostra. */
+function FaixasDoRecebimento({ aoMudar }: { aoMudar: () => void }) {
+  const [dados, setDados] = useState<FaixasRecebimentoDaApi | null>(null);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [novo, setNovo] = useState({ de: "", ate: "" });
+  const [tirando, setTirando] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      setDados(await lerJson<FaixasRecebimentoDaApi>("/arquivo/faixas-recebimento"));
+    } catch (e) {
+      setErro(mensagem(e, "Não foi possível carregar as caixas do recebimento."));
+    }
+  }, []);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  async function acrescentar(e: FormEvent) {
+    e.preventDefault();
+    setErro("");
+    setAviso("");
+    try {
+      const r = await enviarJson<{ texto: string }>("/arquivo/faixas-recebimento", { de: Number(novo.de), ate: Number(novo.ate) }, "PUT");
+      setAviso(r.texto);
+      setNovo({ de: "", ate: "" });
+      await carregar();
+      aoMudar();
+    } catch (err) {
+      setErro(mensagem(err, "Não foi possível acrescentar as caixas."));
+    }
+  }
+
+  async function tirar(f: FaixaRecebimento) {
+    setErro("");
+    setAviso("");
+    setTirando(null);
+    try {
+      const r = await enviarJson<{ texto: string }>("/arquivo/faixas-recebimento/remover", { de: f.de, ate: f.ate });
+      setAviso(r.texto);
+      await carregar();
+      aoMudar();
+    } catch (err) {
+      setErro(mensagem(err, "Não foi possível tirar as caixas."));
+    }
+  }
+
+  if (!dados) return erro ? <p className="mensagem-erro" role="alert">{erro}</p> : null;
+  return (
+    <section className="cartao" aria-label="Caixas do recebimento">
+      <h2>Caixas do recebimento</h2>
+      <p className="texto-secundario">
+        Estas são as caixas onde se arquivam os loads do recebimento. Agora: {dados.texto}. Acrescente um intervalo ou tire o que não é mais do recebimento; uma caixa que tem (ou já teve) amostra não sai.
+      </p>
+      <div className="tabela-rolavel">
+        <table className="tabela-arquivo">
+          <thead>
+            <tr>
+              <th>Caixa de</th>
+              <th>Até</th>
+              <th>Caixas</th>
+              <th>Em uso</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dados.faixas.length === 0 && (
+              <tr>
+                <td colSpan={5}>Nenhuma caixa do recebimento definida: acrescente abaixo.</td>
+              </tr>
+            )}
+            {dados.faixas.map((f) => {
+              const chave = `${f.de}-${f.ate}`;
+              return (
+                <tr key={chave}>
+                  <td>{f.de}</td>
+                  <td>{f.ate}</td>
+                  <td>{f.caixas}</td>
+                  <td>{f.ocupadas}</td>
+                  <td className="acoes-celula">
+                    {tirando === chave ? (
+                      <>
+                        <span>Tirar estas caixas do recebimento?</span>{" "}
+                        <button type="button" className="link-botao link-excluir" aria-label={`Confirmar tirar as caixas ${f.de} a ${f.ate} do recebimento`} onClick={() => void tirar(f)}>
+                          Sim, tirar
+                        </button>{" "}
+                        <button type="button" className="link-botao" onClick={() => setTirando(null)}>
+                          Não
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="link-botao link-excluir" aria-label={`Tirar as caixas ${f.de} a ${f.ate} do recebimento`} onClick={() => setTirando(chave)}>
+                        Tirar
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <form className="campos-linha" aria-label="Acrescentar caixas do recebimento" onSubmit={(e) => void acrescentar(e)}>
+        <label className="campo campo-hora">
+          Caixa de
+          <input required inputMode="numeric" value={novo.de} onChange={(e) => setNovo((n) => ({ ...n, de: e.target.value }))} />
+        </label>
+        <label className="campo campo-hora">
+          Até
+          <input required inputMode="numeric" value={novo.ate} onChange={(e) => setNovo((n) => ({ ...n, ate: e.target.value }))} />
+        </label>
+        <button type="submit" className="botao botao-principal">
+          Acrescentar ao recebimento
+        </button>
+      </form>
+      <Recados erro={erro} feito={aviso} />
+    </section>
+  );
+}
 
 /** A tela de configuração (Admin): a faixa de caixas de cada navio, a importação da planilha do laboratório (nada
  * se descarta sozinho). Os nomes dos navios são cadastrados aqui (nada vem no código). */
@@ -346,9 +511,10 @@ export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
 
   return (
     <div className="faixas-config">
+      <FaixasDoRecebimento aoMudar={aoMudar} />
       <section className="cartao" aria-label="Faixas de caixas por navio">
         <h2>Faixas de caixas por navio</h2>
-        <p className="texto-secundario">Cada navio tem uma faixa de caixas. O embarque novo vai direto para a próxima caixa livre da faixa do navio; faixa cheia, o app avisa. Uma faixa não pode pegar caixas de outro navio nem do recebimento (121 a 153).</p>
+        <p className="texto-secundario">Cada navio tem uma faixa de caixas. O embarque novo vai direto para a próxima caixa livre da faixa do navio; faixa cheia, o app avisa. Uma faixa não pode pegar caixas de outro navio nem do recebimento (veja "Caixas do recebimento", acima).</p>
         <div className="tabela-rolavel">
           <table className="tabela-arquivo">
             <thead>

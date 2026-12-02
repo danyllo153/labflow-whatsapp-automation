@@ -500,7 +500,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
             pattern="[0-9]*"
             value={campos.caixa}
             placeholder="opcional"
-            title="Número da caixa do arquivo de contra-amostra de recebimento (121 a 153). Os lotes entram nela no Arquivo."
+            title="Número da caixa do arquivo de contra-amostra de recebimento (as caixas do recebimento são definidas em Arquivo › Faixas). Os lotes entram nela no Arquivo."
             onChange={mudar("caixa")}
           />
         </label>

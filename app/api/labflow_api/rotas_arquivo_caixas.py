@@ -91,6 +91,68 @@ def tirar_faixa(
     return _resposta(_chamar(con, "SELECT arquivo_familia_remover(%s, %s)", (pessoa.usuario_id, pedido.nome)), False)
 
 
+# --- faixas do recebimento (migration 120): as caixas do recebimento são as que o Admin marca aqui -------------------------------
+
+
+class FaixaRecebimento(BaseModel):
+    de: int
+    ate: int
+    caixas: int
+    ocupadas: int  # caixas da faixa que têm amostra em uso
+
+
+class FaixasRecebimento(BaseModel):
+    faixas: list[FaixaRecebimento]
+    texto: str  # os intervalos em palavras (ou "nenhuma definida ainda...")
+    pode_configurar: bool
+
+
+@roteador.get("/faixas-recebimento", response_model=FaixasRecebimento)
+def faixas_recebimento(
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
+) -> FaixasRecebimento:
+    """Os intervalos de caixas que são do recebimento (caixas seguidas viram um intervalo só) e quantas têm amostra em uso."""
+    lista = [
+        FaixaRecebimento(de=de, ate=ate, caixas=c, ocupadas=o)
+        for de, ate, c, o in con.execute(
+            """
+            SELECT min(x.numero), max(x.numero), count(*)::int, count(*) FILTER (WHERE x.em_uso)::int
+            FROM (SELECT k.numero, k.numero - row_number() OVER (ORDER BY k.numero)::int AS grupo,
+                         EXISTS (SELECT 1 FROM arquivo_recebimento r WHERE r.caixa = k.numero AND r.descartado_em IS NULL) AS em_uso
+                  FROM arquivo_caixas k WHERE k.tipo = 'recebimento') x
+            GROUP BY x.grupo ORDER BY 1
+            """
+        )
+    ]
+    texto = con.execute("SELECT arquivo_recebimento_faixas_texto()").fetchone()[0]
+    return FaixasRecebimento(faixas=lista, texto=texto, pode_configurar=pode(pessoa.cargo, "configurar_turnos"))
+
+
+class IntervaloRecebimento(BaseModel):
+    de: int = Field(ge=1, le=9999)
+    ate: int = Field(ge=1, le=9999)
+
+
+@roteador.put("/faixas-recebimento", response_model=Gravacao)
+def salvar_faixa_recebimento(
+    pedido: IntervaloRecebimento, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Gravacao:
+    """Marca um intervalo de caixas como do recebimento (Admin). Não pega caixa de navio."""
+    r = _chamar(con, "SELECT arquivo_recebimento_faixa_salvar(%s, %s, %s)", (pessoa.usuario_id, pedido.de, pedido.ate))
+    return _resposta(r, False)
+
+
+@roteador.post("/faixas-recebimento/remover", response_model=Gravacao)
+def tirar_faixa_recebimento(
+    pedido: IntervaloRecebimento, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Gravacao:
+    """Tira um intervalo de caixas do recebimento (Admin). Caixa que tem (ou já teve) amostra não sai: o aviso diz quais."""
+    r = _chamar(con, "SELECT arquivo_recebimento_faixa_tirar(%s, %s, %s)", (pessoa.usuario_id, pedido.de, pedido.ate))
+    return _resposta(r, False)
+
+
 class Importada(BaseModel):
     texto: str
     familias: int
@@ -213,6 +275,10 @@ class Bag(BaseModel):
     descartado_por: str | None
     automatico: bool = False
     registrado_por: str | None
+    # só vale como arquivada depois que alguém marca (migration 121)
+    pendente_arquivar: bool = False
+    arquivado_por: str | None = None
+    arquivado_em: str | None = None
 
 
 class TanqueComBags(BaseModel):
@@ -243,8 +309,11 @@ def bags(
                     WHEN a.data_descarte <= (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN 'Vencido' ELSE 'Arquivado' END,
                a.descartado_em AT TIME ZONE 'America/Sao_Paulo', coalesce(nullif(trim(ud.nome), ''), cd.usuario),
                a.status = 'Descartado' AND a.descartado_por IS NULL,
-               coalesce(nullif(trim(ur.nome), ''), cr.usuario)
+               coalesce(nullif(trim(ur.nome), ''), cr.usuario),
+               m.ref_id IS NULL, coalesce(nullif(trim(um.nome), ''), cm.usuario), m.arquivado_em AT TIME ZONE 'America/Sao_Paulo'
         FROM arquivo_amostras a JOIN coletas c ON c.id = a.coleta_id
+        LEFT JOIN arquivo_marcas m ON m.item = 'bag' AND m.ref_id = a.id
+        LEFT JOIN usuarios um ON um.id = m.arquivado_por LEFT JOIN app.credenciais cm ON cm.usuario_id = m.arquivado_por
         LEFT JOIN usuarios ud ON ud.id = a.descartado_por LEFT JOIN app.credenciais cd ON cd.usuario_id = a.descartado_por
         LEFT JOIN usuarios ur ON ur.id = a.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = a.registrado_por
         WHERE a.tipo = 'bag' AND (%s OR a.status = 'Arquivado')
@@ -252,10 +321,11 @@ def bags(
         """,
         (descartadas,),
     ):
-        i, coleta, tanque, dia, descarte, situacao, em, por, auto, reg = linha
+        i, coleta, tanque, dia, descarte, situacao, em, por, auto, reg, pendente, marcou, marcou_em = linha
         por_tanque.setdefault(tanque, []).append(Bag(
             id=i, coleta_id=coleta, tanque=tanque, data_coleta=dia, data_descarte=descarte, situacao=situacao,
             descartado_em=em.strftime("%d/%m/%Y %H:%M") if em else None, descartado_por=por, automatico=auto, registrado_por=reg,
+            pendente_arquivar=pendente, arquivado_por=marcou, arquivado_em=marcou_em.strftime("%d/%m/%Y %H:%M") if marcou_em else None,
         ))
     return Bags(
         tanques=[TanqueComBags(tanque=t, bags=por_tanque[t]) for t in sorted(por_tanque, key=_tanque_ordenado)],

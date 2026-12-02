@@ -312,3 +312,109 @@ def test_importar_recusa_arquivo_grande_e_planilha_com_linhas_demais(cliente, lo
     livro.save(grande)
     r = cliente.put("/arquivo/importar-planilha", content=grande.getvalue())
     assert r.status_code == 422 and "grande demais" in r.json()["detail"]
+
+
+# --- faixas do recebimento configuráveis (migration 120) e "Arquivado" marcado à mão (migration 121) ----------------------------
+
+
+def _faixas_rec(cliente):
+    return cliente.get("/arquivo/faixas-recebimento").json()
+
+
+def test_faixas_do_recebimento_vem_da_carga_inicial_e_so_admin_muda(cliente, logado, conexao):
+    logado("Analista")
+    dados = _faixas_rec(cliente)
+    assert [(f["de"], f["ate"], f["caixas"]) for f in dados["faixas"]] == [(121, 153, 33)]  # o que valia até aqui
+    assert dados["texto"] == "121 a 153" and dados["pode_configurar"] is False
+    assert cliente.put("/arquivo/faixas-recebimento", json={"de": 960, "ate": 961}).status_code == 403
+    assert cliente.post("/arquivo/faixas-recebimento/remover", json={"de": 150, "ate": 153}).status_code == 403
+    antes = conexao.execute("SELECT count(*) FROM arquivo_caixas WHERE tipo = 'recebimento'").fetchone()[0]
+    assert antes == 33
+
+
+def test_admin_muda_a_faixa_do_recebimento_e_o_arquivar_acompanha_sem_nova_versao(cliente, logado, hoje):
+    logado()
+    r = cliente.put("/arquivo/faixas-recebimento", json={"de": 960, "ate": 962})
+    assert r.status_code == 200 and "960 a 962" in r.json()["texto"]
+    assert _faixas_rec(cliente)["texto"] == "121 a 153, 960 a 962"
+    assert _caixa(cliente, "recebimento", 961)["situacao"] == "Disponível"
+    repetir = cliente.put("/arquivo/faixas-recebimento", json={"de": 960, "ate": 962}).json()
+    assert repetir["dados"]["novas"] == 0  # repetir não duplica
+
+    # arquivar numa caixa da faixa nova funciona; fora das faixas recusa e diz quais são
+    cliente.post(f"{REC}/registrar", json={"load": "98841", "item": "99902", "fabrica": "TMG", "lotes": "1-3", "data": str(hoje), "previa": False})
+    ok = cliente.post("/arquivo/arquivar", json={"load": "98841", "lotes": "1-3", "caixa": 960, "data": str(hoje), "previa": False})
+    assert ok.status_code == 200, ok.text
+    fora = cliente.post("/arquivo/arquivar", json={"load": "98841", "lotes": "1-3", "caixa": 970, "data": str(hoje), "previa": True})
+    assert fora.status_code == 422 and "121 a 153, 960 a 962" in fora.json()["detail"]
+
+    # tirar o fim da faixa antiga (sem amostra) muda o que é recebimento: a 153 passa a ser recusada
+    assert cliente.post("/arquivo/faixas-recebimento/remover", json={"de": 150, "ate": 153}).status_code == 200
+    assert _faixas_rec(cliente)["texto"] == "121 a 149, 960 a 962"
+    recusa = cliente.post("/arquivo/arquivar", json={"load": "98841", "lotes": "1-3", "caixa": 153, "data": str(hoje), "previa": True})
+    assert recusa.status_code == 422 and "121 a 149, 960 a 962" in recusa.json()["detail"]
+
+
+def test_caixa_com_amostra_nao_sai_da_faixa_sem_aviso(cliente, logado, hoje, conexao):
+    logado()
+    cliente.post(f"{REC}/registrar", json={"load": "98842", "item": "99902", "fabrica": "TMG", "lotes": "1-3", "data": str(hoje), "previa": False})
+    assert cliente.post("/arquivo/arquivar", json={"load": "98842", "lotes": "1-3", "caixa": 130, "data": str(hoje), "previa": False}).status_code == 200
+    antes = conexao.execute("SELECT count(*) FROM arquivo_caixas WHERE tipo = 'recebimento'").fetchone()[0]
+    r = cliente.post("/arquivo/faixas-recebimento/remover", json={"de": 125, "ate": 135})
+    assert r.status_code == 422 and "130" in r.json()["detail"] and "Nada foi alterado" in r.json()["detail"]
+    assert conexao.execute("SELECT count(*) FROM arquivo_caixas WHERE tipo = 'recebimento'").fetchone()[0] == antes  # nada sumiu
+    assert _caixa(cliente, "recebimento", 130)["itens"] == 1
+    # descartada também não sai (guarda o histórico)
+    assert cliente.post("/arquivo/descartar-manual", json={"tipo": "recebimento", "numero": 130, "previa": False}).status_code == 200
+    assert cliente.post("/arquivo/faixas-recebimento/remover", json={"de": 130, "ate": 130}).status_code == 422
+    # fora do que é recebimento
+    assert "Nenhuma caixa" in cliente.post("/arquivo/faixas-recebimento/remover", json={"de": 800, "ate": 810}).json()["detail"]
+
+
+def test_faixa_do_recebimento_nao_pega_caixa_de_navio_e_valida_entrada(cliente, logado):
+    logado()
+    _faixa(cliente, "NAVIO A", 901, 902)
+    r = cliente.put("/arquivo/faixas-recebimento", json={"de": 900, "ate": 903})
+    assert r.status_code == 422 and "NAVIO A" in r.json()["detail"]
+    assert cliente.put("/arquivo/faixas-recebimento", json={"de": 970, "ate": 960}).status_code == 422
+    assert cliente.put("/arquivo/faixas-recebimento", json={"de": 0, "ate": 5}).status_code == 422
+    # e a faixa do navio também não pega o recebimento (mensagem lê a faixa do banco)
+    r2 = cliente.put("/arquivo/faixas", json={"nome": "NAVIO B", "de": 150, "ate": 160})
+    assert r2.status_code == 422 and "recebimento (121 a 153)" in r2.json()["detail"]
+
+
+def test_bag_nasce_pendente_para_arquivar_e_ganha_quem_e_quando_ao_marcar(cliente, logado, hoje):
+    logado("Analista")
+    _coleta_terra(cliente, "36", hoje - timedelta(days=3))
+    bag = next(t for t in cliente.get("/arquivo/bags").json()["tanques"] if t["tanque"] == "36")["bags"][0]
+    assert bag["pendente_arquivar"] is True and bag["arquivado_por"] is None and bag["arquivado_em"] is None
+    cx = cliente.get("/arquivo/tanque/36").json()
+    assert cx["caixa"]["pendentes"] == 1 and cx["itens"][0]["pendente_arquivar"] is True
+
+    r = cliente.post("/arquivo/marcar-arquivado", json={"item": "bag", "ref_id": bag["id"]})
+    assert r.status_code == 200, r.text
+    bag = next(t for t in cliente.get("/arquivo/bags").json()["tanques"] if t["tanque"] == "36")["bags"][0]
+    assert bag["pendente_arquivar"] is False and bag["arquivado_por"] and bag["arquivado_em"]
+    cx = cliente.get("/arquivo/tanque/36").json()
+    assert cx["caixa"]["pendentes"] == 0 and cx["itens"][0]["pendente_arquivar"] is False and cx["itens"][0]["arquivado_por"]
+    assert "já está marcado" in cliente.post("/arquivo/marcar-arquivado", json={"item": "bag", "ref_id": bag["id"]}).json()["detail"]
+
+    assert cliente.post("/arquivo/desmarcar-arquivado", json={"item": "bag", "ref_id": bag["id"]}).status_code == 200
+    assert next(t for t in cliente.get("/arquivo/bags").json()["tanques"] if t["tanque"] == "36")["bags"][0]["pendente_arquivar"] is True
+    assert cliente.post("/arquivo/desmarcar-arquivado", json={"item": "bag", "ref_id": bag["id"]}).status_code == 422
+
+
+def test_marcar_a_caixa_inteira_e_so_quem_pode(cliente, logado, hoje):
+    logado()
+    _coleta_terra(cliente, "37", hoje - timedelta(days=3))
+    _coleta_terra(cliente, "37", hoje - timedelta(days=2))
+    assert cliente.get("/arquivo/tanque/37").json()["caixa"]["pendentes"] == 2
+    logado("Consultor")
+    assert cliente.post("/arquivo/marcar-caixa", json={"tipo": "tanque", "numero": 37}).status_code == 403
+    logado("Analista")
+    r = cliente.post("/arquivo/marcar-caixa", json={"tipo": "tanque", "numero": 37})
+    assert r.status_code == 200 and r.json()["dados"]["marcados"] == 2
+    assert cliente.get("/arquivo/tanque/37").json()["caixa"]["pendentes"] == 0
+    assert "Nada pendente" in cliente.post("/arquivo/marcar-caixa", json={"tipo": "tanque", "numero": 37}).json()["detail"]
+    assert cliente.post("/arquivo/marcar-arquivado", json={"item": "bag", "ref_id": 999999999}).status_code == 422
+    assert cliente.post("/arquivo/marcar-arquivado", json={"item": "recebimento", "ref_id": 1}).status_code == 422

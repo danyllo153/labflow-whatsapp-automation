@@ -42,6 +42,7 @@ class Caixa(BaseModel):
     # caixa de navio que veio da planilha (carga inicial): o laudo é o PDF pronto que se sobe nela (085, 01/11)
     da_planilha: bool = False
     laudo_pdf: bool = False  # já tem o PDF do laudo
+    pendentes: int = 0  # itens (bag, pote, FCOJ) que ainda esperam alguém marcar "Arquivado" (migration 121)
 
 
 class Arquivo(BaseModel):
@@ -58,7 +59,11 @@ SELECT c.tipo, c.numero, c.familia, c.navio, c.viagem, c.itens_arquivados, c.amo
        CASE WHEN c.tipo = 'recebimento' AND c.situacao = 'Vencida' AND c.itens_vencidos < c.itens_arquivados THEN 'Em uso'
             ELSE c.situacao END,
        c.itens_vencidos, c.ultima_amostra, c.inicio_em, coalesce(c.inicio_fixado, false),
-       cg.id IS NOT NULL, EXISTS (SELECT 1 FROM app.arquivo_laudo_pdf p WHERE p.carga_id = cg.id AND p.trocado_em IS NULL)
+       cg.id IS NOT NULL, EXISTS (SELECT 1 FROM app.arquivo_laudo_pdf p WHERE p.carga_id = cg.id AND p.trocado_em IS NULL),
+       (SELECT count(*)::int FROM vw_arquivo_itens pi
+        WHERE pi.caixa_tipo = c.tipo AND pi.caixa = c.numero AND pi.item IN ('bag', 'pote', 'fcoj') AND pi.situacao <> 'Descartado'
+          AND (c.tipo <> 'navio' OR (arquivo_nome_navio(pi.navio) = c.navio AND arquivo_viagem(pi.viagem) = c.viagem))
+          AND NOT EXISTS (SELECT 1 FROM arquivo_marcas pm WHERE pm.item = pi.item AND pm.ref_id = pi.ref_id))
 FROM vw_arquivo_caixas c
 LEFT JOIN arquivo_navios cg ON c.tipo = 'navio' AND cg.caixa = c.numero AND cg.origem = 'carga' AND cg.descartado_em IS NULL
 LEFT JOIN LATERAL (SELECT max(i.data_descarte) AS ultimo FROM vw_arquivo_itens i
@@ -66,10 +71,10 @@ LEFT JOIN LATERAL (SELECT max(i.data_descarte) AS ultimo FROM vw_arquivo_itens i
 """
 
 
-def _caixa(t, n, f, nv, v, i, a, d, s, iv, ua, ini, fixado, planilha, pdf) -> Caixa:
+def _caixa(t, n, f, nv, v, i, a, d, s, iv, ua, ini, fixado, planilha, pdf, pendentes) -> Caixa:
     return Caixa(
         tipo=t, numero=n, familia=f, navio=nv, viagem=v, itens=i, amostras=a, descarte_em=d, situacao=s, itens_vencidos=iv,
-        ultima_amostra=ua, inicio_em=ini, inicio_fixado=fixado, da_planilha=planilha, laudo_pdf=pdf,
+        ultima_amostra=ua, inicio_em=ini, inicio_fixado=fixado, da_planilha=planilha, laudo_pdf=pdf, pendentes=pendentes,
     )
 
 
@@ -101,6 +106,10 @@ class Item(BaseModel):
     situacao: str  # Arquivado / Vencido / Descartado
     descartado_em: str | None
     ref_id: int | None = None  # o registro do item (para a Lixeira: bag e pote = arquivo_amostras, recebimento, carga = a caixa do navio)
+    # bag, pote e FCOJ do embarque só contam como arquivados depois que alguém marca (migration 121)
+    pendente_arquivar: bool = False
+    arquivado_por: str | None = None
+    arquivado_em: str | None = None
 
 
 class ConteudoDaCaixa(BaseModel):
@@ -125,12 +134,18 @@ def caixa(
     # caixa de navio: só os itens do navio e viagem que ocupa a caixa agora (a mesma conta da view das caixas)
     itens = [
         Item(item=it, descricao=de, navio=na, viagem=vi, tanque=ta, load=lo, lotes=lt, quantidade=q, data_ref=dr,
-             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None, ref_id=rid)
-        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em, rid in con.execute(
+             data_descarte=dd, situacao=si, descartado_em=em.strftime("%d/%m/%Y") if em else None, ref_id=rid,
+             pendente_arquivar=pend, arquivado_por=quem, arquivado_em=ae.strftime("%d/%m/%Y %H:%M") if ae else None)
+        for it, de, na, vi, ta, lo, lt, q, dr, dd, si, em, rid, pend, quem, ae in con.execute(
             """
             SELECT i.item, i.descricao, i.navio, i.viagem, i.tanque, i.load, i.lotes, i.quantidade, i.data_ref, i.data_descarte,
-                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo', i.ref_id
+                   i.situacao, i.descartado_em AT TIME ZONE 'America/Sao_Paulo', i.ref_id,
+                   (i.item IN ('bag', 'pote', 'fcoj') AND m.ref_id IS NULL),
+                   coalesce(nullif(trim(u.nome), ''), cr.usuario), m.arquivado_em AT TIME ZONE 'America/Sao_Paulo'
             FROM vw_arquivo_itens i
+            LEFT JOIN arquivo_marcas m ON m.item = i.item AND m.ref_id = i.ref_id
+            LEFT JOIN usuarios u ON u.id = m.arquivado_por
+            LEFT JOIN app.credenciais cr ON cr.usuario_id = m.arquivado_por
             WHERE i.caixa_tipo = %(t)s AND i.caixa = %(n)s AND (%(todos)s OR i.situacao <> 'Descartado')
               AND (%(t)s <> 'navio' OR i.situacao = 'Descartado' OR %(navio)s::text IS NULL
                    OR (arquivo_nome_navio(i.navio) = %(navio)s AND arquivo_viagem(i.viagem) = %(viagem)s))
@@ -202,7 +217,7 @@ class Arquivar(BaseModel):
 def arquivar(
     pedido: Arquivar, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
-    """Load e lotes do recebimento numa caixa (121 a 153); descarte em 7 dias."""
+    """Load e lotes do recebimento numa caixa das faixas do recebimento (Admin › Faixas); descarte em 7 dias."""
     r = _chamar(
         con, "SELECT arquivo_arquivar_recebimento(%s, %s, %s, %s, %s, %s, %s)",
         (pessoa.usuario_id, pedido.load.strip(), pedido.item.strip(), _lotes(pedido.lotes), pedido.caixa, pedido.data, pedido.previa),
@@ -223,6 +238,40 @@ def descartar(
     """Navio: a caixa inteira, depois da maior data. Recebimento e tanque: o que já venceu."""
     r = _chamar(con, "SELECT arquivo_descartar(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.numero, pedido.previa))
     return _resposta(r, pedido.previa)
+
+
+class Marcar(BaseModel):
+    item: Literal["bag", "pote", "fcoj"]
+    ref_id: int
+
+
+@roteador.post("/marcar-arquivado", response_model=Gravacao)
+def marcar_arquivado(
+    pedido: Marcar, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Gravacao:
+    """Marca um item (bag, pote ou FCOJ) como arquivado de verdade, na caixa: grava quem e quando (migration 121)."""
+    return _resposta(_chamar(con, "SELECT arquivo_marcar_arquivado(%s, %s, %s)", (pessoa.usuario_id, pedido.item, pedido.ref_id)), False)
+
+
+@roteador.post("/desmarcar-arquivado", response_model=Gravacao)
+def desmarcar_arquivado(
+    pedido: Marcar, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Gravacao:
+    """Desfaz a marca feita sem querer: o item volta a "Pendente para arquivar"."""
+    return _resposta(_chamar(con, "SELECT arquivo_desmarcar_arquivado(%s, %s, %s)", (pessoa.usuario_id, pedido.item, pedido.ref_id)), False)
+
+
+class MarcarCaixa(BaseModel):
+    tipo: Tipo
+    numero: int
+
+
+@roteador.post("/marcar-caixa", response_model=Gravacao)
+def marcar_caixa(
+    pedido: MarcarCaixa, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Gravacao:
+    """Marca de uma vez tudo o que está pendente numa caixa."""
+    return _resposta(_chamar(con, "SELECT arquivo_marcar_caixa(%s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.numero)), False)
 
 
 class DataInicial(BaseModel):

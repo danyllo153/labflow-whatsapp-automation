@@ -51,7 +51,7 @@ describe("cartão de caixa", () => {
 const BAG = { id: 5, coleta_id: 77, tanque: "34", data_coleta: "2026-11-10", data_descarte: "2027-11-10", situacao: "Arquivado", descartado_em: null, descartado_por: null, automatico: false, registrado_por: "Ana (teste)" };
 const ARQUIVO = { sugerida_recebimento: 121, pode_gravar: true, caixas: [{ tipo: "tanque", numero: 34, familia: null, navio: null, viagem: null, itens: 1, amostras: 1, descarte_em: "2027-11-10", situacao: "Em uso", itens_vencidos: 0 }] };
 
-function abrir(pode: string[]) {
+function abrir(pode: string[], extras: Record<string, Parameters<typeof servidorFalso>[0][string]> = {}) {
   const api = servidorFalso({
     "GET /me": () => ({ status: 200, corpo: { ...ANA, pode } }),
     "GET /arquivo": () => ({ status: 200, corpo: ARQUIVO }),
@@ -61,6 +61,11 @@ function abrir(pode: string[]) {
     "POST /arquivo/descartar-manual": () => ({ status: 200, corpo: { ok: true, previa: true, texto: "Bag do tanque 34 marcada como descartada.", dados: {} } }),
     "GET /arquivo/faixas": () => ({ status: 200, corpo: { pode_configurar: true, faixas: [{ nome: "NAVIO A", de: 901, ate: 903, caixas: 3, ocupadas: 1 }] } }),
     "PUT /arquivo/faixas": () => ({ status: 200, corpo: { ok: true, texto: "Faixa de NAVIO B (caixas 910 a 912) criada.", dados: {} } }),
+    "GET /arquivo/faixas-recebimento": () => ({ status: 200, corpo: { pode_configurar: true, texto: "121 a 153", faixas: [{ de: 121, ate: 153, caixas: 33, ocupadas: 2 }] } }),
+    "PUT /arquivo/faixas-recebimento": () => ({ status: 200, corpo: { ok: true, texto: "Caixas 154 a 156 são do recebimento (3 novas). Recebimento agora: 121 a 156.", dados: {} } }),
+    "POST /arquivo/faixas-recebimento/remover": () => ({ status: 422, corpo: { detail: "Não dá para tirar: a(s) caixa(s) 130 tem(têm) amostra (em uso ou já descartada). Nada foi alterado." } }),
+    "POST /arquivo/marcar-arquivado": () => ({ status: 200, corpo: { ok: true, texto: "Marcado como arquivado.", dados: {} } }),
+    ...extras,
   });
   render(
     <MemoryRouter initialEntries={["/arquivo"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -99,6 +104,53 @@ describe("bags dos tanques terra e faixas", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Cadastrar faixa" }));
     expect(api.chamadas.find((c) => c.rota === "PUT /arquivo/faixas")?.corpo).toEqual({ nome: "NAVIO B", de: 910, ate: 912 });
     expect(await screen.findByText(/NAVIO B \(caixas 910 a 912\) criada/)).toBeInTheDocument();
+  });
+
+  it("as caixas do recebimento são configuráveis na aba Faixas: acrescentar vale na hora e tirar caixa com amostra mostra o aviso", async () => {
+    const api = abrir(["ver_paginas", "registrar_analise", "configurar_turnos"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Faixas" }));
+    const secao = await screen.findByRole("region", { name: "Caixas do recebimento" });
+    expect(await within(secao).findByText(/Agora: 121 a 153/)).toBeInTheDocument();
+    const form = within(secao).getByRole("form", { name: "Acrescentar caixas do recebimento" });
+    await userEvent.type(within(form).getByLabelText("Caixa de"), "154");
+    await userEvent.type(within(form).getByLabelText("Até"), "156");
+    await userEvent.click(within(form).getByRole("button", { name: "Acrescentar ao recebimento" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /arquivo/faixas-recebimento")?.corpo).toEqual({ de: 154, ate: 156 });
+    expect(await within(secao).findByText(/Recebimento agora: 121 a 156/)).toBeInTheDocument();
+
+    await userEvent.click(within(secao).getByRole("button", { name: "Tirar as caixas 121 a 153 do recebimento" }));
+    await userEvent.click(within(secao).getByRole("button", { name: "Confirmar tirar as caixas 121 a 153 do recebimento" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /arquivo/faixas-recebimento/remover")?.corpo).toEqual({ de: 121, ate: 153 });
+    expect(await within(secao).findByRole("alert")).toHaveTextContent("caixa(s) 130 tem(têm) amostra");
+  });
+
+  it("a bag nasce pendente para arquivar e só vira arquivada quando alguém marca (grava quem e quando)", async () => {
+    const pendente = { ...BAG, pendente_arquivar: true, arquivado_por: null, arquivado_em: null };
+    const api = abrir(["ver_paginas", "registrar_analise"], {
+      "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [pendente] }] } }),
+      "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: pendente, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    await userEvent.click(within(grade).getByRole("button", { name: "Caixa 34, Tanque terra, Em uso" }));
+    const detalhe = await screen.findByRole("article", { name: "Caixa 34 · Tanque terra" });
+    expect(await within(detalhe).findByText("Pendente para arquivar")).toBeInTheDocument();
+    await userEvent.click(within(detalhe).getByRole("button", { name: /Marcar como arquivada a bag/ }));
+    expect(api.chamadas.find((c) => c.rota === "POST /arquivo/marcar-arquivado")?.corpo).toEqual({ item: "bag", ref_id: 5 });
+  });
+
+  it("a bag já marcada mostra quem e quando arquivou e não oferece marcar de novo", async () => {
+    const marcada = { ...BAG, pendente_arquivar: false, arquivado_por: "Ana (teste)", arquivado_em: "02/12/2026 09:30" };
+    abrir(["ver_paginas", "registrar_analise"], {
+      "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [marcada] }] } }),
+      "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: marcada, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    await userEvent.click(within(grade).getByRole("button", { name: "Caixa 34, Tanque terra, Em uso" }));
+    const detalhe = await screen.findByRole("article", { name: "Caixa 34 · Tanque terra" });
+    expect(await within(detalhe).findByText(/por Ana \(teste\) em 02\/12\/2026 09:30/)).toBeInTheDocument();
+    expect(within(detalhe).queryByRole("button", { name: /Marcar como arquivada a bag/ })).toBeNull();
   });
 
   it("quem não é Admin não vê a aba Faixas", async () => {
