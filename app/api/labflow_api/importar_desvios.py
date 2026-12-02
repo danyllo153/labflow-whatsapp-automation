@@ -21,7 +21,6 @@ import io
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from difflib import SequenceMatcher
 from typing import Any
 
 from openpyxl import load_workbook
@@ -34,6 +33,7 @@ from labflow_api.importar_resultados import (
     conferir_arquivo,
     normalizar,
 )
+from labflow_api.importar_planilhas_lab import sugerir_fabrica  # a regra única de "fábrica mais parecida" (#414)
 
 MAX_COLUNAS = 40  # só lê até a coluna 40 (xlsx forjado com dimensão enorme não estoura a memória)
 LIMITE_LINHAS_LIDAS = 200_000
@@ -167,23 +167,6 @@ def _chave_da_linha(l: LinhaDesvio) -> str:
 
 
 # ---------------------------------------------------------------- fábrica
-def sugerir_fabrica(veio: str, cadastro: dict[str, str]) -> str | None:
-    """A fábrica do cadastro mais parecida com o texto que veio, ou None se não houver uma parecida de forma clara.
-
-    `cadastro`: normalizado -> nome. Vale quando o texto é parte do nome (ou o contrário) de uma só fábrica, ou quando a semelhança
-    é alta e bem à frente da segunda colocada. A pessoa sempre confirma na prévia."""
-    n = normalizar(veio)
-    if not n or not cadastro:
-        return None
-    parecidas = [c for c in cadastro if len(n) >= 2 and (n in c or (len(c) >= 2 and c in n))]
-    if len(parecidas) == 1:
-        return cadastro[parecidas[0]]
-    notas = sorted(((SequenceMatcher(None, n, c).ratio(), c) for c in cadastro), reverse=True)
-    if notas and notas[0][0] >= 0.7 and (len(notas) == 1 or notas[0][0] - notas[1][0] >= 0.1):
-        return cadastro[notas[0][1]]
-    return None
-
-
 def resolver_fabricas(lido: LidoDesvios, cadastro: dict[str, str], ajustes: dict[str, str | None] | None = None) -> None:
     """Põe a fábrica do cadastro em cada linha. `ajustes`: texto normalizado como veio -> nome do cadastro ou None (sem fábrica)."""
     escolhas = ajustes or {}
