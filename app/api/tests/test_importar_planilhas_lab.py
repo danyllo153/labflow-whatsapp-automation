@@ -424,9 +424,8 @@ def test_escolha_fora_do_cadastro_e_ajuste_malformado_sao_recusados(cliente, log
 
 
 def test_ajustar_fabricas_dos_ja_importados(cliente, logado, conexao):
-    """Os já importados com nome fora do padrão ("Com") ganham o ajuste por prévia + Confirmar. (Precisa do GRANT UPDATE da migration nova.)"""
+    """Os já importados com nome fora do padrão ("Com") ganham o ajuste por prévia + Confirmar. (Usa o GRANT UPDATE da migration 125.)"""
     uid = logado()
-    conexao.execute("GRANT UPDATE (fabrica) ON app.resultados_nfc_importados, app.resultados_importados TO labflow_app_web")  # o que a migration nova faz
     lote = conexao.execute("INSERT INTO app.importacoes_resultados (teste, arquivo, linhas, importado_por) VALUES ('NFC recebimento', 'x.xlsx', 2, %s) RETURNING id", (uid,)).fetchone()[0]
     for i, fab in enumerate(("COM", "ZZZZ QUALQUER", "FÁBRICA A")):
         conexao.execute(
