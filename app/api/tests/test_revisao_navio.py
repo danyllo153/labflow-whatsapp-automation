@@ -179,3 +179,22 @@ def test_variacoes_da_revisao_impressa():
     assert (b.itens, b.sufixos, b.tts, b.linha) == (["2000"], ["SCL"], ["12", "11"], "L08")
     assert c.nfc and c.itens == ["129"] and c.sufixos == [None] and c.tts == ["36"] and c.origens == []
     assert not a.nfc
+
+
+def test_quinta_revisao_letras_f_a_dois_pontos_e_data_com_pontos():
+    txt = (FIXTURE.parent / "revisao_navio_variacoes2.txt").read_text(encoding="utf-8")
+    r = rn.ler_texto(txt)
+    assert r.avisos == []
+    assert (r.navio, r.viagem, r.data, r.numero) == ("NAVIO EXEMPLO", "997", "2025-01-23", 1)
+    assert [t.tq_navio for t in r.tanques] == ["1F", "1A", "2P", "2S", "8C"]
+    t = {x.tq_navio: x for x in r.tanques}
+    assert t["1F"].loads == ["92.001"] and t["1A"].loads == ["92.002"] and t["1A"].fase == 2
+    assert (t["2P"].loads, t["2S"].loads, t["2S"].fase) == (["92.011"], ["92.012"], 2)
+    assert t["8C"].loads == ["92.021", "92.022", "92.023"]
+    assert (t["8C"].itens, t["8C"].sufixos, t["8C"].tts, t["8C"].origens, t["8C"].linha) == (
+        ["2548", "2748"], ["SCL", "SCL"], ["15", "16"], ["AAA", "BBB"], "L07")
+
+
+def test_letra_desconhecida_avisa_mas_le():
+    r = rn.ler_texto("NAVIO EXEMPLO 1\nDATA: 01/01/2027\nREVISÃO: 1\n3 X 900 ton\nLoad: 1.1 item: 129\nTT: 1\nDestino: D FASE 1")
+    assert [t.tq_navio for t in r.tanques] == ["3X"] and any("letra desconhecida" in a for a in r.avisos)

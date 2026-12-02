@@ -1,0 +1,24 @@
+NAVIO EXEMPLO 997
+DATA: 23.01.2025
+REVISÃO: 01
+
+1 F:   2.400 ton
+Load: 92.001       item: 129
+      TT: 21
+Destino: DESTINO-A    FASE 1
+
+1 A:   2.400 ton
+Load: 92.002       item: 129
+      TT: 21
+Destino: DESTINO-A    FASE 2
+
+2 P:   1.200 ton
+2 S:   1.200 ton        Load: 92.011     item: 129
+Load: 92.012       TT: 22
+Destino: DESTINO-B    FASE 1
+Destino: DESTINO-B    FASE 2
+
+8 C   1.500 ton       L 7
+Load: 92.021/92.022//92.023      item: 2548 SCL/2748 SCL
+Origem: AAA/BBB     TT: 15 e 16
+Destino: DESTINO-A    FASE 3

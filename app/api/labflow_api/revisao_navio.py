@@ -56,14 +56,15 @@ class Revisao:
     avisos: list[str] = field(default_factory=list)
 
 
-_TANQUE = re.compile(r"(?<![\w.])(\d{1,2}[CPS])\s+(\d[\d.,]*)\s*ton\b", re.I)
+_TANQUE = re.compile(r"(?<![\w.])(\d{1,2})[ \t]*([A-Za-z])[ \t]*:?[ \t]+(\d[\d.,]*)\s*ton\b", re.I)
+LETRAS_CONHECIDAS = "CPSFA"  # C/F/A = centrais; P/S = par; outra letra vira aviso
 _LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/{1,2}\s*\d[\d.]*)*)", re.I)
 _ITEM = re.compile(r"item\s*:\s*(\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?(?:\s*/\s*\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?)*)", re.I)
 _TT = re.compile(r"\bTT\s*:\s*(\d+(?:\s*(?:e|/|,)\s*\d+)*)", re.I)
 _DESTINO = re.compile(r"Destino\s*:\s*([A-Za-z0-9][\w-]*)(?:\s+FASE\s*(\d+))?", re.I)
 _ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*(?:\s*/\s*[A-Za-z0-9][\w-]*)*)", re.I)
 _LINHA = re.compile(r"(?<![\w.])L[ \t]?(\d{1,2})(?![\w.])")
-_DATA = re.compile(r"DATA\s*:\s*(\d{1,2})/(\d{1,2})/(\d{4})", re.I)
+_DATA = re.compile(r"DATA\s*:\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})", re.I)
 _REVISAO = re.compile(r"REVIS\S{0,3}\s*:?\s*(\d+)", re.I)
 _VIAGEM = re.compile(r"VIAGEM\s*:?\s*(\w+)", re.I)
 
@@ -134,7 +135,11 @@ def _distribuir(valores: list, n: int, rotulo: str, tanques: list[Tanque], campo
 
 
 def _grupo(eventos: list[tuple[str, re.Match]], rev: Revisao) -> None:
-    tanques = [Tanque(tq_navio=m.group(1).upper(), ton=_ton(m.group(2))) for k, m in eventos if k == "T"]
+    tanques = [Tanque(tq_navio=f"{int(m.group(1))}{m.group(2).upper()}", ton=_ton(m.group(3)))
+               for k, m in eventos if k == "T"]
+    for t in tanques:
+        if t.tq_navio[-1] not in LETRAS_CONHECIDAS:
+            rev.avisos.append(f"Tanque {t.tq_navio}: letra desconhecida (tratado como central).")
     n = len(tanques)
     if not n:
         return
