@@ -13,6 +13,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Adicionado
+- **Tanquinhos de FCOJ: importar o histórico das bombas** (02/12, C34, migration 127): botão "Importar planilha" com prévia e Confirmar, sem duplicar ao reimportar, desfazível pela Lixeira; "<10" entra com o sinal; as importadas não vão para o laudo
 - **Lite: botão Adicionar ao turno e Sair do turno** (28/11, #404): Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" ao lado do Adicionar, escolhendo quem sai
 - **Instalador da Lite de um arquivo, sem console** (28/11, #400): "Abrir LabFlow.exe" extrai no PC (`%LOCALAPPDATA%\LabFlowLite`), cria o atalho com `pythonw`, atualiza trocando um arquivo e não pede administrador; cerca de 30 s para instalar, abrir e atualizar
 - **Lite: entrar por nome, sem senha** (28/11, #396, migrations 086 a 089): só no modo Lite; o Admin vira o nome digitado (088); equipe do turno com quem colocou (089); nomes no laudo (086 e 087)

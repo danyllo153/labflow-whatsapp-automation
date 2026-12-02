@@ -124,6 +124,7 @@ NOMES = {
     "app.resultados_agua_consumo": ("ponto de água", "pontos de água"), "app.recebimento_laudo": ("linha de laudo", "linhas de laudo"),
     "app.recebimento_nfc_laudo": ("linha de laudo", "linhas de laudo"), "app.compostas_testes": ("marca de teste", "marcas de teste"),
     "app.pulos_dispensados": ("aviso dispensado", "avisos dispensados"),
+    "app.tanquinhos_fcoj": ("coleta de bombas", "coletas de bombas"), "app.tanquinhos_bombas": ("bomba", "bombas"),
 }
 
 

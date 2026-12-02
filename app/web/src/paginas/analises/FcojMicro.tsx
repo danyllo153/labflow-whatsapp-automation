@@ -4,6 +4,7 @@ import { enviarJson, lerJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import { formatar } from "../dados/formatos";
 import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
+import ImportarBombas from "./ImportarBombas";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
 /**
@@ -26,6 +27,10 @@ interface Bomba {
   ct48: number | null;
   bl72: number | null;
   bl120: number | null;
+  ct48_sinal?: string | null; // "<" ou ">": só nas importadas da planilha
+  bl72_sinal?: string | null;
+  bl120_sinal?: string | null;
+  importada?: boolean;
   ct_situacao: Situacao;
   bl72_situacao: Situacao;
   bl120_situacao: Situacao;
@@ -74,7 +79,7 @@ function numero(texto: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-const mostrar = (n: number | null) => (n === null ? "—" : String(n).replace(".", ","));
+const mostrar = (n: number | null, sinal?: string | null) => (n === null ? "—" : `${sinal ?? ""}${String(n).replace(".", ",")}`);
 
 function useTanquinhos() {
   const [lista, setLista] = useState<Lista | null>(null);
@@ -121,6 +126,7 @@ export default function Tanquinhos() {
               <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
             </SoQuemGrava>
           )}
+          {(aba === "registrar" || aba === "resultados") && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
           {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
           {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
         </>
@@ -260,11 +266,12 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
                     <td>
                       {b.nome}
                       {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
+                      {b.importada && <span className="etiqueta etiqueta-neutra"> Importada</span>}
                     </td>
                     {CAMPOS.map((x) => (
                       <td key={x.campo}>
                         {b[x.campo] !== null ? (
-                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo])}</span>
+                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
                         ) : lista.pode_lancar && b.id !== null ? (
                           <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
                         ) : (

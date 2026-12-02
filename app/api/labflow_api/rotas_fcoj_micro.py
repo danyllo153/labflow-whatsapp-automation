@@ -75,12 +75,15 @@ def limite_em(historico: Historico, parametro: str, nivel: str, dia: date) -> De
     return valor
 
 
-def classificar(valor: Decimal | None, alerta: Decimal | None, acao: Decimal | None) -> Situacao:
-    """Sem resultado: pendente. Sem nenhum limite: sem_limite (a tela não pinta). Senão, passou da ação, passou do alerta ou ok."""
+def classificar(valor: Decimal | None, alerta: Decimal | None, acao: Decimal | None, sinal: str | None = None) -> Situacao:
+    """Sem resultado: pendente. Sem nenhum limite: sem_limite (a tela não pinta). Senão, passou da ação, passou do alerta ou ok.
+    "<N" (menor que N, vindo da planilha importada) nunca passa de limite nenhum."""
     if valor is None:
         return "pendente"
     if alerta is None and acao is None:
         return "sem_limite"
+    if sinal == "<":
+        return "ok"
     if acao is not None and valor > acao:
         return "acao"
     if alerta is not None and valor > alerta:
@@ -111,6 +114,10 @@ class Bomba(BaseModel):
     ct48: float | None = None
     bl72: float | None = None
     bl120: float | None = None
+    ct48_sinal: str | None = None  # "<" ou ">" só nas importadas da planilha (None = valor exato)
+    bl72_sinal: str | None = None
+    bl120_sinal: str | None = None
+    importada: bool = False
     ct_situacao: Situacao
     bl72_situacao: Situacao
     bl120_situacao: Situacao
@@ -158,16 +165,22 @@ def _decimal(n: float | None) -> Decimal | None:
     return None if n is None else Decimal(str(n)).quantize(Decimal("0.01"))
 
 
+def _sinal(s: str | None) -> str | None:
+    return s if s in ('<', '>') else None  # "=" é o valor exato: a tela não mostra sinal
+
+
 def _bomba(hist_tanquinho: Historico, hist_swab: Historico, id_: int | None, bomba: int, swab: bool, dia: date,
-           ct48: Decimal | None, bl72: Decimal | None, bl120: Decimal | None) -> Bomba:
+           ct48: Decimal | None, bl72: Decimal | None, bl120: Decimal | None,
+           sinais: tuple[str | None, str | None, str | None] = (None, None, None), importada: bool = False) -> Bomba:
     hist = hist_swab if swab else hist_tanquinho  # com Swab marcado valem os limites do Swab SRK
     ct = lambda: (limite_em(hist, "ct", "alerta", dia), limite_em(hist, "ct", "acao", dia))  # noqa: E731
     bl = lambda: (limite_em(hist, "bl", "alerta", dia), limite_em(hist, "bl", "acao", dia))  # noqa: E731
-    s_ct, s72, s120 = classificar(ct48, *ct()), classificar(bl72, *bl()), classificar(bl120, *bl())
+    s_ct, s72, s120 = classificar(ct48, *ct(), sinais[0]), classificar(bl72, *bl(), sinais[1]), classificar(bl120, *bl(), sinais[2])
     geral = resumo([s_ct, s72, s120])
     f = lambda d: None if d is None else float(d)  # noqa: E731
     return Bomba(
         id=id_, bomba=bomba, nome=f"Bomba {bomba}", lote=LOTES[bomba], swab=swab, ct48=f(ct48), bl72=f(bl72), bl120=f(bl120),
+        ct48_sinal=_sinal(sinais[0]), bl72_sinal=_sinal(sinais[1]), bl120_sinal=_sinal(sinais[2]), importada=importada,
         ct_situacao=s_ct, bl72_situacao=s72, bl120_situacao=s120, situacao=geral, texto=_texto(geral, swab),
     )
 
@@ -175,9 +188,10 @@ def _bomba(hist_tanquinho: Historico, hist_swab: Historico, id_: int | None, bom
 def _lista(con: psycopg.Connection, pessoa: PessoaLogada) -> Lista:
     h_t, h_s = limites_da_analise(con, "tanquinho"), limites_da_analise(con, "swab_srk")
     coletas: dict[int, Coleta] = {}
-    for tid, dia, quem, bid, bomba, swab, c, b72, b120 in con.execute(
+    for tid, dia, quem, bid, bomba, swab, c, b72, b120, s_c, s_72, s_120, importada in con.execute(
         """
-        SELECT t.id, t.coletado_em, u.nome, b.id, b.bomba, b.swab, b.ct48, b.bl72, b.bl120
+        SELECT t.id, t.coletado_em, u.nome, b.id, b.bomba, b.swab, b.ct48, b.bl72, b.bl120,
+               b.ct48_sinal, b.bl72_sinal, b.bl120_sinal, (t.importacao_id IS NOT NULL)
         FROM (SELECT * FROM app.tanquinhos_fcoj ORDER BY coletado_em DESC, id DESC LIMIT %s) t
         JOIN app.tanquinhos_bombas b ON b.tanquinho_id = t.id LEFT JOIN usuarios u ON u.id = t.registrado_por
         ORDER BY t.coletado_em DESC, t.id DESC, b.bomba
@@ -185,7 +199,7 @@ def _lista(con: psycopg.Connection, pessoa: PessoaLogada) -> Lista:
         (MAX_LINHAS,),
     ).fetchall():
         coleta = coletas.setdefault(tid, Coleta(id=tid, coletado_em=dia, registrado_por=quem, bombas=[]))
-        coleta.bombas.append(_bomba(h_t, h_s, bid, bomba, swab, dia, c, b72, b120))
+        coleta.bombas.append(_bomba(h_t, h_s, bid, bomba, swab, dia, c, b72, b120, (s_c, s_72, s_120), importada))
     return Lista(pode_lancar=pode(pessoa.cargo, "registrar_analise"), tem_limites=bool(h_t or h_s), coletas=list(coletas.values()))
 
 
@@ -274,7 +288,7 @@ def distribuir_bombas(con: psycopg.Connection) -> None:
     for dia, tid, bid in con.execute(
         """
         SELECT t.coletado_em, t.id, b.id FROM app.tanquinhos_bombas b JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
-        WHERE NOT EXISTS (SELECT 1 FROM app.tanquinhos_laudo x WHERE x.bomba_id = b.id)
+        WHERE t.importacao_id IS NULL AND NOT EXISTS (SELECT 1 FROM app.tanquinhos_laudo x WHERE x.bomba_id = b.id)
         ORDER BY t.coletado_em, t.id, b.bomba
         """
     ).fetchall():
