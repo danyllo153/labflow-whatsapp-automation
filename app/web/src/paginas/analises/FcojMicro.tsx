@@ -213,7 +213,7 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
             {previa.bombas.map((b) => `${b.nome}${b.swab ? " (Swab)" : ""}`).join(", ")}
           </p>
           <div className="botoes-lado">
-            <button type="button" className="botao" disabled={enviando} onClick={() => void confirmar()}>
+            <button type="button" className="botao botao-principal" disabled={enviando} onClick={() => void confirmar()}>
               Confirmar
             </button>
             <button type="button" className="botao-secundario" onClick={() => setPrevia(null)}>
@@ -244,7 +244,7 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
         <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
           <h2>Coleta de {formatar(c.coletado_em, "data")}</h2>
           <div className="tabela-rolavel">
-            <table className="tabela-dados">
+            <table className="tabela-dados tabela-tanquinhos">
               <thead>
                 <tr>
                   <th>Bomba</th>
@@ -310,7 +310,7 @@ function Completar({
   }
   return (
     <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
-      <input aria-label={`${rotulo} da ${nome}`} inputMode="decimal" size={6} value={valor} onChange={(e) => setValor(e.target.value)} />
+      <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} />
       <button type="submit" className="botao-secundario">
         Salvar
       </button>

@@ -1122,3 +1122,61 @@ textarea:focus {
 :root[data-tema="escuro"] .botao-material[aria-pressed="true"] .icone-material {
   color: var(--tema-laranja);
 }
+
+/* Tanquinhos de FCOJ, Resultados: colunas com a mesma largura em todas as coletas e campos de digitar legíveis */
+:root .tabela-tanquinhos {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 640px;
+}
+
+:root .tabela-tanquinhos th:nth-child(1) {
+  width: 15%;
+}
+
+:root .tabela-tanquinhos th:nth-child(2),
+:root .tabela-tanquinhos th:nth-child(3),
+:root .tabela-tanquinhos th:nth-child(4) {
+  width: 22%;
+}
+
+:root .tabela-tanquinhos th:nth-child(5) {
+  width: 19%;
+}
+
+:root .tabela-tanquinhos .campo-completar {
+  width: 5.5rem;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+:root .tabela-tanquinhos td form {
+  flex-wrap: nowrap;
+}
+
+/* Admin > Pessoas, Excluir: vermelho de perigo do tema (claro e escuro) */
+:root .botao-excluir,
+:root .botao-secundario.botao-excluir {
+  background: var(--nao-ok);
+  border-color: var(--nao-ok);
+  color: #fff;
+}
+
+:root .botao-excluir:hover:not(:disabled),
+:root .botao-secundario.botao-excluir:hover:not(:disabled) {
+  background: var(--nao-ok-texto);
+  border-color: var(--nao-ok-texto);
+  color: #fff;
+}
+
+:root[data-tema="escuro"] .botao-excluir,
+:root[data-tema="escuro"] .botao-secundario.botao-excluir {
+  color: #2a0b08;
+}
+
+:root[data-tema="escuro"] .botao-excluir:hover:not(:disabled),
+:root[data-tema="escuro"] .botao-secundario.botao-excluir:hover:not(:disabled) {
+  background: #ff8a7d;
+  border-color: #ff8a7d;
+  color: #2a0b08;
+}
