@@ -126,3 +126,45 @@ def test_tt_ligacao_e_rls(conexao):
         assert conexao.execute("SELECT relrowsecurity FROM pg_class WHERE oid = ('app.' || %s)::regclass", (tabela,)).fetchone()[0], tabela
         quals = [q[0] for q in conexao.execute("SELECT qual FROM pg_policies WHERE schemaname = 'app' AND tablename = %s", (tabela,))]
         assert quals and "true" not in quals, tabela
+
+
+def test_mesmo_nome_antigo_nao_fica_em_dois_navios(conexao):
+    quem = _pessoa(conexao)
+    a, _ = _viagem(conexao, quem, "NAVIO A", "1")
+    b, _ = _viagem(conexao, quem, "NAVIO B", "1")
+    conexao.execute("INSERT INTO app.navio_nomes (navio_id, nome, ate) VALUES (%s, 'NAVIO VELHO', '2026-01-01')", (a,))
+    assert _erro(conexao, "INSERT INTO app.navio_nomes (navio_id, nome, ate) VALUES (%s, 'NAVIO VELHO', '2026-01-01')", (b,))
+    assert _erro(conexao, "INSERT INTO app.navio_nomes (navio_id, nome, ate) VALUES (%s, 'NAVIO B', '2026-01-01')", (a,))  # nome atual de outro
+    assert _erro(conexao, "UPDATE app.navios_nossos SET nome = 'NAVIO VELHO' WHERE id = %s", (b,))  # nome antigo de outro
+
+
+def test_ligar_antigas_para_com_erro_se_o_nome_bate_com_dois_navios(conexao):
+    quem = _pessoa(conexao)
+    a, va = _viagem(conexao, quem, "NAVIO A", "7")
+    b, _ = _viagem(conexao, quem, "NAVIO B", "7")
+    # força o conflito sem passar pelas travas de nome (dono do banco): B passa a ter, como antigo, o nome atual de A
+    conexao.execute("ALTER TABLE app.navio_nomes DISABLE TRIGGER USER")
+    conexao.execute("INSERT INTO app.navio_nomes (navio_id, nome, ate) VALUES (%s, 'NAVIO A', '2026-01-01')", (b,))
+    nav = conexao.execute("INSERT INTO navios (nome, viagem) VALUES ('NAVIO A', '7') RETURNING id").fetchone()[0]
+    c = conexao.execute("INSERT INTO coletas (origem, navio_id, tanque, data_coleta) VALUES ('navio', %s, '1C', '2026-01-01') RETURNING id", (nav,)).fetchone()[0]
+    assert _erro(conexao, "SELECT app.navio_ligar_antigas(%s)", (va,))
+    assert conexao.execute("SELECT navio_viagem_id FROM coletas WHERE id = %s", (c,)).fetchone()[0] is None
+
+
+def test_app_so_atualiza_as_colunas_permitidas(conexao):
+    quem = _pessoa(conexao)
+    nid, v = _viagem(conexao, quem)
+    r = _revisao(conexao, quem, v)
+    conexao.execute("SET LOCAL ROLE labflow_app_web")
+    try:
+        conexao.execute("UPDATE app.navios_nossos SET ativo = false WHERE id = %s", (nid,))
+        conexao.execute("UPDATE app.navio_revisoes SET atual = false WHERE id = %s", (r,))
+        assert _erro(conexao, "UPDATE app.navios_nossos SET criado_por = NULL WHERE id = %s", (nid,))
+        assert _erro(conexao, "UPDATE app.navios_nossos SET criado_em = now() WHERE id = %s", (nid,))
+        assert _erro(conexao, "UPDATE app.navio_viagens SET criado_por = NULL WHERE id = %s", (v,))
+        assert _erro(conexao, "UPDATE app.navio_viagens SET navio_id = navio_id WHERE id = %s", (v,))
+        assert _erro(conexao, "UPDATE app.navio_revisoes SET cadastrada_por = NULL WHERE id = %s", (r,))
+        assert _erro(conexao, "UPDATE app.navio_amostras SET tq_navio = '9Z'")
+        assert _erro(conexao, "DELETE FROM app.navio_nomes")
+    finally:
+        conexao.execute("RESET ROLE")

@@ -79,7 +79,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = pg_catalog, public, app;
 DROP TRIGGER IF EXISTS coletas_tt_virar_definitiva ON public.coletas;
 CREATE TRIGGER coletas_tt_virar_definitiva BEFORE UPDATE OF tipo_tt, navio_viagem_id, virou_definitiva_em, virou_definitiva_por
     ON public.coletas FOR EACH ROW EXECUTE FUNCTION public.coletas_tt_virar_definitiva();
@@ -103,6 +103,12 @@ BEGIN
                UNION SELECT o.nome FROM app.navio_nomes o WHERE o.navio_id = v.navio_id)
       INTO v_viagem, v_nomes FROM app.navio_viagens v WHERE v.id = p_viagem_id;
     IF v_viagem IS NULL THEN RAISE EXCEPTION 'Viagem não encontrada.'; END IF;
+    IF EXISTS (SELECT 1 FROM app.navios_nossos x JOIN app.navio_viagens v ON v.id = p_viagem_id
+               WHERE x.nome = ANY (v_nomes) AND x.id <> v.navio_id)
+       OR EXISTS (SELECT 1 FROM app.navio_nomes o JOIN app.navio_viagens v ON v.id = p_viagem_id
+                  WHERE o.nome = ANY (v_nomes) AND o.navio_id <> v.navio_id) THEN
+        RAISE EXCEPTION 'O nome do navio bate com mais de um navio cadastrado: nada foi ligado.';
+    END IF;
     v_nomes := ARRAY(SELECT unnest(v_nomes) UNION SELECT a.apelido FROM public.navio_apelidos a WHERE a.nome = ANY (v_nomes));
 
     UPDATE public.coletas c SET navio_viagem_id = p_viagem_id FROM public.navios n
@@ -119,7 +125,7 @@ BEGIN
     GET DIAGNOSTICS n_arq = ROW_COUNT;
     RETURN n_col + n_emb + n_arq;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = pg_catalog, public, app;
 REVOKE ALL ON FUNCTION app.navio_ligar_antigas(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.navio_ligar_antigas(bigint) TO labflow_app_web;
 
@@ -134,7 +140,8 @@ BEGIN
                        'USING (current_user = ''labflow_app_web'') WITH CHECK (current_user = ''labflow_app_web'')', t);
     END LOOP;
 END $$;
-GRANT SELECT, INSERT, UPDATE ON app.navio_amostras TO labflow_app_web;
+GRANT SELECT, INSERT ON app.navio_amostras TO labflow_app_web;
+GRANT UPDATE (coleta_id, fora_da_revisao_atual) ON app.navio_amostras TO labflow_app_web;
 GRANT SELECT, INSERT, DELETE ON app.navio_tt_ligacoes TO labflow_app_web;
 GRANT UPDATE (navio_viagem_id) ON public.coletas, public.embarques, public.arquivo_navios, app.coletas_agua_consumo TO labflow_app_web;
 GRANT UPDATE (tipo_tt, virou_definitiva_por) ON public.coletas TO labflow_app_web;

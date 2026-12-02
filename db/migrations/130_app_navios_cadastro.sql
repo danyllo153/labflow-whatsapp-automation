@@ -29,11 +29,14 @@ CREATE TABLE IF NOT EXISTS app.navio_nomes (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     navio_id    bigint NOT NULL REFERENCES app.navios_nossos (id),
     nome        text NOT NULL CHECK (length(trim(nome)) BETWEEN 1 AND 40 AND nome = upper(trim(nome))),
-    ate         date NOT NULL,   -- o nome valeu até esta data
+    ate         date NOT NULL,   -- o nome valeu até esta data (a última vez que deixou de ser o atual)
+    voltou_em   date,            -- preenchido quando o navio volta a ter este nome (ele deixa de ser "antigo"; o período fica)
     criado_por  bigint REFERENCES public.usuarios (id),
     criado_em   timestamptz NOT NULL DEFAULT clock_timestamp(),
     UNIQUE (navio_id, nome)
 );
+-- o mesmo nome antigo nunca fica em dois navios
+CREATE UNIQUE INDEX IF NOT EXISTS navio_nomes_nome_unico ON app.navio_nomes (nome);
 
 CREATE TABLE IF NOT EXISTS app.navio_viagens (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -77,6 +80,26 @@ CREATE TABLE IF NOT EXISTS app.navio_revisao_tanques (
     UNIQUE (revisao_id, tq_navio)
 );
 
+-- o nome atual de um navio não pode ser nome antigo de outro, nem o contrário --------------------------------------------------
+CREATE OR REPLACE FUNCTION app.navio_nome_livre() RETURNS trigger AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'navios_nossos' THEN
+        IF EXISTS (SELECT 1 FROM app.navio_nomes o WHERE o.nome = NEW.nome AND o.navio_id <> NEW.id AND o.voltou_em IS NULL) THEN
+            RAISE EXCEPTION 'O nome % já é nome antigo de outro navio.', NEW.nome;
+        END IF;
+    ELSIF EXISTS (SELECT 1 FROM app.navios_nossos n WHERE n.nome = NEW.nome AND n.id <> NEW.navio_id) THEN
+        RAISE EXCEPTION 'O nome % é o nome atual de outro navio.', NEW.nome;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SET search_path = pg_catalog, public, app;
+DROP TRIGGER IF EXISTS navios_nossos_nome_livre ON app.navios_nossos;
+CREATE TRIGGER navios_nossos_nome_livre BEFORE INSERT OR UPDATE OF nome ON app.navios_nossos
+    FOR EACH ROW EXECUTE FUNCTION app.navio_nome_livre();
+DROP TRIGGER IF EXISTS navio_nomes_nome_livre ON app.navio_nomes;
+CREATE TRIGGER navio_nomes_nome_livre BEFORE INSERT ON app.navio_nomes
+    FOR EACH ROW EXECUTE FUNCTION app.navio_nome_livre();
+
 -- RLS: política só para o papel do app, sem USING (true) -------------------------------------------------------------------
 DO $$
 DECLARE t text;
@@ -89,9 +112,12 @@ BEGIN
     END LOOP;
 END $$;
 
-GRANT SELECT, INSERT, UPDATE ON app.navios_nossos, app.navio_viagens, app.navio_revisoes TO labflow_app_web;
-GRANT SELECT, INSERT ON app.navio_revisao_tanques TO labflow_app_web;
-GRANT SELECT, INSERT, DELETE ON app.navio_nomes TO labflow_app_web;   -- DELETE: voltar a um nome antigo do mesmo navio
+-- UPDATE só nas colunas que precisam mudar (nunca quem cadastrou nem quando)
+GRANT SELECT, INSERT ON app.navios_nossos, app.navio_nomes, app.navio_viagens, app.navio_revisoes, app.navio_revisao_tanques TO labflow_app_web;
+GRANT UPDATE (nome, ativo) ON app.navios_nossos TO labflow_app_web;
+GRANT UPDATE (ate, voltou_em) ON app.navio_nomes TO labflow_app_web;
+GRANT UPDATE (destino, sigla, situacao) ON app.navio_viagens TO labflow_app_web;
+GRANT UPDATE (atual) ON app.navio_revisoes TO labflow_app_web;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO labflow_app_web;
 
 COMMIT;

@@ -61,7 +61,7 @@ def test_renomear_guarda_o_nome_antigo(cliente, logado):
     # voltar ao nome antigo do mesmo navio funciona e tira o nome de "antigos"
     volta = cliente.patch(f"/navios/{nid}", json={"nome": "Navio Exemplo"}).json()
     assert volta["nome"] == "NAVIO EXEMPLO" and [a["nome"] for a in volta["nomes_antigos"]] == ["NAVIO EXEMPLO II"]
-    cliente.patch(f"/navios/{nid}", json={"nome": "Navio Exemplo II"})
+    assert cliente.patch(f"/navios/{nid}", json={"nome": "Navio Exemplo II"}).json()["nomes_antigos"] == [{"nome": "NAVIO EXEMPLO", "ate": "2026-12-02"}]
     # renomear para um nome de outro navio é recusado
     outro = cliente.post("/navios", json={"nome": "Navio Teste"}).json()["id"]
     assert cliente.patch(f"/navios/{outro}", json={"nome": "navio exemplo ii"}).status_code == 409

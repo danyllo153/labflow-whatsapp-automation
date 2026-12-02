@@ -79,7 +79,7 @@ def _lista(con: psycopg.Connection, so_ativos: bool, navio_id: int | None = None
         (so_ativos, navio_id, navio_id),
     ).fetchall()
     antigos: dict[int, list[NomeAntigo]] = {}
-    for nid, nome, ate in con.execute("SELECT navio_id, nome, ate FROM app.navio_nomes ORDER BY ate DESC, nome"):
+    for nid, nome, ate in con.execute("SELECT navio_id, nome, ate FROM app.navio_nomes WHERE voltou_em IS NULL ORDER BY ate DESC, nome"):
         antigos.setdefault(nid, []).append(NomeAntigo(nome=nome, ate=ate))
     apelidos: dict[str, list[str]] = {}
     for apelido, nome in con.execute("SELECT apelido, nome FROM public.navio_apelidos ORDER BY apelido"):
@@ -141,11 +141,18 @@ def mudar(
     if pedido.nome is not None and pedido.nome != atual[0]:
         if _nome_em_uso(con, pedido.nome, exceto=navio_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "Já existe um navio (ou nome antigo, ou apelido) com esse nome.")
-        con.execute("DELETE FROM app.navio_nomes WHERE navio_id = %s AND nome = %s", (navio_id, pedido.nome))  # voltou a um nome antigo
-        con.execute(
-            "INSERT INTO app.navio_nomes (navio_id, nome, ate, criado_por) VALUES (%s, %s, %s, %s)",
-            (navio_id, atual[0], _hoje(con), pessoa.usuario_id),
-        )
+        hoje = _hoje(con)
+        # o nome que ele volta a ter deixa de ser "antigo" (o período fica guardado, com a data da volta)
+        con.execute("UPDATE app.navio_nomes SET voltou_em = %s WHERE navio_id = %s AND nome = %s", (hoje, navio_id, pedido.nome))
+        # o nome que ele deixa vira antigo: se já foi dele antes, só atualiza o período
+        if not con.execute(
+            "UPDATE app.navio_nomes SET ate = %s, voltou_em = NULL WHERE navio_id = %s AND nome = %s RETURNING 1",
+            (hoje, navio_id, atual[0]),
+        ).fetchone():
+            con.execute(
+                "INSERT INTO app.navio_nomes (navio_id, nome, ate, criado_por) VALUES (%s, %s, %s, %s)",
+                (navio_id, atual[0], hoje, pessoa.usuario_id),
+            )
         con.execute("UPDATE app.navios_nossos SET nome = %s WHERE id = %s", (pedido.nome, navio_id))
     if pedido.ativo is not None:
         con.execute("UPDATE app.navios_nossos SET ativo = %s WHERE id = %s", (pedido.ativo, navio_id))
