@@ -101,12 +101,12 @@ def test_ao_iniciar_so_na_lite(monkeypatch, tmp_path):
     assert chamadas == [1]
 
 
-def test_lista_fixa_tem_os_20_modelos():
+def test_lista_fixa_tem_os_21_modelos():
     assert set(mp.modelos_conhecidos()) == {
         "laudo-esterilizacao", "material-asseptico", "meios-cultura", "fluxo-laminar", "incubacao", "agua-processo",
         "limpeza-superficies", "agua-consumo-mensal", "agua-consumo-fq-Santos", "agua-consumo-fq-TMG",
         "agua-consumo-micro-Santos", "agua-consumo-micro-TMG", "tab", "coliformes", "howard", "nfc-tanques",
-        "embarque-fcoj", "contra-embarque", "contra-recebimento", "recebimento-fcoj",
+        "embarque-fcoj", "contra-embarque", "contra-recebimento", "recebimento-fcoj", "laudo-desvio",
     }
 
 

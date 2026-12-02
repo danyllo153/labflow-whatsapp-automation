@@ -13,6 +13,7 @@ from labflow_api.rotas_admin import e_lite, roteador as roteador_admin
 from labflow_api.rotas_admin_turnos import roteador as roteador_admin_turnos
 from labflow_api.rotas_analise_recebimento import roteador as roteador_analise_recebimento
 from labflow_api.rotas_apps_analise import roteador as roteador_apps_analise
+from labflow_api.rotas_desvios_historico import roteador as roteador_desvios_historico
 from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
 from labflow_api.rotas_arquivo_caixas import roteador as roteador_arquivo_caixas
@@ -97,6 +98,7 @@ app.include_router(roteador_admin)
 app.include_router(roteador_admin_turnos)
 app.include_router(roteador_coletas)
 app.include_router(roteador_busca)  # rastreio do topo: load, tanque, navio e arquivo
+app.include_router(roteador_desvios_historico)  # antes das páginas: /paginas/desvios-historico
 app.include_router(roteador_paginas)
 app.include_router(roteador_paginas_nfc)
 app.include_router(roteador_paginas_mais)

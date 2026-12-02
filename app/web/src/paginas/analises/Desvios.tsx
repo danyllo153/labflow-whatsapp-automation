@@ -13,6 +13,7 @@ import {
   useAcao,
   useLista,
 } from "./comum";
+import HistoricoDeDesvios, { LinkDoLaudo } from "./HistoricoDeDesvios";
 
 /**
  * Desvios de tanque (Fase E, E8; funções da 047): só o que fugiu do padrão. O app nunca abre desvio sozinho: lista as
@@ -54,6 +55,7 @@ interface Dados {
 export const ABAS_DESVIOS = [
   { aba: "abrir", rotulo: "Não ok" },
   { aba: "abertos", rotulo: "Em repetição" },
+  { aba: "historico", rotulo: "Histórico" }, // desvios importados da planilha do laboratório (P22)
   { aba: "resultados", rotulo: "Resultados" }, // sem IT e Vídeo (28/11): só nesta página
 ];
 
@@ -94,6 +96,7 @@ export default function Desvios() {
           )}
           {aba === "abrir" && d && <ParaAbrir leituras={d.para_abrir} pode={pode} aoGravar={lista.recarregar} />}
           {aba === "abertos" && d && <Abertos desvios={d.abertos} pode={pode} aoGravar={lista.recarregar} />}
+          {aba === "historico" && <HistoricoDeDesvios />}
           {aba === "resultados" && (
             <Resultados
               paginas={[
@@ -167,6 +170,7 @@ function Abertos({ desvios, pode, aoGravar }: { desvios: Aberto[]; pode: boolean
               <span className={classeDaSituacao(d.situacao)}>{d.situacao}</span>{" "}
               {d.repeticao_feita && <span className="etiqueta etiqueta-ok">Repetição feita</span>}
             </span>
+            {pode && <LinkDoLaudo tipo="tanque" id={d.desvio_id} nome={nome(d)} />}
             {pode && !d.repeticao_feita && (
               <button
                 type="button"
