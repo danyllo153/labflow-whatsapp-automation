@@ -231,3 +231,19 @@ def test_laudo_uma_data_por_folha_e_coleta_inteira_na_mesma_folha(cliente, logad
     _coleta(cliente, [(0, False)], dia="2026-11-30")
     folhas = cliente.get("/laudos/tanquinhos-fcoj").json()["paginas"]
     assert sorted((f["linhas"], str(f["de"]), str(f["ate"])) for f in folhas) == [(1, "2026-11-30", "2026-11-30"), (3, "2026-12-01", "2026-12-01")]
+
+
+def test_nao_ha_fator_de_diluicao_o_valor_digitado_e_o_do_laudo_e_o_comparado_ao_limite(cliente, logado, limites):
+    limites("swab_srk", {("ct", "acao"): 2})
+    limites("tanquinho", {("ct", "acao"): 20})
+    logado()
+    c = _coleta(cliente, [(0, False), (1, True)]).json()
+    _resultados(cliente, c["bombas"][0]["id"], ct48=20, bl72=20, bl120=20)
+    lista = _resultados(cliente, c["bombas"][1]["id"], ct48=2, bl72=2, bl120=2).json()
+    b = {x["bomba"]: x for x in lista["coletas"][0]["bombas"]}
+    assert (b[0]["ct48"], b[1]["ct48"]) == (20, 2)  # nada de ×10 ou outro fator
+    assert (b[0]["ct_situacao"], b[1]["ct_situacao"]) == ("ok", "ok")  # igual ao limite não passa
+    _, texto = _pdf_do_laudo(cliente)
+    celulas = texto.splitlines()
+    celulas = celulas[celulas.index("B Ø"):]
+    assert celulas[:10] == ["B Ø", "01.12.26", "20", "20", "20", "B I", "2", "2", "2", "SWAB"]
