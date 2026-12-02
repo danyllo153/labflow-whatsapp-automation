@@ -79,6 +79,8 @@ def test_nao_duplica_nem_pela_caixa_das_letras(cliente, logado):
         "ana@@exemplo.com",
         "ana@exemplo",
         "sem-arroba",
+        "ana@exemplo.com",
+        "aná@exemplo.com",
         "",
         "a" * 250 + "@exemplo.com",
     ],

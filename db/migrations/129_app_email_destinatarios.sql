@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS app.email_destinatarios (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email      text NOT NULL
                CHECK (char_length(email) BETWEEN 3 AND 254
+                      AND email ~ '^[!-~]+$'                                  -- só ASCII imprimível
                       AND email ~ '^[^@[:space:];,<>"()]+@[^@[:space:];,<>"()]+$'
                       AND translate(email, chr(92) || '[]', '') = email),   -- sem barra invertida nem colchetes
     nome       text CHECK (nome IS NULL OR (char_length(nome) BETWEEN 1 AND 120 AND nome !~ '[[:cntrl:]]')),
@@ -28,6 +29,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS email_destinatarios_email_unico ON app.email_d
 
 ALTER TABLE app.email_destinatarios ENABLE ROW LEVEL SECURITY;
 
+-- Política USING (id IS NOT NULL): app de um laboratório só, sem divisão por empresa; a RLS limita ao papel do app e o controle
+-- por cargo (só o Admin) fica na API.
 DROP POLICY IF EXISTS app_web_ler ON app.email_destinatarios;
 CREATE POLICY app_web_ler ON app.email_destinatarios FOR SELECT TO labflow_app_web USING (id IS NOT NULL);
 DROP POLICY IF EXISTS app_web_incluir ON app.email_destinatarios;
@@ -38,6 +41,5 @@ CREATE POLICY app_web_desativar ON app.email_destinatarios FOR UPDATE TO labflow
 
 GRANT SELECT, INSERT ON app.email_destinatarios TO labflow_app_web;
 GRANT UPDATE (ativo) ON app.email_destinatarios TO labflow_app_web;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO labflow_app_web;
 
 COMMIT;

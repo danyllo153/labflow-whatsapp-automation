@@ -33,13 +33,14 @@ roteador = APIRouter(tags=["e-mail do relatório"])
 
 MAX_EMAIL = 254
 MAX_NOME = 120
+_ASCII = re.compile(r"[!-~]+")
 _FORMATO = re.compile(r'[^@\s;,<>"()\\\[\]]+@[^@\s;,<>"()\\\[\]]+')
 MSG_SEM_DESTINATARIO = "Nenhum destinatário ativo. Cadastre em Admin › Destinatários do e-mail."
 
 
 def email_valido(texto: str) -> bool:
     """Um endereço só, simples: nada de espaço, quebra de linha, ';', vírgula nem lista (injeção de cabeçalho)."""
-    return 3 <= len(texto) <= MAX_EMAIL and bool(_FORMATO.fullmatch(texto)) and "." in texto.rsplit("@", 1)[1]
+    return 3 <= len(texto) <= MAX_EMAIL and bool(_ASCII.fullmatch(texto)) and bool(_FORMATO.fullmatch(texto)) and "." in texto.rsplit("@", 1)[1]
 
 
 class NovoDestinatario(BaseModel):
