@@ -1,0 +1,18 @@
+NAVIO EXEMPLO 998
+DATA: 06/01/2027
+REVISÃO: 1
+
+10C    1.500 ton       L 7
+Load: 91.001/91.002//91.003      item: 2548 SCL/2748 SCL
+Origem: AAA/BBB     TT: 15 e 16
+Destino: DESTINO-A    FASE 1
+
+11C    800 ton       L 8
+Load: 91.004      item: 2000 SCL
+Origem: AAA     TT: 12 e 11
+Destino: DESTINO-B    FASE 2
+
+2P   1.200 ton
+Load: 91.011       item: 129
+      TT: 36
+Destino: DESTINO-A    FASE 1

@@ -164,3 +164,18 @@ def test_tonelada_gigante_vira_aviso_sem_erro():
     r = rn.ler_texto("NAVIO EXEMPLO 999\n2P " + "9" * 400 + " ton\nLoad: 90.011 item: 129\nTT: 36\nDestino: DESTINO-A FASE 1")
     assert r.tanques[0].ton is None
     assert any("toneladas" in a for a in r.avisos)
+
+
+def test_variacoes_da_revisao_impressa():
+    txt = (FIXTURE.parent / "revisao_navio_variacoes.txt").read_text(encoding="utf-8")
+    r = rn.ler_texto(txt)
+    assert r.avisos == [] and (r.navio, r.viagem) == ("NAVIO EXEMPLO", "998")
+    t = {x.tq_navio: x for x in r.tanques}
+    a, b, c = t["10C"], t["11C"], t["2P"]
+    assert a.loads == ["91.001", "91.002", "91.003"]
+    assert (a.itens, a.sufixos, a.item) == (["2548", "2748"], ["SCL", "SCL"], "2548")
+    assert (a.tts, a.tt) == (["15", "16"], "15")
+    assert (a.origens, a.origem, a.linha) == (["AAA", "BBB"], "AAA", "L07")
+    assert (b.itens, b.sufixos, b.tts, b.linha) == (["2000"], ["SCL"], ["12", "11"], "L08")
+    assert c.nfc and c.itens == ["129"] and c.sufixos == [None] and c.tts == ["36"] and c.origens == []
+    assert not a.nfc

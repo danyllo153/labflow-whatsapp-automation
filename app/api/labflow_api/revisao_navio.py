@@ -30,12 +30,16 @@ class Tanque:
     tq_navio: str
     ton: int | None = None
     loads: list[str] = field(default_factory=list)
-    item: str | None = None
-    tt: str | None = None
+    item: str | None = None  # primeiro item (só o número)
+    tt: str | None = None  # primeiro TT
     destino: str | None = None
     fase: int | None = None
     linha: str | None = None
-    origem: str | None = None
+    origem: str | None = None  # primeira origem
+    itens: list[str] = field(default_factory=list)
+    sufixos: list[str | None] = field(default_factory=list)  # sufixo de cada item ("SCL"), alinhado a itens
+    tts: list[str] = field(default_factory=list)
+    origens: list[str] = field(default_factory=list)
 
     @property
     def nfc(self) -> bool:
@@ -53,12 +57,12 @@ class Revisao:
 
 
 _TANQUE = re.compile(r"(?<![\w.])(\d{1,2}[CPS])\s+(\d[\d.,]*)\s*ton\b", re.I)
-_LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/\s*\d[\d.]*)*)", re.I)
-_ITEM = re.compile(r"item\s*:\s*(\d+)", re.I)
-_TT = re.compile(r"\bTT\s*:\s*(\d+)", re.I)
+_LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/{1,2}\s*\d[\d.]*)*)", re.I)
+_ITEM = re.compile(r"item\s*:\s*(\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?(?:\s*/\s*\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?)*)", re.I)
+_TT = re.compile(r"\bTT\s*:\s*(\d+(?:\s*(?:e|/|,)\s*\d+)*)", re.I)
 _DESTINO = re.compile(r"Destino\s*:\s*([A-Za-z0-9][\w-]*)(?:\s+FASE\s*(\d+))?", re.I)
-_ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*)", re.I)
-_LINHA = re.compile(r"(?<![\w.])(L\d{2})(?![\w.])")
+_ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*(?:\s*/\s*[A-Za-z0-9][\w-]*)*)", re.I)
+_LINHA = re.compile(r"(?<![\w.])L[ \t]?(\d{1,2})(?![\w.])")
 _DATA = re.compile(r"DATA\s*:\s*(\d{1,2})/(\d{1,2})/(\d{4})", re.I)
 _REVISAO = re.compile(r"REVIS\S{0,3}\s*:?\s*(\d+)", re.I)
 _VIAGEM = re.compile(r"VIAGEM\s*:?\s*(\w+)", re.I)
@@ -137,10 +141,16 @@ def _grupo(eventos: list[tuple[str, re.Match]], rev: Revisao) -> None:
     cada = {k: [m for kk, m in eventos if kk == k] for k in ("LOAD", "ITEM", "TT", "DEST", "ORI", "LIN")}
     loads = [re.findall(r"\d[\d.]*", m.group(1)) for m in cada["LOAD"]]
     _distribuir(loads, n, "Load", tanques, "loads", rev.avisos)
-    _distribuir([m.group(1) for m in cada["ITEM"]], n, "item", tanques, "item", rev.avisos)
-    _distribuir([m.group(1) for m in cada["TT"]], n, "TT", tanques, "tt", rev.avisos)
-    _distribuir([m.group(1) for m in cada["ORI"]], n, "origem", tanques, "origem", rev.avisos)
-    _distribuir([m.group(1) for m in cada["LIN"]], n, "linha", tanques, "linha", rev.avisos)
+    itens = [re.findall(r"(\d+)(?:[ \t]*([A-Za-z]+))?", m.group(1)) for m in cada["ITEM"]]
+    _distribuir([[i for i, _ in x] for x in itens], n, "item", tanques, "itens", rev.avisos)
+    _distribuir([[(sf or None) for _, sf in x] for x in itens], n, "item", tanques, "sufixos", [])
+    _distribuir([re.findall(r"\d+", m.group(1)) for m in cada["TT"]], n, "TT", tanques, "tts", rev.avisos)
+    _distribuir([[o.strip().upper() for o in m.group(1).split("/")] for m in cada["ORI"]], n, "origem", tanques, "origens", rev.avisos)
+    _distribuir([f"L{int(m.group(1)):02d}" for m in cada["LIN"]], n, "linha", tanques, "linha", rev.avisos)
+    for t in tanques:
+        t.item = t.itens[0] if t.itens else None
+        t.tt = t.tts[0] if t.tts else None
+        t.origem = t.origens[0] if t.origens else None
     destinos = cada["DEST"]
     _distribuir([m.group(1).upper() for m in destinos], n, "destino", tanques, "destino", rev.avisos)
     _distribuir([int(m.group(2)) if m.group(2) else None for m in destinos], n, "fase", tanques, "fase", rev.avisos)
