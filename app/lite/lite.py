@@ -78,7 +78,7 @@ MODELOS DOS LAUDOS (opcional): a pasta "modelos", ao lado de "marca", em "dados"
     laudo-esterilizacao  material-asseptico  meios-cultura  fluxo-laminar  incubacao  agua-processo
     limpeza-superficies  agua-consumo-mensal  agua-consumo-fq-Santos  agua-consumo-fq-TMG
     agua-consumo-micro-Santos  agua-consumo-micro-TMG  tab  coliformes  howard  nfc-tanques
-    embarque-fcoj  contra-embarque  contra-recebimento  recebimento-fcoj
+    embarque-fcoj  contra-embarque  contra-recebimento  recebimento-fcoj  laudo-desvio
   Ex.: dados\\modelos\\laudo-esterilizacao.pdf. Nome fora desta lista é ignorado.
 
 Tudo é opcional: sem estes arquivos fica o visual do LabFlow. Arquivo com erro é ignorado (o resto vale).

@@ -13,6 +13,7 @@ from labflow_api.rotas_admin import e_lite, roteador as roteador_admin
 from labflow_api.rotas_admin_turnos import roteador as roteador_admin_turnos
 from labflow_api.rotas_analise_recebimento import roteador as roteador_analise_recebimento
 from labflow_api.rotas_apps_analise import roteador as roteador_apps_analise
+from labflow_api.rotas_desvios_historico import roteador as roteador_desvios_historico
 from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
 from labflow_api.rotas_arquivo_caixas import roteador as roteador_arquivo_caixas
@@ -31,8 +32,10 @@ from labflow_api.rotas_paginas import roteador as roteador_paginas
 from labflow_api import laudos_analises  # noqa: F401 (registra os laudos de TAB, Coliformes, Howard, NFC, Embarque e contra-amostra)
 from labflow_api.laudos import roteador as roteador_laudos
 from labflow_api.rotas_agua_consumo import roteador as roteador_agua_consumo
+from labflow_api.rotas_importar_agua_fq import roteador as roteador_importar_agua_fq
 from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
+from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
 from labflow_api.rotas_navios import roteador as roteador_navios
 from labflow_api.rotas_fluxo_laminar import roteador as roteador_fluxo_laminar
@@ -98,6 +101,7 @@ app.include_router(roteador_admin)
 app.include_router(roteador_admin_turnos)
 app.include_router(roteador_coletas)
 app.include_router(roteador_busca)  # rastreio do topo: load, tanque, navio e arquivo
+app.include_router(roteador_desvios_historico)  # antes das páginas: /paginas/desvios-historico
 app.include_router(roteador_paginas)
 app.include_router(roteador_paginas_nfc)
 app.include_router(roteador_paginas_mais)
@@ -113,6 +117,7 @@ app.include_router(roteador_laudos)
 app.include_router(roteador_nomes_laudo)  # quem vai em cada laudo e data (086)
 app.include_router(roteador_meios)
 app.include_router(roteador_agua_consumo)  # antes de /aguas
+app.include_router(roteador_importar_agua_fq)  # importar pH e CRL da água de consumo semanal (128)
 app.include_router(roteador_aguas)
 app.include_router(roteador_fluxo_laminar)
 app.include_router(roteador_incubacao)
@@ -132,6 +137,7 @@ app.include_router(roteador_atividades)  # antes do turno: /turno/atividades
 app.include_router(roteador_equipe)  # antes do turno: /turno/equipe e /turno/registros
 app.include_router(roteador_turno)
 app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)
+app.include_router(roteador_importar_bombas)  # importar o histórico das bombas (127)
 app.include_router(roteador_limites)  # Admin › Limites (124)
 app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz

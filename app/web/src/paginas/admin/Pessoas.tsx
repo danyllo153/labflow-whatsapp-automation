@@ -243,7 +243,7 @@ function Gerenciar({ p, souEu, lite, aoMudar, aoProvisoria }: { p: Pessoa; souEu
               </button>
             )}
             {lite && !souEu && (
-              <button type="button" className="botao-secundario" onClick={() => setPedindo({ tipo: "excluir" })}>
+              <button type="button" className="botao-secundario botao-excluir" onClick={() => setPedindo({ tipo: "excluir" })}>
                 Excluir
               </button>
             )}

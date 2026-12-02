@@ -62,7 +62,7 @@ MODELOS DOS LAUDOS (opcional)
   modelo + .pdf (até 8 MB cada): laudo-esterilizacao, material-asseptico, meios-cultura, fluxo-laminar, incubacao,
   agua-processo, limpeza-superficies, agua-consumo-mensal, agua-consumo-fq-Santos, agua-consumo-fq-TMG,
   agua-consumo-micro-Santos, agua-consumo-micro-TMG, tab, coliformes, howard, nfc-tanques, embarque-fcoj,
-  contra-embarque, contra-recebimento, recebimento-fcoj. Ao abrir, o LabFlow guarda cada um que ainda não foi
+  contra-embarque, contra-recebimento, recebimento-fcoj, laudo-desvio. Ao abrir, o LabFlow guarda cada um que ainda não foi
   enviado pela tela (nunca troca um já enviado). PDF inválido ou com outro nome é ignorado; o resto abre normal.
 
 RELATORIO DIARIO EM EXCEL (opcional)

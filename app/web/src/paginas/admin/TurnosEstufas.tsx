@@ -367,8 +367,13 @@ function Estufas({ estufas, aoMudar }: { estufas: EstufaAdmin[]; aoMudar: Muda }
   async function adicionar(evento: FormEvent) {
     evento.preventDefault();
     setErro("");
+    const numero = Number(novo);
+    if (!Number.isInteger(numero) || numero < 1) {
+      setErro("Informe o número da estufa (1 ou mais).");
+      return;
+    }
     try {
-      aoMudar(await enviarJson<Configuracao>("/admin/turnos/estufas", { id: Number(novo), auxiliar }));
+      aoMudar(await enviarJson<Configuracao>("/admin/turnos/estufas", { id: numero, auxiliar }));
       setNovo("");
       setAuxiliar(false);
     } catch (e) {

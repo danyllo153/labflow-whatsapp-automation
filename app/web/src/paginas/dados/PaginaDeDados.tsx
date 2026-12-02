@@ -656,5 +656,5 @@ function Tabela({ colunas, linhas, link }: { colunas: Coluna[]; linhas: Record<s
       </tbody>
     </table>
   );
-  return agrupada ? <div className="tabela-rolavel">{tabela}</div> : tabela;
+  return <div className={agrupada ? "tabela-rolavel" : "tabela-rolagem"}>{tabela}</div>;
 }

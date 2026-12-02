@@ -6,6 +6,7 @@ import { enviarJson, lerJson } from "../../api";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
+import ImportarAguaFq from "./ImportarAguaFq";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -187,7 +188,20 @@ export default function AguaConsumo() {
           {escolha === "Navio" && <HistoricoDosNavios dados={dados} versao={versao} />}
         </>
       )}
-      {dados && aba === "coletas" && <ListaDeColetas coletas={daEscolha} pode={dados.pode_lancar} aoExcluir={() => void carregar().then(() => setVersao((v) => v + 1))} />}
+      {dados && aba === "coletas" && (
+        <>
+          {dados.pode_lancar && escolha !== "Navio" && tipo === "semanal" && <ImportarAguaFq aoMudar={() => void carregar().then(() => setVersao((v) => v + 1))} />}
+          <ListaDeColetas
+            key={`${escolha}-${tipo}`}
+            coletas={daEscolha}
+            unidade={escolha}
+            tipo={tipo}
+            versao={versao}
+            pode={dados.pode_lancar}
+            aoExcluir={() => void carregar().then(() => setVersao((v) => v + 1))}
+          />
+        </>
+      )}
       {dados?.pode_lancar && aba === "laudo" && laudosDe(escolha, tipo).map((l) => <LaudoEsterilizacao key={l.base} versao={versao} config={l} />)}
       {dados?.pode_configurar && aba === "pontos" && (
         <>
@@ -316,13 +330,85 @@ function resumo(r: Resultado, tipo: Tipo): string {
   return `C.T ${r.ct ?? "…"} · B.L ${r.bl ?? "…"} · Colif. ${pa(r.coliformes)} · E.coli ${pa(r.ecoli)}${fq}`;
 }
 
-function ListaDeColetas({ coletas, pode, aoExcluir }: { coletas: Coleta[]; pode: boolean; aoExcluir: () => void }) {
+function ListaDeColetas({
+  coletas,
+  unidade,
+  tipo,
+  versao,
+  pode,
+  aoExcluir,
+}: {
+  coletas: Coleta[];
+  unidade: Escolha;
+  tipo: Tipo;
+  versao: number;
+  pode: boolean;
+  aoExcluir: () => void;
+}) {
+  // filtro por data (P25): com "de" ou "até" preenchido, a lista vem do servidor para o período; vazio, são os últimos 60 dias
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const [filtradas, setFiltradas] = useState<Coleta[] | null>(null);
+  const [erro, setErro] = useState("");
+  const filtrando = Boolean(de || ate);
+  useEffect(() => {
+    if (!filtrando) {
+      setFiltradas(null);
+      setErro("");
+      return;
+    }
+    let vivo = true;
+    const consulta = new URLSearchParams({ unidade, tipo });
+    if (de) consulta.set("de", de);
+    if (ate) consulta.set("ate", ate);
+    lerJson<Coleta[]>(`/aguas/consumo/coletas?${consulta.toString()}`).then(
+      (r) => {
+        if (!vivo) return;
+        setFiltradas(r);
+        setErro("");
+      },
+      (e) => vivo && setErro(mensagem(e, "Não foi possível filtrar as coletas.")),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [filtrando, de, ate, unidade, tipo, versao]);
+  const mostradas = filtrando ? (filtradas ?? []) : coletas;
   return (
     <div className="cartao" aria-label="Coletas da água de consumo">
       <h2>
-        Coletas dos últimos 60 dias <span className="contador">{coletas.length}</span>
+        {filtrando ? "Coletas do período" : "Coletas dos últimos 60 dias"} <span className="contador">{mostradas.length}</span>
       </h2>
-      {coletas.length === 0 ? <p className="texto-secundario">Nenhuma coleta registrada.</p> : coletas.map((c) => <CartaoDaColeta key={c.id} coleta={c} pode={pode} aoExcluir={aoExcluir} />)}
+      <div className="linha-formulario" role="group" aria-label="Filtrar as coletas por data">
+        <label>
+          De <CampoData value={de} aria-label="Coletas de" onChange={(e) => setDe(e.target.value)} />
+        </label>
+        <label>
+          até <CampoData value={ate} aria-label="Coletas até" onChange={(e) => setAte(e.target.value)} />
+        </label>
+        {filtrando && (
+          <button
+            type="button"
+            className="link-botao"
+            onClick={() => {
+              setDe("");
+              setAte("");
+            }}
+          >
+            Limpar o filtro
+          </button>
+        )}
+      </div>
+      {erro && (
+        <p className="mensagem-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      {mostradas.length === 0 ? (
+        <p className="texto-secundario">{filtrando && filtradas === null && !erro ? "Carregando..." : "Nenhuma coleta registrada."}</p>
+      ) : (
+        mostradas.map((c) => <CartaoDaColeta key={c.id} coleta={c} pode={pode} aoExcluir={aoExcluir} />)
+      )}
     </div>
   );
 }

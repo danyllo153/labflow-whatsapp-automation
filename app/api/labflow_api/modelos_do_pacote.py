@@ -14,7 +14,7 @@ from pathlib import Path
 
 import psycopg
 
-from labflow_api import banco, laudo_asseptico, laudo_esterilizacao, laudos
+from labflow_api import banco, laudo_asseptico, laudo_desvio, laudo_esterilizacao, laudos
 
 registro = logging.getLogger("labflow.modelos_do_pacote")
 
@@ -30,6 +30,7 @@ def modelos_conhecidos() -> dict[str, Callable[[bytes], None]]:
 
     conhecidos = {laudo_esterilizacao.NOME_DO_MODELO: laudo_esterilizacao.modelo_valido}
     conhecidos[laudo_asseptico.NOME_DO_MODELO] = laudo_esterilizacao.modelo_valido
+    conhecidos[laudo_desvio.NOME_DO_MODELO] = laudo_desvio.modelo_valido  # laudo do desvio (P21): formulário de uma folha
     for item in laudos.LAUDOS.values():
         conhecidos.setdefault(item.modelo, item.aceitar_modelo)
     return conhecidos
