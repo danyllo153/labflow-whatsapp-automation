@@ -7,6 +7,7 @@ Nada é gravado em disco; o tipo do arquivo vem da assinatura, não da extensão
 from __future__ import annotations
 
 import io
+import math
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -66,8 +67,11 @@ _VIAGEM = re.compile(r"VIAGEM\s*:?\s*(\w+)", re.I)
 def _ton(txt: str) -> int | None:
     t = txt.replace(".", "").replace(",", ".")
     try:
-        return int(round(float(t)))
-    except ValueError:
+        v = float(t)
+        if not math.isfinite(v) or v > 10_000_000:
+            return None
+        return int(round(v))
+    except (ValueError, OverflowError):
         return None
 
 
@@ -87,7 +91,7 @@ def _cabecalho(texto: str, rev: Revisao) -> None:
         rev.avisos.append("Cabeçalho: número da revisão não encontrado.")
     # nome do navio: primeira linha de texto antes de DATA/REVISÃO/tanques
     for linha in texto.splitlines():
-        s = linha.strip()
+        s = linha.strip()[:200]
         if not s:
             continue
         if _DATA.search(s) or _REVISAO.search(s) or _TANQUE.search(s):
@@ -99,9 +103,9 @@ def _cabecalho(texto: str, rev: Revisao) -> None:
             rev.viagem = mv.group(1)
             s = (s[: mv.start()] + s[mv.end():]).strip(" -:")
         else:
-            mt = re.fullmatch(r"(.*\D)\s+(\d{1,5})", s)
-            if mt:
-                s, rev.viagem = mt.group(1).strip(), mt.group(2)
+            partes = s.rsplit(None, 1)
+            if len(partes) == 2 and partes[1].isdigit() and len(partes[1]) <= 5 and not partes[0][-1:].isdigit():
+                s, rev.viagem = partes[0].strip(), partes[1]
         rev.navio = s or None
         break
     if not rev.navio:

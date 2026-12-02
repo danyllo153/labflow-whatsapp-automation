@@ -151,3 +151,16 @@ def test_zip_sem_documento_word_recusado():
 def test_doc_antigo_recusado():
     with pytest.raises(rn.RevisaoInvalida):
         rn.ler_arquivo(b"\xd0\xcf\x11\xe0" + b"\x00" * 100)
+
+
+def test_linha_longa_de_espacos_nao_trava():
+    import time
+    t0 = time.perf_counter()
+    rn.ler_texto("a" + " " * 20000 + "x\nDATA: 05/01/2027")
+    assert time.perf_counter() - t0 < 0.1
+
+
+def test_tonelada_gigante_vira_aviso_sem_erro():
+    r = rn.ler_texto("NAVIO EXEMPLO 999\n2P " + "9" * 400 + " ton\nLoad: 90.011 item: 129\nTT: 36\nDestino: DESTINO-A FASE 1")
+    assert r.tanques[0].ton is None
+    assert any("toneladas" in a for a in r.avisos)
