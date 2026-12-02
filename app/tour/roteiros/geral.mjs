@@ -67,7 +67,7 @@ const passos = [
   },
   {
     destaque: (p) => cartao(p, "Estufas"),
-    legenda: "As estufas são conferidas a cada turno, com um clique por estufa ou todas as pendentes de uma vez.",
+    legenda: "As estufas são conferidas a cada turno, digitando a temperatura do Painel e a do Field de cada estufa (verde dentro da faixa).",
   },
   {
     antes: (p, f) => f.ir("/turno/relatorio"),
