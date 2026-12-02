@@ -28,7 +28,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -256,6 +256,28 @@ def _agua(con: psycopg.Connection, pessoa: PessoaLogada) -> AguaDeConsumo:
 @roteador.get("", response_model=AguaDeConsumo)
 def ver(pessoa: PessoaLogada = Depends(exigir("registrar_coleta")), con: psycopg.Connection = Depends(obter_conexao)) -> AguaDeConsumo:
     return _agua(con, pessoa)
+
+
+@roteador.get("/coletas", response_model=list[Coleta])
+def coletas_por_data(
+    unidade: Unidade,
+    tipo: Tipo,
+    de: date | None = Query(default=None, ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    ate: date | None = Query(default=None, ge=date(2000, 1, 1), le=date(2100, 1, 1)),
+    pessoa: PessoaLogada = Depends(exigir("registrar_coleta")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> list[Coleta]:
+    """As coletas da unidade e frequência entre duas datas (filtro da tela Coletas; inclusive as duas), a mais nova primeiro (até 500)."""
+    if de and ate and de > ate:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data inicial vem antes da final.")
+    onde, valores = " AND c.unidade = %s AND c.tipo = %s", [unidade, tipo]
+    if de:
+        onde += " AND c.coletada_em >= %s"
+        valores.append(datetime.combine(de, time.min, FUSO))
+    if ate:
+        onde += " AND c.coletada_em < %s"
+        valores.append(datetime.combine(ate + timedelta(days=1), time.min, FUSO))
+    return _coletas(con, onde + " ORDER BY c.coletada_em DESC, c.id DESC LIMIT 500", valores, _limites(con), _hoje(con))
 
 
 def pendencias(con: psycopg.Connection) -> list[tuple[str, str, int, int]]:
