@@ -29,6 +29,7 @@ from typing import Any, Optional
 ITEM_NFC = "129"
 TON_POR_AMOSTRA = Decimal(200)
 MAX_AMOSTRAS = 5
+TON_MAXIMA = Decimal(1_000_000)
 TIPOS_TT = ("previa", "definitivo")
 
 
@@ -92,9 +93,12 @@ def _decimal(valor: Any) -> Optional[Decimal]:
     if valor is None or valor == "":
         return None
     try:
-        return Decimal(str(valor).strip().replace(",", "."))
+        d = Decimal(str(valor).strip().replace(",", "."))
     except (InvalidOperation, ValueError):
         return None
+    if not d.is_finite() or abs(d) > TON_MAXIMA:
+        return None
+    return d
 
 
 def quantidade_nao_nfc(toneladas: Any) -> int:

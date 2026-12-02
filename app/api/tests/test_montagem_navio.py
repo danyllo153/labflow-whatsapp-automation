@@ -79,3 +79,8 @@ def test_comparar_revisoes_entra_sai_muda():
     assert r.entram == ["4P"]
     assert r.saem == ["3P"]
     assert r.mudam == [{"tanque": "2P", "campos": {"toneladas": (300, 450)}}]
+
+
+def test_toneladas_nan_infinito_e_absurdas_viram_zero_sem_excecao():
+    for ruim in ("NaN", "Infinity", "1e999999", "-Infinity", 2_000_000):
+        assert montar_amostras([T("6P", ruim, 130)]) == [], ruim
