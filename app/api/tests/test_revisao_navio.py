@@ -173,7 +173,7 @@ def test_variacoes_da_revisao_impressa():
     t = {x.tq_navio: x for x in r.tanques}
     a, b, c = t["10C"], t["11C"], t["2P"]
     assert a.loads == ["91.001", "91.002", "91.003"]
-    assert (a.itens, a.sufixos, a.item) == (["2548", "2748"], ["SCL", "SCL"], "2548")
+    assert (a.itens, a.sufixos, a.item) == (["2001", "2002"], ["SCL", "SCL"], "2001")
     assert (a.tts, a.tt) == (["15", "16"], "15")
     assert (a.origens, a.origem, a.linha) == (["AAA", "BBB"], "AAA", "L07")
     assert (b.itens, b.sufixos, b.tts, b.linha) == (["2000"], ["SCL"], ["12", "11"], "L08")
@@ -192,9 +192,63 @@ def test_quinta_revisao_letras_f_a_dois_pontos_e_data_com_pontos():
     assert (t["2P"].loads, t["2S"].loads, t["2S"].fase) == (["92.011"], ["92.012"], 2)
     assert t["8C"].loads == ["92.021", "92.022", "92.023"]
     assert (t["8C"].itens, t["8C"].sufixos, t["8C"].tts, t["8C"].origens, t["8C"].linha) == (
-        ["2548", "2748"], ["SCL", "SCL"], ["15", "16"], ["AAA", "BBB"], "L07")
+        ["2001", "2002"], ["SCL", "SCL"], ["15", "16"], ["AAA", "BBB"], "L07")
 
 
 def test_letra_desconhecida_avisa_mas_le():
     r = rn.ler_texto("NAVIO EXEMPLO 1\nDATA: 01/01/2027\nREVISÃO: 1\n3 X 900 ton\nLoad: 1.1 item: 129\nTT: 1\nDestino: D FASE 1")
     assert [t.tq_navio for t in r.tanques] == ["3X"] and any("letra desconhecida" in a for a in r.avisos)
+
+
+def test_tanque_com_muito_espaco_nao_trava():
+    import time
+    t0 = time.perf_counter()
+    rn.ler_texto("NAVIO EXEMPLO 1\n1C" + " " * 100_000 + "x")
+    assert time.perf_counter() - t0 < 1
+
+
+def test_modelo_wave_combinados_empty_dois_caracteres():
+    txt = (FIXTURE.parent / "revisao_navio_wave.txt").read_text(encoding="utf-8")
+    r = rn.ler_texto(txt)
+    assert r.avisos == [] and r.data == "2025-02-10"
+    assert [t.tq_navio for t in r.tanques] == ["OC/OP/OS", "2PF/2PA", "1CF", "1SF/1SA"]
+    vazio, comb, cf, sf = r.tanques
+    assert vazio.vazio and vazio.nomes == ["OC", "OP", "OS"] and vazio.loads == []
+    assert comb.nomes == ["2PF", "2PA"] and comb.ton == 1000 and comb.linha == "L02"
+    assert comb.loads == ["93.001", "93.002", "93.003"]
+    assert (comb.itens, comb.sufixos) == (["2033", "2202"], [None, None])
+    assert (comb.origens, comb.tts) == (["AQA", "AQA", "COM"], ["7"])
+    assert cf.itens == ["2440", "2540"] and cf.ton == 500
+    assert sf.nfc and sf.nomes == ["1SF", "1SA"]
+
+
+def test_posicao_so_vem_do_pdf():
+    txt = (FIXTURE.parent / "revisao_navio_wave.txt").read_text(encoding="utf-8")
+    assert all(t.posicao is None for t in rn.ler_texto(txt).tanques)
+    r = rn.ler_arquivo(_pdf(txt))
+    assert len(r.paginas) == 1 and r.paginas[0][0] > 500
+    pos = {t.tq_navio: t.posicao for t in r.tanques}
+    assert all(p is not None for p in pos.values())
+    # no PDF de teste as linhas descem de cima para baixo: y cai de um tanque para o seguinte
+    ys = [pos[k]["y"] for k in ("OC/OP/OS", "2PF/2PA", "1CF", "1SF/1SA")]
+    assert ys == sorted(ys, reverse=True) and abs(pos["1CF"]["x"] - 40) < 1
+    assert pos["1CF"]["largura"] > 0 and pos["1CF"]["altura"] > 0
+    assert all(t.posicao is None for t in rn.ler_arquivo(_docx(txt)).tanques)
+
+
+@pytest.mark.parametrize("ruim", [
+    "1C" + " " * 100_000 + "x",
+    "OC" + " / OP" * 20_000,
+    "1C" + " " * 50_000 + "Empty" + " " * 40_000,
+    "Load: 1" + " //1" * 24_000,
+    "item: 1 SCL" + " //1 SCL" * 12_000,
+    "TT: 1" + " e 1" * 24_000,
+    "Origem: A" + " /A" * 30_000,
+    "L" + " " * 100_000,
+    "1.000" + " -" * 40_000 + "ton",
+])
+def test_regex_linear_em_100kb(ruim):
+    import time
+    t0 = time.perf_counter()
+    rn.ler_texto("NAVIO EXEMPLO 1\n" + ruim[:100_000])
+    assert time.perf_counter() - t0 < 1

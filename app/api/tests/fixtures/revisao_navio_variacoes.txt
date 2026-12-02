@@ -3,7 +3,7 @@ DATA: 06/01/2027
 REVISÃO: 1
 
 10C    1.500 ton       L 7
-Load: 91.001/91.002//91.003      item: 2548 SCL/2748 SCL
+Load: 91.001/91.002//91.003      item: 2001 SCL/2002 SCL
 Origem: AAA/BBB     TT: 15 e 16
 Destino: DESTINO-A    FASE 1
 

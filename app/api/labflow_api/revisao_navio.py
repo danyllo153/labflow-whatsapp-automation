@@ -40,6 +40,9 @@ class Tanque:
     sufixos: list[str | None] = field(default_factory=list)  # sufixo de cada item ("SCL"), alinhado a itens
     tts: list[str] = field(default_factory=list)
     origens: list[str] = field(default_factory=list)
+    nomes: list[str] = field(default_factory=list)  # compartimento com vários nomes ("2PF", "2PA")
+    vazio: bool = False  # tanque "Empty": sem amostra
+    posicao: dict | None = None  # só de PDF: pagina, x, y, largura, altura (pontos)
 
     @property
     def nfc(self) -> bool:
@@ -54,15 +57,21 @@ class Revisao:
     numero: int | None = None
     tanques: list[Tanque] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
+    paginas: list[tuple[float, float]] = field(default_factory=list)  # largura, altura de cada página (só PDF)
 
 
-_TANQUE = re.compile(r"(?<![\w.])(\d{1,2})[ \t]*([A-Za-z])[ \t]*:?[ \t]+(\d[\d.,]*)\s*ton\b", re.I)
+# Um compartimento pode ter vários nomes ("OC / OP / OS:", "2PF / 2PA:") e vir "Empty" no lugar das toneladas.
+# Repetições limitadas e sem opcionais encadeados: o custo segue linear (teste de 100 KB).
+_NOME = r"(?:\d{1,2}[ \t]?)?[A-Za-z]{1,2}"
+_TANQUE = re.compile(
+    r"(?<![\w.])(" + _NOME + r"(?:[ \t]*/[ \t]*" + _NOME + r"){0,5})[ \t]?:?[ \t]+"
+    r"(?:(\d[\d.,]*)[\s-]{0,3}ton\b|(Empty)\b)", re.I)
 LETRAS_CONHECIDAS = "CPSFA"  # C/F/A = centrais; P/S = par; outra letra vira aviso
-_LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/{1,2}\s*\d[\d.]*)*)", re.I)
-_ITEM = re.compile(r"item\s*:\s*(\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?(?:\s*/\s*\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?)*)", re.I)
-_TT = re.compile(r"\bTT\s*:\s*(\d+(?:\s*(?:e|/|,)\s*\d+)*)", re.I)
+_LOAD = re.compile(r"Load\s*:\s*(\d[\d.]*(?:\s*/{1,2}\s*\d[\d.]*){0,5})", re.I)
+_ITEM = re.compile(r"item\s*:\s*(\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?(?:\s*/{1,2}\s*\d+(?:[ \t]*[A-Za-z]{2,5}(?![\w:]))?){0,3})", re.I)
+_TT = re.compile(r"\bTT\s*:\s*(\d+(?:\s*(?:e|/|,)\s*\d+){0,3})", re.I)
 _DESTINO = re.compile(r"Destino\s*:\s*([A-Za-z0-9][\w-]*)(?:\s+FASE\s*(\d+))?", re.I)
-_ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*(?:\s*/\s*[A-Za-z0-9][\w-]*)*)", re.I)
+_ORIGEM = re.compile(r"Origem\s*:\s*([A-Za-z0-9][\w-]*(?:\s*/\s*[A-Za-z0-9][\w-]*){0,5})", re.I)
 _LINHA = re.compile(r"(?<![\w.])L[ \t]?(\d{1,2})(?![\w.])")
 _DATA = re.compile(r"DATA\s*:\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})", re.I)
 _REVISAO = re.compile(r"REVIS\S{0,3}\s*:?\s*(\d+)", re.I)
@@ -134,12 +143,20 @@ def _distribuir(valores: list, n: int, rotulo: str, tanques: list[Tanque], campo
         avisos.append(f"Tanques {nomes}: {len(valores)} valores de {rotulo} para {n} tanques; não consegui ligar.")
 
 
+def _nomes(codigo: str) -> list[str]:
+    return ["".join(x.split()).upper() for x in codigo.split("/")]
+
+
 def _grupo(eventos: list[tuple[str, re.Match]], rev: Revisao) -> None:
-    tanques = [Tanque(tq_navio=f"{int(m.group(1))}{m.group(2).upper()}", ton=_ton(m.group(3)))
-               for k, m in eventos if k == "T"]
-    for t in tanques:
-        if t.tq_navio[-1] not in LETRAS_CONHECIDAS:
-            rev.avisos.append(f"Tanque {t.tq_navio}: letra desconhecida (tratado como central).")
+    tanques = []
+    for k, m in eventos:
+        if k != "T":
+            continue
+        nomes = _nomes(m.group(1))
+        tanques.append(Tanque(tq_navio="/".join(nomes), nomes=nomes, ton=_ton(m.group(2))))
+        for nome in nomes:
+            if re.fullmatch(r"\d{1,2}[A-Z]", nome) and nome[-1] not in LETRAS_CONHECIDAS:
+                rev.avisos.append(f"Tanque {nome}: letra desconhecida (tratado como central).")
     n = len(tanques)
     if not n:
         return
@@ -198,6 +215,12 @@ def ler_texto(texto: str) -> Revisao:
     grupo: list[tuple[str, re.Match]] = []
     viu_campo = False
     for _, k, m in eventos:
+        if k == "T" and m.group(3):  # "Empty": tanque vazio, sem amostra e sem aviso
+            _grupo(grupo, rev)
+            grupo, viu_campo = [], False
+            nomes = _nomes(m.group(1))
+            rev.tanques.append(Tanque(tq_navio="/".join(nomes), nomes=nomes, vazio=True))
+            continue
         if k == "T" and viu_campo:
             _grupo(grupo, rev)
             grupo, viu_campo = [], False
@@ -215,7 +238,8 @@ def ler_texto(texto: str) -> Revisao:
     return rev
 
 
-def _texto_pdf(dados: bytes) -> str:
+def _texto_pdf(dados: bytes) -> tuple[str, list[tuple[int, str, float, float, float]], list[tuple[float, float]]]:
+    """Texto do PDF, trechos com posição (página, texto, x, y, tamanho) e tamanho de cada página."""
     from pypdf import PdfReader
 
     try:
@@ -224,11 +248,38 @@ def _texto_pdf(dados: bytes) -> str:
             raise RevisaoInvalida("PDF protegido por senha.")
         if len(r.pages) > LIMITE_PAGINAS:
             raise RevisaoInvalida("PDF com páginas demais.")
-        return "\n".join((p.extract_text() or "") for p in r.pages)
+        trechos: list[tuple[int, str, float, float, float]] = []
+        textos, dims = [], []
+        for n, p in enumerate(r.pages):
+            def visita(texto, cm, tm, fonte, tamanho, _n=n):
+                if texto and texto.strip() and len(trechos) < 50_000:
+                    x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+                    y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+                    trechos.append((_n, texto[:300], float(x), float(y), abs(float(tamanho or 0)) or 10.0))
+            textos.append(p.extract_text(visitor_text=visita) or "")
+            dims.append((float(p.mediabox.width), float(p.mediabox.height)))
+        return "\n".join(textos), trechos, dims
     except RevisaoInvalida:
         raise
     except Exception:
         raise RevisaoInvalida("Não consegui abrir o PDF.") from None
+
+
+def _posicionar(rev: Revisao, trechos: list[tuple[int, str, float, float, float]]) -> None:
+    """Liga cada tanque ao trecho do PDF onde o código aparece (posição aproximada, em pontos)."""
+    normal = ["".join(t[1].split()).upper() for t in trechos]
+    i = 0
+    for tq in rev.tanques:
+        if not tq.nomes:
+            continue
+        alvo = re.compile(r"(?<![A-Z0-9])" + re.escape(tq.nomes[0]) + r"(?![A-Z0-9])")
+        for j in range(i, len(trechos)):
+            if alvo.search(normal[j]):
+                pg, texto, x, y, tam = trechos[j]
+                tq.posicao = {"pagina": pg, "x": round(x, 1), "y": round(y, 1),
+                              "largura": round(len(texto.strip()) * tam * 0.5, 1), "altura": round(tam, 1)}
+                i = j
+                break
 
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -276,7 +327,11 @@ def ler_arquivo(dados: bytes) -> Revisao:
         raise RevisaoInvalida("Arquivo grande demais (máximo 5 MB).")
     dados = bytes(dados)
     if dados[:5] == b"%PDF-":
-        return ler_texto(_texto_pdf(dados))
+        texto, trechos, dims = _texto_pdf(dados)
+        rev = ler_texto(texto)
+        rev.paginas = dims
+        _posicionar(rev, trechos)
+        return rev
     if dados[:4] == b"PK\x03\x04":
         return ler_texto(_texto_docx(dados))
     if dados[:4] == b"\xd0\xcf\x11\xe0":

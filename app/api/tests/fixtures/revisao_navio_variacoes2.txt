@@ -19,6 +19,6 @@ Destino: DESTINO-B    FASE 1
 Destino: DESTINO-B    FASE 2
 
 8 C   1.500 ton       L 7
-Load: 92.021/92.022//92.023      item: 2548 SCL/2748 SCL
+Load: 92.021/92.022//92.023      item: 2001 SCL/2002 SCL
 Origem: AAA/BBB     TT: 15 e 16
 Destino: DESTINO-A    FASE 3
