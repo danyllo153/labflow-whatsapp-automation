@@ -168,4 +168,12 @@ describe("Admin → Turnos e estufas (APP-028)", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Adicionar estufa" }));
     expect(api.chamadas.find((c) => c.rota === "POST /admin/turnos/estufas")?.corpo).toEqual({ id: 13, auxiliar: false });
   });
+
+  it("estufa sem número: avisa na tela e não chama o servidor", async () => {
+    const api = abrir({ "POST /admin/turnos/estufas": () => ({ status: 201, corpo: BASE }) });
+    const form = await screen.findByRole("form", { name: "Nova estufa" });
+    await userEvent.click(within(form).getByRole("button", { name: "Adicionar estufa" }));
+    expect(await screen.findByText("Informe o número da estufa (1 ou mais).")).toBeInTheDocument();
+    expect(api.chamadas.some((c) => c.rota === "POST /admin/turnos/estufas")).toBe(false);
+  });
 });
