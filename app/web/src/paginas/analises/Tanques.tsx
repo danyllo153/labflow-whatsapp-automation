@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
 import {
@@ -21,6 +22,8 @@ import {
 import { UltimosNavios } from "./Embarque";
 import { ABAS_FINAIS } from "./Instrucao";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
+
+import RecomendadoParaAnalisar from "./RecomendadoParaAnalisar";
 
 const ColetasDosTanques = lazy(() => import("./ColetasDosTanques"));
 
@@ -114,6 +117,7 @@ export default function Tanques({ origem }: { origem: Origem }) {
                 <ColetasDosTanques origem={origem} />
               </Suspense>
               {/* 27/10: como o rastreio do Embarque FCOJ, só os últimos navios; tocar abre a página do navio */}
+              {origem === "navio" && <RecomendadoParaAnalisar />}
               {origem === "navio" && <UltimosNavios url="/analises/tanques/navios" titulo="Últimos navios" unidade={["tanque", "tanques"]} />}
             </>
           )}
@@ -306,25 +310,52 @@ function CamposDeTanque({
   );
 }
 
-/** O registro da coleta (desde 01/11 só na página Coletas, que escolhe terra ou navio). */
-export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; aoGravar: () => void; coletor: boolean }) {
-  const [campos, setCampos] = useState({ origem: origem as string, navio: "", tanques: "", data: hojeEmSaoPaulo(), coletado_por: "" });
+/** O registro da coleta de tanque TERRA (desde 01/11 só na página Coletas). N13 (02/12): a coleta nova escolhe o navio de destino
+ * (seletor navio + viagem) OU marca Prévia: um dos dois é obrigatório. A coleta de navio é a ColetaNavio (botões da revisão). */
+export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; coletor: boolean }) {
+  const [campos, setCampos] = useState({ origem: "terra", navio: "", tanques: "", data: hojeEmSaoPaulo(), coletado_por: "" });
+  const [tipo, setTipo] = useState<"" | "previa" | "definitivo">("");
+  const [viagemId, setViagemId] = useState<number | null>(null);
   const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
   const [confirmouFuturo, setConfirmouFuturo] = useState(false);
   const futura = !!campos.data && campos.data > hojeEmSaoPaulo();
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), c.data !== undefined && setConfirmouFuturo(false), g.voltar());
+  const destinoOk = tipo === "previa" || (tipo === "definitivo" && viagemId !== null);
   return (
     <form
       className="cartao"
       aria-label="Registrar coleta"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        void g.ver(campos);
+        void g.ver({ ...campos, tipo_tt: tipo, viagem_id: tipo === "definitivo" ? viagemId : null });
       }}
     >
       <h2>Registrar coleta</h2>
-      <p className="texto-secundario">Cria os drops D5, D10 e D15 e a amostra de arquivo (bag na terra, pote no navio).</p>
+      <p className="texto-secundario">Cria os drops D5, D10 e D15 e a amostra de arquivo (bag na terra).</p>
       <CamposDeTanque campos={campos} mudar={mudar} permitirFuturo />
+      <fieldset className="campo-grupo">
+        <legend>Para onde vai este tanque terra?</legend>
+        <div className="botoes-lado" role="group" aria-label="Prévia ou navio de destino">
+          <button
+            type="button"
+            className={tipo === "previa" ? "botao botao-principal" : "botao botao-simples"}
+            aria-pressed={tipo === "previa"}
+            onClick={() => (setTipo("previa"), setViagemId(null), g.voltar())}
+          >
+            Prévia
+          </button>
+          <button
+            type="button"
+            className={tipo === "definitivo" ? "botao botao-principal" : "botao botao-simples"}
+            aria-pressed={tipo === "definitivo"}
+            onClick={() => (setTipo("definitivo"), g.voltar())}
+          >
+            Navio de destino
+          </button>
+        </div>
+        {tipo === "definitivo" && <SeletorNavioViagem valor={viagemId} onChange={(v) => (setViagemId(v ? v.id : null), g.voltar())} />}
+        {tipo === "" && <p className="texto-secundario">Escolha um dos dois: depois dá para editar a prévia e escolher o navio.</p>}
+      </fieldset>
       {futura && (
         <div className="aviso-turno-faixa" role="alert">
           <p>
@@ -347,7 +378,7 @@ export function ColetaDeTanque({ origem, aoGravar, coletor }: { origem: Origem; 
         </label>
       )}
       {!g.previa && (
-        <button type="submit" className="botao botao-principal" disabled={g.enviando || (futura && !confirmouFuturo)}>
+        <button type="submit" className="botao botao-principal" disabled={g.enviando || !destinoOk || (futura && !confirmouFuturo)}>
           Revisar
         </button>
       )}

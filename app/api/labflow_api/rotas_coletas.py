@@ -41,6 +41,11 @@ class ColetaDetalhe(BaseModel):
     com_drop_concluido: bool
     com_tab: bool
     navios: list[Navio]  # para escolher o navio ao corrigir (só coleta de navio)
+    tipo_tt: str | None = None  # tanque terra: "previa", "definitivo" ou nulo (coleta antiga, sem tipo)
+    destino_viagem_id: int | None = None  # tanque terra definitivo: a viagem do navio de destino
+    destino: str | None = None  # "NAVIO EXEMPLO · viagem 999"
+    virou_definitiva_por: str | None = None
+    virou_definitiva_em: datetime | None = None
 
 
 DETALHE_SQL = """
@@ -48,8 +53,12 @@ SELECT b.coleta_id, b.origem, b.tanque, c.navio_id, b.navio, b.data_coleta, b.re
        c.registrado_por,
        EXISTS (SELECT 1 FROM analises WHERE coleta_id = b.coleta_id),
        EXISTS (SELECT 1 FROM drops WHERE coleta_id = b.coleta_id AND status = 'Concluído'),
-       EXISTS (SELECT 1 FROM testes WHERE coleta_id = b.coleta_id)
+       EXISTS (SELECT 1 FROM testes WHERE coleta_id = b.coleta_id),
+       c.tipo_tt, c.navio_viagem_id, nn.nome || ' · viagem ' || v.viagem, uv.nome, c.virou_definitiva_em
 FROM bi.coletas b JOIN coletas c ON c.id = b.coleta_id
+LEFT JOIN app.navio_viagens v ON v.id = c.navio_viagem_id AND c.origem = 'terra'
+LEFT JOIN app.navios_nossos nn ON nn.id = v.navio_id
+LEFT JOIN usuarios uv ON uv.id = c.virou_definitiva_por
 WHERE b.coleta_id = %s
 """
 
@@ -58,7 +67,7 @@ def _detalhe(con: psycopg.Connection, pessoa: PessoaLogada, coleta_id: int) -> C
     linha = con.execute(DETALHE_SQL, (coleta_id,)).fetchone()
     if linha is None or (pessoa.cargo == "Coletor" and linha[9] != pessoa.usuario_id):  # 07: o Coletor só vê as próprias
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Coleta não encontrada.")
-    i, origem, tanque, navio_id, navio, data, coletou, digitou, em, _, analise, drop, tab = linha
+    i, origem, tanque, navio_id, navio, data, coletou, digitou, em, _, analise, drop, tab, tipo_tt, destino_viagem, destino, def_por, def_em = linha
     navios = (
         [Navio(id=n, nome=nome) for n, nome in con.execute("SELECT id, nome || coalesce(' ' || viagem, '') FROM navios ORDER BY id DESC LIMIT 50")]
         if origem == "Navio"
@@ -67,6 +76,7 @@ def _detalhe(con: psycopg.Connection, pessoa: PessoaLogada, coleta_id: int) -> C
     return ColetaDetalhe(
         coleta_id=i, origem=origem, tanque=tanque, navio_id=navio_id, navio=navio, data_coleta=data, coletado_por=coletou,
         digitado_por=digitou, registrado_em=em, com_analise=analise, com_drop_concluido=drop, com_tab=tab, navios=navios,
+        tipo_tt=tipo_tt, destino_viagem_id=destino_viagem, destino=destino, virou_definitiva_por=def_por, virou_definitiva_em=def_em,
     )
 
 

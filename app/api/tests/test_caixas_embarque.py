@@ -261,7 +261,7 @@ def test_caixa_vencida_fica_vermelha_e_nao_se_descarta_sozinha(cliente, logado, 
 
 
 def _coleta_terra(cliente, tanque, data):
-    r = cliente.post("/analises/tanques/coleta", json={"origem": "terra", "tanques": tanque, "data": str(data), "previa": False})
+    r = cliente.post("/analises/tanques/coleta", json={"origem": "terra", "tipo_tt": "previa", "tanques": tanque, "data": str(data), "previa": False})
     assert r.status_code == 200, r.text
 
 

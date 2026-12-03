@@ -82,6 +82,7 @@ describe("Registrar coleta com data no futuro", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Tanque terra" }));
     const form = await screen.findByRole("form", { name: "Registrar coleta" });
     await userEvent.type(within(form).getByLabelText("Tanques"), "44");
+    await userEvent.click(within(form).getByRole("button", { name: "Prévia" })); // N13: prévia ou destino é obrigatório
     expect(within(form).queryByText(/Data no futuro, confirma\?/)).not.toBeInTheDocument();
     const data = within(form).getByPlaceholderText("DD/MM/AAAA");
     await userEvent.clear(data);

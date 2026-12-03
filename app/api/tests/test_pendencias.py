@@ -132,7 +132,7 @@ def test_stress_por_fazer_e_coliformes_para_estriar(cliente, logado, conexao):
     """25/10: a coleta com o Normal analisado e sem o Stress aparece como pendência; Coliformes no caldo é "para estriar"."""
     logado()
     hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
-    coleta = {"origem": "terra", "tanques": "9961", "data": str(hoje - __import__("datetime").timedelta(days=3))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9961", "data": str(hoje - __import__("datetime").timedelta(days=3))}
     for url, extra in (("/analises/tanques/coleta", {}), ("/analises/tanques/analise", {"frasco": "Normal"})):
         r = cliente.post(url, json={**coleta, **extra, "data": str(hoje - __import__("datetime").timedelta(days=3)), "previa": False})
         assert r.status_code == 200, r.text
@@ -143,7 +143,7 @@ def test_stress_por_fazer_e_coliformes_para_estriar(cliente, logado, conexao):
 
 
 def _coletar(cliente, origem, tanques, data, navio=""):
-    r = cliente.post("/analises/tanques/coleta", json={"origem": origem, "navio": navio, "tanques": tanques, "data": str(data), "previa": False})
+    r = cliente.post("/analises/tanques/coleta", json={"origem": origem, "navio": navio, "tanques": tanques, "data": str(data), "previa": False, **({"tipo_tt": "previa"} if origem == "terra" else {})})
     assert r.status_code == 200, r.text
 
 
@@ -185,7 +185,7 @@ def test_tanque_com_o_normal_feito_sai_do_normal(cliente, logado, conexao):
     logado()
     hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
     _coletar(cliente, "terra", "9973", hoje)
-    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tanques": "9973", "frasco": "Normal", "data": str(hoje), "previa": False})
+    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tipo_tt": "previa", "tanques": "9973", "frasco": "Normal", "data": str(hoje), "previa": False})
     assert r.status_code == 200, r.text
     assert _do_tanque(cliente, "9973", "Análise Normal") == []
     # o Stress é 24 h depois do Normal: hoje ainda não vence, então não entra em Para analisar
@@ -197,7 +197,7 @@ def test_stress_entra_quando_chega_o_dia(cliente, logado, conexao):
     hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
     ontem = hoje - __import__("datetime").timedelta(days=1)
     _coletar(cliente, "terra", "9974", ontem)
-    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tanques": "9974", "frasco": "Normal", "data": str(ontem), "previa": False})
+    r = cliente.post("/analises/tanques/analise", json={"origem": "terra", "tipo_tt": "previa", "tanques": "9974", "frasco": "Normal", "data": str(ontem), "previa": False})
     assert r.status_code == 200, r.text
     achados = _do_tanque(cliente, "9974", "Análise Stress")
     assert len(achados) == 1 and achados[0]["situacao"] == "Vence hoje" and achados[0]["prevista"] == str(hoje)
