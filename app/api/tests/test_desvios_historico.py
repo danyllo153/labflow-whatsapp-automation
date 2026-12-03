@@ -395,3 +395,19 @@ def test_o_modelo_do_pacote_conhece_o_laudo_de_desvio():
     from labflow_api import modelos_do_pacote
 
     assert "laudo-desvio" in modelos_do_pacote.modelos_conhecidos()
+
+
+def test_historico_filtra_por_navio_e_periodo(cliente, logado, conexao):
+    uid = logado()
+    imp_id = conexao.execute("INSERT INTO app.importacoes_desvios (arquivo, linhas, importado_por) VALUES ('teste', 2, %s) RETURNING id", (uid,)).fetchone()[0]
+    for chave, dia, navio, tq in (("a" * 64, "2026-10-05", "NAVIO ALFA", None), ("b" * 64, "2026-12-02", "LOCAL X", "2P")):
+        conexao.execute(
+            "INSERT INTO app.desvios_importados (importacao_id, chave, fonte, linha, data_ocorrencia, navio, tanque_navio, ocorrencia) "
+            "VALUES (%s, %s, 'Desvio geral', 1, %s, %s, %s, 'texto')",
+            (imp_id, chave, dia, navio, tq),
+        )
+    achados = lambda **p: sorted(i["data_ocorrencia"] for i in cliente.get(BASE, params=p).json()["itens"])  # noqa: E731
+    assert achados(navio="alfa") == ["2026-10-05"] and achados(navio="2p") == ["2026-12-02"]
+    assert achados(de="2026-11-01") == ["2026-12-02"] and achados(ate="2026-11-01") == ["2026-10-05"]
+    assert achados(navio="%") == []
+    assert cliente.get(BASE, params={"ate": "xx"}).status_code == 422

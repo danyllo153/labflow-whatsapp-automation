@@ -337,16 +337,29 @@ COLUNAS = ("id, fonte, data_ocorrencia, navio, viagem, load, tanque_terra, produ
 @roteador.get("", response_model=Historico)
 def historico(
     busca: str = Query(default="", max_length=40),
+    navio: str = Query(default="", max_length=60),
+    de: date | None = None,
+    ate: date | None = None,
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Historico:
     """O histórico importado, do mais novo para o mais antigo (até 300 linhas; o filtro procura no texto)."""
     termo = busca.strip()
     escapado = termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # % e _ do que a pessoa digitou valem como letra
-    filtro = {"termo": termo, "parecido": f"%{escapado}%"}
+    filtro: dict = {"termo": termo, "parecido": f"%{escapado}%"}
     onde = """(%(termo)s = '' OR ocorrencia ILIKE %(parecido)s OR coalesce(navio, '') ILIKE %(parecido)s OR coalesce(produto, '') ILIKE %(parecido)s
               OR coalesce(load, '') ILIKE %(parecido)s OR coalesce(tanque_terra, '') ILIKE %(parecido)s OR coalesce(tanque_navio, '') ILIKE %(parecido)s
               OR coalesce(fabrica, '') ILIKE %(parecido)s OR coalesce(acao_corretiva, '') ILIKE %(parecido)s)"""
+    if navio.strip():  # filtro do navio: coluna navio ou tanque do navio
+        esc_navio = navio.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        onde += " AND (coalesce(navio, '') ILIKE %(navio)s OR coalesce(tanque_navio, '') ILIKE %(navio)s)"
+        filtro["navio"] = f"%{esc_navio}%"
+    if de is not None:
+        onde += " AND data_ocorrencia >= %(de)s"
+        filtro["de"] = de
+    if ate is not None:
+        onde += " AND data_ocorrencia <= %(ate)s"
+        filtro["ate"] = ate
     total = con.execute(f"SELECT count(*) FROM app.desvios_importados WHERE {onde}", filtro).fetchone()[0]  # noqa: S608
     linhas = con.execute(
         f"SELECT {COLUNAS} FROM app.desvios_importados WHERE {onde} ORDER BY data_ocorrencia DESC, id DESC LIMIT 300", filtro  # noqa: S608

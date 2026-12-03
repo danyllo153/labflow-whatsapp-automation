@@ -3,6 +3,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { enviarArquivo, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import { Busca, useLista } from "./comum";
+import FiltrosDeDesvio, { consultaDosFiltros, haFiltro, SEM_FILTROS, type Filtros } from "./FiltrosDeDesvio";
 import ImportarDesvios from "./ImportarDesvios";
 
 /**
@@ -56,16 +57,18 @@ export default function HistoricoDeDesvios() {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
   const [busca, setBusca] = useState("");
-  const lista = useLista<Dados>(BASE, busca);
+  const [filtros, setFiltros] = useState<Filtros>(SEM_FILTROS);
+  const lista = useLista<Dados>(`${BASE}${consultaDosFiltros(filtros, ["navio", "de", "ate"])}`, busca);
   const d = lista.dados;
   return (
     <>
       {pode && <ImportarDesvios aoMudar={lista.recarregar} />}
       <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar no histórico de desvios" dica="Navio, produto, load ou ocorrência" />
+      <FiltrosDeDesvio prefixo="hist" valores={filtros} aoMudar={setFiltros} campos={["navio", "de", "ate"]} />
       {lista.erro && <p className="mensagem-erro">{lista.erro}</p>}
       {!d && !lista.erro && <p className="carregando">Carregando...</p>}
       {d && d.total === 0 && (
-        <p className="texto-secundario">{busca.trim() ? "Nenhum desvio com esse texto." : "Nenhum desvio importado ainda. Use Importar planilha para trazer o histórico."}</p>
+        <p className="texto-secundario">{busca.trim() || haFiltro(filtros) ? "Nenhum desvio com essa busca ou esses filtros." : "Nenhum desvio importado ainda. Use Importar planilha para trazer o histórico."}</p>
       )}
       {d && d.total > 0 && (
         <div className="cartao">
@@ -74,7 +77,7 @@ export default function HistoricoDeDesvios() {
             {d.mostrando < d.total ? `Mostrando os ${d.mostrando} mais novos de ${d.total}. Use a busca para achar os outros.` : `${d.total} ${d.total === 1 ? "desvio" : "desvios"}.`}
           </p>
           <div className="tabela-rolagem">
-            <table className="tabela-dados">
+            <table className="tabela-dados tabela-desvios">
               <thead>
                 <tr>
                   <th>Data</th>
@@ -86,13 +89,13 @@ export default function HistoricoDeDesvios() {
                   <th>Ocorrência</th>
                   <th>Ação corretiva</th>
                   <th>Situação</th>
-                  {pode && <th>Laudo</th>}
+                  {pode && <th className="celula-laudo">Laudo</th>}
                 </tr>
               </thead>
               <tbody>
                 {d.itens.map((i) => (
                   <tr key={i.id}>
-                    <td>{dia(i.data_ocorrencia)}</td>
+                    <td className="celula-data">{dia(i.data_ocorrencia)}</td>
                     <td>{juntar(i.navio, i.viagem) || "—"}</td>
                     <td>{i.load ?? "—"}</td>
                     <td>{juntar(i.tanque_terra, i.tanque_navio) || "—"}</td>
@@ -102,7 +105,7 @@ export default function HistoricoDeDesvios() {
                     <td>{i.acao_corretiva ?? "—"}</td>
                     <td>{i.situacao ?? "—"}</td>
                     {pode && (
-                      <td>
+                      <td className="celula-laudo">
                         <LinkDoLaudo tipo="historico" id={i.id} nome={`de ${dia(i.data_ocorrencia)}`} />
                       </td>
                     )}

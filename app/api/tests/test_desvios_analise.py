@@ -294,3 +294,34 @@ def test_migration_139_update_em_finalizado_falha_e_finalizar_pela_via_normal_fu
 def test_migration_139_desfazer_tira_o_gatilho_e_a_funcao(conexao):
     conexao.execute(_sql("139_app_desvios_em_analise_desfazer.sql"))
     assert conexao.execute("SELECT to_regprocedure('app.desvios_em_analise_travar()') IS NULL").fetchone()[0]
+
+
+def _finalizado(cliente, **campos) -> int:
+    id_ = cliente.post(BASE, json={}).json()["id"]
+    assert cliente.post(f"{BASE}/{id_}/finalizar", json={**FOLHA, **campos}).status_code == 200
+    return id_
+
+
+def test_filtros_do_laudo_navio_analise_recebimento_e_periodo(cliente, logado):
+    logado()
+    a = _finalizado(cliente, local_ocorrencia="Recebimento NAVIO ALFA", tq_navio="1P", analises="C.T 48h", inicio="2026-11-10", fim="2026-11-12")
+    b = _finalizado(cliente, local_ocorrencia="Embarque NAVIO BETA", tq_navio="4S", analises="Bolores 5d", inicio="2026-12-01", fim="2026-12-06")
+    ids = lambda **p: sorted(x["id"] for x in cliente.get(BASE, params=p).json()["finalizados"])  # noqa: E731
+    assert ids() == sorted([a, b])
+    assert ids(navio="alfa") == [a] and ids(navio="4s") == [b]
+    assert ids(analise="bolor") == [b]
+    assert ids(recebimento="recebimento") == [a] and ids(recebimento="embarque") == [b]
+    assert ids(de="2026-11-15") == [b] and ids(ate="2026-11-30") == [a]
+    assert ids(de="2026-11-01", ate="2026-12-31") == sorted([a, b])
+    assert ids(navio="alfa", analise="bolor") == []  # os filtros valem juntos ("e")
+    assert ids(navio="%") == []  # % digitado vale como letra, não como curinga
+    assert ids(navio="x' OR '1'='1") == []  # aspas não quebram o SQL
+    assert cliente.get(BASE, params={"de": "lixo"}).status_code == 422
+    assert cliente.get(BASE).json()["total_finalizados"] == 2
+
+
+def test_filtros_nao_escondem_os_rascunhos(cliente, logado):
+    logado()
+    rascunho = cliente.post(BASE, json={"local_ocorrencia": "NAVIO TESTE"}).json()["id"]
+    lista = cliente.get(BASE, params={"navio": "nada-a-ver"}).json()
+    assert [x["id"] for x in lista["em_analise"]] == [rascunho] and lista["finalizados"] == []
