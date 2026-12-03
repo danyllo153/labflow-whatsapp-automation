@@ -229,7 +229,9 @@ def test_marcar_caixa_do_navio_como_descartada_e_desfazer(cliente, logado, conex
     assert "já está ocupada" in cliente.post("/arquivo/reabrir", json={"tipo": "navio", "numero": 961}).json()["detail"]
 
     logado("Consultor")
-    assert cliente.post("/arquivo/descartar-manual", json={"tipo": "navio", "numero": 961, "previa": False}).status_code == 403
+    # app sem níveis (migration 142): qualquer usuário logado descarta
+    assert cliente.post("/arquivo/descartar-manual", json={"tipo": "navio", "numero": 961, "previa": False}).status_code == 200
+    assert _caixa(cliente, "navio", 961)["situacao"] == "Disponível"
 
 
 def test_marcar_caixa_do_recebimento_como_descartada_e_desfazer(cliente, logado, hoje):

@@ -19,6 +19,7 @@ const ARQUIVO = {
     caixa({ tipo: "navio", numero: 27, familia: "O.BETA", navio: "O.BETA", viagem: "205", itens: 3, amostras: 7, descarte_em: "2028-10-25", situacao: "Em uso", ultima_amostra: "2026-10-20", inicio_em: "2026-10-25", inicio_fixado: false }),
     caixa({ tipo: "navio", numero: 28, familia: "O.GAMA", navio: "O.GAMA", viagem: "10", itens: 1, descarte_em: "2027-03-01", situacao: "Em uso", da_planilha: true, laudo_pdf: true }),
     caixa({ tipo: "recebimento", numero: 121, itens: 1, amostras: 3, descarte_em: "2026-10-18", situacao: "Vencida", itens_vencidos: 1 }),
+    caixa({ tipo: "recebimento", numero: 123, itens: 1, amostras: 1, descarte_em: "2026-10-19", situacao: "Vencida", itens_vencidos: 1 }),
     caixa({ tipo: "recebimento", numero: 122 }),
     caixa({ tipo: "tanque", numero: 34 }),
   ],
@@ -33,6 +34,7 @@ function abrir() {
       corpo: { caixa: ARQUIVO.caixas[2], itens: [{ item: "recebimento", descricao: "load 98801", navio: null, viagem: null, tanque: null, load: "98801", lotes: "1-3", quantidade: 3, data_ref: "2026-10-11", data_descarte: "2026-10-18", situacao: "Vencido", descartado_em: null }] },
     }),
     "POST /arquivo/descartar": () => ({ status: 200, corpo: { ok: true, previa: true, texto: "Caixa 121 (recebimento): load 98801 lotes 1-3 (11/10/2026). A caixa fica disponível.", dados: {} } }),
+    "POST /arquivo/descartar-lote": () => ({ status: 200, corpo: { ok: true, previa: false, texto: "2 caixas descartadas e liberadas.", dados: { descartadas: 2 } } }),
     "GET /arquivo/busca?load=98801": () => ({ status: 200, corpo: [{ tipo: "recebimento", caixa: 121, load: "98801", lotes: "1-3", data_ref: "2026-10-11", data_descarte: "2026-10-18", situacao: "Vencido" }] }),
     "GET /arquivo/busca?load=O.BETA%20205": () => ({ status: 200, corpo: [{ tipo: "navio", caixa: 27, load: "", navio: "O.BETA 205", lotes: null, data_ref: null, data_descarte: "2028-10-25", situacao: "Em uso" }] }),
     "GET /arquivo/navio/27": () => ({ status: 200, corpo: { caixa: ARQUIVO.caixas[0], itens: [] } }),
@@ -61,7 +63,7 @@ describe("Arquivo de contra-amostras (PB21)", () => {
   it("abre em Para descartar com a caixa vencida e mostra o conteúdo em vermelho", async () => {
     const api = abrir();
     const grade = await screen.findByRole("list", { name: "Caixas" });
-    expect(within(grade).getAllByRole("button")).toHaveLength(1);
+    expect(within(grade).getAllByRole("button")).toHaveLength(2);
     await userEvent.click(within(grade).getByRole("button", { name: "Caixa 121, Recebimento, Vencida" }));
     const conteudo = await screen.findByRole("article", { name: "Caixa 121 · Recebimento" });
     expect(await within(conteudo).findByText("load 98801")).toBeInTheDocument();
@@ -143,5 +145,32 @@ describe("Arquivo de contra-amostras (PB21)", () => {
     await userEvent.type(within(form).getByLabelText("Lotes"), "1-5");
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
     expect(api.chamadas.find((c) => c.rota === "POST /arquivo/arquivar")?.corpo).toMatchObject({ load: "98802", lotes: "1-5", caixa: 122, previa: true });
+  });
+
+  it("Selecionar várias: marca pelo cartão e pela caixinha, Marcar todas, Desmarcar e confirma o descarte em lote", async () => {
+    const api = abrir();
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    expect(within(grade).queryByRole("checkbox")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Selecionar várias" }));
+    expect(within(grade).getAllByRole("checkbox")).toHaveLength(2);
+    await userEvent.click(within(grade).getByRole("button", { name: "Caixa 121, Recebimento, Vencida" }));
+    expect(screen.getByText("1 selecionada")).toBeInTheDocument();
+    expect(api.chamadas.some((c) => c.rota === "GET /arquivo/recebimento/121")).toBe(false); // marcar não abre a caixa
+    await userEvent.click(screen.getByRole("button", { name: "Marcar todas" }));
+    expect(screen.getByText("2 selecionadas")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Desmarcar" }));
+    expect(screen.getByText("0 selecionadas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descartar (0) e liberar" })).toBeDisabled();
+    await userEvent.click(within(grade).getByRole("checkbox", { name: /Marcar a caixa 123/ }));
+    await userEvent.click(within(grade).getByRole("checkbox", { name: /Marcar a caixa 121/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Descartar (2) e liberar" }));
+    expect(await screen.findByText("2 caixas serão descartadas e ficarão livres.")).toBeInTheDocument();
+    expect(api.chamadas.some((c) => c.rota === "POST /arquivo/descartar-lote")).toBe(false); // sem confirmar, nada é enviado
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }));
+    expect(await screen.findByText("2 caixas descartadas e liberadas.")).toBeInTheDocument();
+    expect(api.chamadas.find((c) => c.rota === "POST /arquivo/descartar-lote")?.corpo).toEqual({
+      caixas: [{ tipo: "recebimento", numero: 121 }, { tipo: "recebimento", numero: 123 }],
+      previa: false,
+    });
   });
 });

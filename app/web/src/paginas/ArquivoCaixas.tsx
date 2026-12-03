@@ -28,12 +28,13 @@ interface UltimoDescarte {
 /** Os botões do detalhe de uma caixa (navio ou recebimento): Marcar como descartada (com confirmação) e, na caixa livre,
  * Desfazer o descarte. Na caixa de navio ocupada, também Trocar de caixa. */
 export function AcoesDeDescarte({
-  tipo, numero, ocupada, pode, aoMudar,
+  tipo, numero, ocupada, pode, podeDescartar, aoMudar,
 }: {
   tipo: Exclude<Tipo, "tanque">;
   numero: number;
   ocupada: boolean;
   pode: boolean;
+  podeDescartar: boolean; // descartar e desfazer valem para qualquer logado (ver_paginas); trocar de caixa segue o registrar_analise
   aoMudar: () => void;
 }) {
   const descartar = useGravacao("/arquivo/descartar-manual", () => aoMudar());
@@ -64,19 +65,19 @@ export function AcoesDeDescarte({
           {ultimo.automatico ? ", liberada sozinha no dia do descarte" : ultimo.por ? `, marcada como descartada por ${ultimo.por}` : ""}.
         </p>
       )}
-      {pode && ocupadaSemPrevia && !trocando && (
+      {(pode || podeDescartar) && ocupadaSemPrevia && !trocando && (
         <div className="botoes-lado">
-          {ocupada && (
+          {podeDescartar && ocupada && (
             <button type="button" className="botao-secundario" disabled={descartar.enviando} onClick={() => void descartar.ver({ tipo, numero })}>
               Marcar como descartada
             </button>
           )}
-          {!ocupada && ultimo?.reabrivel && (
+          {podeDescartar && !ocupada && ultimo?.reabrivel && (
             <button type="button" className="botao-secundario" disabled={reabrir.enviando} onClick={() => void reabrir.ver({ tipo, numero })}>
               Desfazer o descarte
             </button>
           )}
-          {ocupada && tipo === "navio" && (
+          {pode && ocupada && tipo === "navio" && (
             <button type="button" className="botao-secundario" onClick={() => setTrocando(true)}>
               Trocar de caixa
             </button>
@@ -142,7 +143,7 @@ interface DetalheBagResposta {
 
 /** O detalhe de uma caixa de tanque terra: a lista das bags dela (uma por coleta NFC), com a data da coleta, o descarte, o laudo
  * NFC, o rastreio e, por bag, Marcar como descartada e Desfazer (com confirmação). */
-export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numero: number }; pode: boolean; aoFechar: () => void; aoMudar: () => void }) {
+export function BagsDaCaixa({ caixa, pode, podeDescartar, aoFechar, aoMudar }: { caixa: { numero: number }; pode: boolean; podeDescartar: boolean; aoFechar: () => void; aoMudar: () => void }) {
   const [linhas, setLinhas] = useState<DetalheBagResposta[] | null>(null);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
@@ -229,12 +230,12 @@ export function BagsDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: { numer
                         Marcar arquivada
                       </button>
                     )}
-                    {pode && !emPrevia && bag.situacao !== "Descartado" && (
+                    {podeDescartar && !emPrevia && bag.situacao !== "Descartado" && (
                       <button type="button" className="link-botao" aria-label={`Marcar como descartada a bag de ${dataBr(bag.data_coleta)}`} onClick={() => void descartar.ver({ tipo: "tanque", numero: caixa.numero, id: bag.id })}>
                         Marcar como descartada
                       </button>
                     )}
-                    {pode && !emPrevia && bag.situacao === "Descartado" && (
+                    {podeDescartar && !emPrevia && bag.situacao === "Descartado" && (
                       <button type="button" className="link-botao" aria-label={`Desfazer o descarte da bag de ${dataBr(bag.data_coleta)}`} onClick={() => void reabrir.ver({ tipo: "tanque", numero: caixa.numero, id: bag.id })}>
                         Desfazer o descarte
                       </button>
