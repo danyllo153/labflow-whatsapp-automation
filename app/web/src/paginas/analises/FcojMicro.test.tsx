@@ -97,6 +97,19 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
     expect(screen.getByText("Dentro do limite")).toHaveClass("etiqueta-ok");
   });
 
+  it("valores: amarelo na atenção, vermelho acima do limite, sem cor no normal; com legenda", async () => {
+    abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([
+      bomba(0, { ct48: 111, bl72: 222, bl120: 333, ct_situacao: "ok", bl72_situacao: "alerta", bl120_situacao: "acao", situacao: "acao", texto: "Passou da ação" }),
+    ])]));
+    const ok = await screen.findByText("111");
+    expect(ok.className).toBe("");
+    expect(screen.getByText("222")).toHaveClass("etiqueta-pendente");
+    expect(screen.getByText("333")).toHaveClass("etiqueta-nao-ok");
+    const legenda = screen.getByLabelText("Legenda das cores");
+    expect(legenda).toHaveTextContent("Atenção");
+    expect(legenda).toHaveTextContent("Acima do limite");
+  });
+
   it("sem limite cadastrado: avisa e não pinta de verde nem de vermelho", async () => {
     abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([
       bomba(0, { ct_situacao: "sem_limite", bl72_situacao: "sem_limite", bl120_situacao: "sem_limite", situacao: "sem_limite", texto: "Sem limite cadastrado" }),
