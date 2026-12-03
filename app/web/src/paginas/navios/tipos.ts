@@ -37,6 +37,7 @@ export interface TanqueEditavel {
   ton: number | null;
   loads: string[];
   item: string | null;
+  itens: string[]; // todos os itens lidos, com sufixo ("2548 SCL")
   tts: string[];
   destino: string | null;
   fase: number | null;

@@ -33,9 +33,17 @@ const PALETA = ["#2e9e5b", "#e0b100", "#2f6fd0", "#d9534f", "#e8739a", "#8e5bd0"
 const NOVO_NAVIO = "__novo";
 
 let contador = 0;
-const comChave = (t: Omit<TanqueEditavel, "chave">): TanqueEditavel => ({ ...t, chave: ++contador });
+const comChave = (t: Omit<TanqueEditavel, "chave">): TanqueEditavel => ({ ...t, itens: t.itens ?? (t.item ? [t.item] : []), chave: ++contador });
+
+/** Mesmo código que o servidor guarda: nomes sem espaço, em maiúsculas, separados por "/". */
+const codigoDe = (texto: string): string =>
+  texto
+    .split("/")
+    .map((x) => x.replace(/\s+/g, "").toUpperCase())
+    .filter(Boolean)
+    .join("/");
 const tanqueEmBranco = (): TanqueEditavel =>
-  comChave({ tq_navio: "", ton: null, loads: [], item: null, tts: [], destino: null, fase: null, linha: null, origens: [], vazio: false, posicao: null });
+  comChave({ tq_navio: "", ton: null, loads: [], item: null, itens: [], tts: [], destino: null, fase: null, linha: null, origens: [], vazio: false, posicao: null });
 
 const lista = (texto: string): string[] =>
   texto
@@ -111,7 +119,8 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
         tq_navio: t.tq_navio,
         ton: t.ton,
         loads: t.loads,
-        item: t.item,
+        item: t.itens[0]?.match(/^\d+/)?.[0] ?? t.item,
+        itens: t.itens,
         tts: t.tts,
         destino: t.destino,
         destino_id: null,
@@ -374,7 +383,7 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
             </thead>
             <tbody>
               {tanques.map((t, i) => {
-                const m = porCodigo.get(t.tq_navio.replace(/\s+/g, "").replace(/\//g, "").toUpperCase());
+                const m = porCodigo.get(codigoDe(t.tq_navio));
                 const nome = t.tq_navio || `linha ${i + 1}`;
                 return (
                   <tr key={t.chave}>
@@ -393,7 +402,7 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
                       />
                     </td>
                     <td>
-                      <input type="text" aria-label={`Item do tanque ${nome}`} maxLength={20} value={t.item ?? ""} disabled={t.vazio} onChange={(e) => mudar(t.chave, { item: e.target.value || null })} size={6} />
+                      <input type="text" aria-label={`Item do tanque ${nome}`} value={t.itens.join(" / ")} disabled={t.vazio} onChange={(e) => mudar(t.chave, { itens: lista(e.target.value), item: null })} size={6} />
                     </td>
                     <td>
                       <input type="text" aria-label={`TT do tanque ${nome}`} defaultValue={t.tts.join(", ")} disabled={t.vazio} onChange={(e) => mudar(t.chave, { tts: lista(e.target.value) })} size={6} />

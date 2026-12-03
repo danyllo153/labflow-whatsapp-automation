@@ -8,8 +8,9 @@ escrever = `registrar_coleta` (na Lite todos valem como Admin).
 - Nao ha codigo de amostra em sequencia: a amostra e identificada por navio + viagem + tanque + analise (+ numero).
 - As analises extras por destino (Coliformes, Howard, TAB individual) sao calculadas da regra do destino (`destinos_analises`), nao
   gravadas: `navio_amostras` guarda so Normal/Stress (a tabela nao tem coluna de analise).
-- Tanque com mais de um nome ("2PF/2PA") e guardado com os nomes juntos ("2PF2PA", ate 6 caracteres) e "Empty" vira tanque sem
-  amostra com produto "Empty". A posicao do PDF nao tem coluna: a planta usa a grade (a posicao so e usada quando vier junto).
+- Migration 134: o tanque guarda tudo que o leitor le: nomes combinados com "/" ("2PF/2PA", ate 20 caracteres), `vazio` ("Empty":
+  sem produto e sem toneladas), `posicao` do PDF (a planta repete a folha), ate 3 loads e listas `itens` (com sufixo), `tts` e
+  `origens`. As colunas simples item, tt e origem continuam com o 1o valor.
 - Nada do arquivo vai para disco; so o nome do arquivo (sem pasta) fica na revisao.
 """
 
@@ -21,6 +22,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from psycopg import errors
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
 
 from labflow_api import planta_navio
@@ -44,7 +46,7 @@ roteador = APIRouter(prefix="/navios", tags=["navios-viagens"])
 
 _PROIBIDO = re.compile(r"[\x00-\x1f\x7f<>]")
 _VIAGEM = re.compile(r"[0-9A-Za-z]{1,12}")
-_CODIGO = re.compile(r"[0-9A-Za-z]{1,6}")
+_CODIGO = re.compile(r"[0-9A-Za-z]{1,6}(?:/[0-9A-Za-z]{1,6}){0,5}")
 PALETA_LOTES = ["#2f6fd0", "#e07b28", "#2e9e5b", "#8e5bd0", "#d9534f", "#2aa7a7", "#e0b100", "#e8739a"]
 _FUSO = "America/Sao_Paulo"
 
@@ -66,8 +68,9 @@ def _limpo(v: object, maximo: int, rotulo: str) -> str | None:
 class TanqueEntrada(BaseModel):
     tq_navio: str
     ton: int | None = Field(default=None, ge=0, le=1_000_000)
-    loads: list[str] = Field(default_factory=list, max_length=6)
+    loads: list[str] = Field(default_factory=list, max_length=3)
     item: str | None = None
+    itens: list[str] = Field(default_factory=list, max_length=6)
     tts: list[str] = Field(default_factory=list, max_length=6)
     destino: str | None = None
     destino_id: int | None = None
@@ -90,7 +93,7 @@ class TanqueEntrada(BaseModel):
     def _curtos(cls, v: object, info) -> str | None:
         return _limpo(v, 60 if info.field_name == "destino" else 20, info.field_name.capitalize())
 
-    @field_validator("loads", "tts", "origens", mode="before")
+    @field_validator("loads", "itens", "tts", "origens", mode="before")
     @classmethod
     def _listas(cls, v: object) -> list[str]:
         if v is None:
@@ -185,22 +188,28 @@ def _viagem_norm(v: str) -> str:
 
 
 def _produto(item: str | None, vazio: bool) -> str | None:
-    if vazio:
-        return "Empty"
-    if not item:
+    if vazio or not item:
         return None
     return "NFC" if eh_nfc(item) else "FCOJ"
 
 
 def _codigo(t: TanqueEntrada) -> str:
     nomes = [x for x in (re.sub(r"\s+", "", n).upper() for n in t.tq_navio.split("/")) if x]
-    codigo = "".join(nomes)
-    if not _CODIGO.fullmatch(codigo):
+    codigo = "/".join(nomes)
+    if not _CODIGO.fullmatch(codigo) or len(codigo) > 20:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Tanque {t.tq_navio}: use de 1 a 6 letras ou números (com mais de um nome, juntos cabem 6).",
+            f"Tanque {t.tq_navio}: use nomes de 1 a 6 letras ou números, separados por /, até 20 caracteres no total.",
         )
     return codigo
+
+
+def _numero_item(itens: list[str]) -> str | None:
+    """O item simples é o número do 1º item ('2548 SCL' -> '2548')."""
+    if not itens:
+        return None
+    m = re.match(r"\d+", itens[0])
+    return m.group(0) if m else itens[0][:20]
 
 
 def _codigos_unicos(tanques: list[TanqueEntrada]) -> list[str]:
@@ -274,12 +283,15 @@ def _normalizar_entrada(con: psycopg.Connection, tanques: list[TanqueEntrada], n
     saida = []
     for t, codigo in zip(tanques, codigos):
         d = _casar_destino(cadastro, t.destino, t.destino_id, por_nome_novo)
+        itens = [] if t.vazio else (t.itens or ([t.item] if t.item else []))
+        item = _numero_item(itens)
         saida.append(
             {
                 "codigo": codigo,
                 "vazio": t.vazio,
-                "ton": t.ton,
-                "item": None if t.vazio else t.item,
+                "ton": None if t.vazio else t.ton,
+                "item": item,
+                "itens": itens,
                 "loads": t.loads,
                 "tts": [] if t.vazio else t.tts,
                 "destino": t.destino,
@@ -288,7 +300,7 @@ def _normalizar_entrada(con: psycopg.Connection, tanques: list[TanqueEntrada], n
                 "fase": t.fase,
                 "linha": t.linha,
                 "origens": t.origens,
-                "produto": _produto(t.item, t.vazio),
+                "produto": _produto(item, t.vazio),
                 "posicao": t.posicao,
             }
         )
@@ -347,7 +359,7 @@ def _linhas_para_comparar(tanques: list[dict]) -> list[TanqueRevisao]:
         TanqueRevisao(
             tanque=t["codigo"],
             toneladas=t["ton"],
-            item=t["item"],
+            item="/".join(t["itens"]) or None,
             tt="/".join(t["tts"]) or None,
             produto=t["produto"] or "",
             load="/".join(t["loads"]),
@@ -363,14 +375,16 @@ def _linhas_para_comparar(tanques: list[dict]) -> list[TanqueRevisao]:
 def _tanques_da_revisao(con: psycopg.Connection, revisao_id: int) -> list[dict]:
     linhas = con.cursor(row_factory=dict_row).execute(
         """SELECT t.id, t.tq_navio, t.produto, t.toneladas, t.loads, t.item, t.tt, t.destino, t.destino_id, t.fase, t.linha, t.origem,
+                  t.vazio, t.posicao, t.itens, t.tts AS tts_lista, t.origens AS origens_lista,
                   d.nome AS destino_nome, d.cor AS destino_cor, d.grupo AS destino_grupo, d.tab_individual AS destino_tab
            FROM app.navio_revisao_tanques t LEFT JOIN app.navio_destinos d ON d.id = t.destino_id
            WHERE t.revisao_id = %s ORDER BY t.id""",
         (revisao_id,),
     ).fetchall()
     for r in linhas:
-        r["vazio"] = r["produto"] == "Empty"
-        r["tts"] = [x for x in (r["tt"] or "").split("/") if x]
+        r["tts"] = list(r["tts_lista"]) or [x for x in (r["tt"] or "").split("/") if x]
+        r["origens"] = list(r["origens_lista"]) or ([r["origem"]] if r["origem"] else [])
+        r["itens"] = list(r["itens"]) or ([r["item"]] if r["item"] else [])
         r["ton"] = int(r["toneladas"]) if r["toneladas"] is not None else None
         r["nome_destino"] = r["destino_nome"] or r["destino"]
     return linhas
@@ -384,14 +398,16 @@ def _como_entrada(db: list[dict]) -> list[dict]:
             "vazio": r["vazio"],
             "ton": r["ton"],
             "item": r["item"],
+            "itens": r["itens"],
             "loads": r["loads"],
             "tts": r["tts"],
             "destino": r["destino"],
             "destino_dado": {"nome": r["destino_nome"]} if r["destino_nome"] else None,
             "fase": r["fase"],
             "linha": r["linha"],
-            "origens": [r["origem"]] if r["origem"] else [],
+            "origens": r["origens"],
             "produto": r["produto"],
+            "posicao": r["posicao"],
         }
         for r in db
     ]
@@ -443,6 +459,7 @@ def _resultado_leitura(con: psycopg.Connection, rev) -> dict:
             "ton": t.ton,
             "loads": t.loads,
             "item": t.item,
+            "itens": [f"{i} {sf}" if sf else i for i, sf in zip(t.itens, list(t.sufixos) + [None] * len(t.itens))] or ([t.item] if t.item else []),
             "tts": t.tts or ([t.tt] if t.tt else []),
             "destino": t.destino,
             "destino_id": None,
@@ -575,24 +592,29 @@ def _gravar_revisao(
     ).fetchone()[0]
     for t in tanques:
         d = t["destino_dado"]
-        loads = t["loads"][:1] + (["/".join(t["loads"][1:])] if len(t["loads"]) > 1 else [])
         con.execute(
             """INSERT INTO app.navio_revisao_tanques
-                 (revisao_id, tq_navio, produto, toneladas, loads, item, tt, destino, destino_id, fase, linha, origem)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                 (revisao_id, tq_navio, produto, toneladas, loads, item, tt, destino, destino_id, fase, linha, origem,
+                  vazio, posicao, itens, tts, origens)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 revisao_id,
                 t["codigo"],
                 t["produto"],
-                t["ton"] if t["ton"] is not None else (0 if t["vazio"] else None),
-                loads,
+                t["ton"],
+                t["loads"],
                 t["item"],
-                ("/".join(t["tts"]) or None) if len("/".join(t["tts"])) <= 20 else t["tts"][0],
+                (t["tts"] or [None])[0],
                 d["nome"] if d else None,
                 d["id"] if d else None,
                 t["fase"],
                 t["linha"],
-                ("/".join(t["origens"]) or None) if len("/".join(t["origens"])) <= 40 else t["origens"][0],
+                (t["origens"] or [None])[0],
+                t["vazio"],
+                Jsonb(t["posicao"]) if t["posicao"] else None,
+                t["itens"],
+                t["tts"],
+                t["origens"],
             ),
         )
     _sincronizar_amostras(con, viagem_id, revisao_id, tanques)
@@ -617,7 +639,7 @@ def _sincronizar_amostras(con: psycopg.Connection, viagem_id: int, revisao_id: i
             con.execute(
                 """INSERT INTO app.navio_amostras (viagem_id, tq_navio, tipo, numero, tt, item, linha, revisao_id)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (viagem_id, chave[0], chave[1], chave[2], ("/".join(t["tts"]) or None), t["item"], t["linha"], revisao_id),
+                (viagem_id, chave[0], chave[1], chave[2], (("/".join(t["tts"]) or None) if len("/".join(t["tts"])) <= 20 else t["tts"][0]), t["item"], t["linha"], revisao_id),
             )
     dentro = [existentes[k] for k in existentes if k in esperadas]
     fora = [existentes[k] for k in existentes if k not in esperadas]
@@ -812,7 +834,7 @@ def amostras(
         """SELECT a.id, a.tq_navio, a.tipo, a.numero, a.fora_da_revisao_atual, a.coleta_id, a.tt AS tt_amostra,
                   c.data_coleta, c.registrado_em AS coletada_em,
                   EXISTS (SELECT 1 FROM public.analises x WHERE x.coleta_id = a.coleta_id AND x.frasco = a.tipo) AS analisada,
-                  t.produto, t.toneladas, t.loads, t.item, t.tt, t.destino, t.fase, t.linha, t.origem,
+                  t.produto, t.toneladas, t.loads, t.item, t.tt, t.destino, t.fase, t.linha, t.origem, t.vazio, t.itens, t.tts,
                   d.nome AS destino_nome, d.cor AS destino_cor, d.grupo AS destino_grupo, d.tab_individual AS destino_tab
            FROM app.navio_amostras a
            LEFT JOIN public.coletas c ON c.id = a.coleta_id
@@ -837,16 +859,16 @@ def amostras(
                 "total": total_por_tanque[(a["tq_navio"], a["tipo"])],
                 "produto": a["produto"],
                 "ton": int(a["toneladas"]) if a["toneladas"] is not None else None,
-                "item": a["item"],
+                "item": "/".join(a["itens"]) or a["item"],
                 "loads": a["loads"],
-                "tt": a["tt"] or a["tt_amostra"],
+                "tt": "/".join(a["tts"]) or a["tt"] or a["tt_amostra"],
                 "destino": a["destino_nome"] or a["destino"],
                 "destino_cor": a["destino_cor"],
                 "coleta_id": a["coleta_id"],
                 "data_coleta": a["data_coleta"],
                 "situacao": _situacao_amostra(a),
                 "fora_da_revisao_atual": a["fora_da_revisao_atual"],
-                "extras": [] if a["fora_da_revisao_atual"] or a["produto"] == "Empty" else analises_extras(regra, a["item"]),
+                "extras": [] if a["fora_da_revisao_atual"] or a["vazio"] else analises_extras(regra, a["item"]),
             }
         )
     # as análises extras aparecem uma vez por tanque (na primeira amostra Normal dele)
@@ -868,8 +890,9 @@ def _tanque_revisao_json(r: dict) -> dict:
         "produto": r["produto"],
         "ton": r["ton"],
         "loads": r["loads"],
-        "item": r["item"],
-        "tt": r["tt"],
+        "vazio": r["vazio"],
+        "item": "/".join(r["itens"]) or r["item"],
+        "tt": "/".join(r["tts"]) or r["tt"],
         "destino": r["nome_destino"],
         "destino_cor": r["destino_cor"],
         "fase": r["fase"],
@@ -1023,9 +1046,9 @@ def planta(
                 "fora_da_revisao_atual": saiu,
                 "produto": r["produto"],
                 "ton": r["ton"],
-                "item": r["item"],
+                "item": "/".join(r["itens"]) or r["item"],
                 "loads": r["loads"],
-                "tt": r["tt"],
+                "tt": "/".join(r["tts"]) or r["tt"],
                 "tts_coletados": [
                     {"tt": d["tt"], "tipo": d["tipo"], "data": d["data"]} for d in datas_tt.get(codigo, [])
                 ],
@@ -1035,7 +1058,7 @@ def planta(
                 "analises": analises,
             }
         )
-        entrada.append({"codigo": codigo, "vazio": r["vazio"], "posicao": None})
+        entrada.append({"codigo": codigo, "vazio": r["vazio"], "posicao": None if saiu else r["posicao"]})
     ordenados = sorted(lotes)
     cores = {k: PALETA_LOTES[i % len(PALETA_LOTES)] for i, k in enumerate(ordenados)}
     for c in caixas:

@@ -449,7 +449,7 @@ def test_rota_da_planta_cores_por_lote_contorno_do_destino_e_riscado(cliente, lo
     por = {t["codigo"]: t for t in p["tanques"]}
     assert por["1C"]["lote_cor"] == p["lotes"][0]["cor"] and por["2P"]["lote_cor"] == por["2S"]["lote_cor"] == p["lotes"][1]["cor"]
     assert por["1C"]["destino_cor"] == "#2e9e5b" and por["2P"]["destino_cor"] == "#d9534f"
-    assert por["OCOPOS"]["vazio"] and por["OCOPOS"]["nomes"] == ["OC", "OP", "OS"] and por["OCOPOS"]["lote_cor"] is None
+    assert por["OC/OP/OS"]["vazio"] and por["OC/OP/OS"]["nomes"] == ["OC", "OP", "OS"] and por["OC/OP/OS"]["lote_cor"] is None
     assert por["2P"]["tts_coletados"][0]["tt"] == "36" and por["2P"]["tts_coletados"][0]["data"] == "2027-01-04"
     assert all(__import__("re").fullmatch(r"#[0-9a-f]{6}", l["cor"]) for l in p["lotes"])
     # revisão 2 tira o 2S (coletado): ele continua na planta, riscado
@@ -458,3 +458,74 @@ def test_rota_da_planta_cores_por_lote_contorno_do_destino_e_riscado(cliente, lo
     p2 = cliente.get(f"/navios/viagens/{vid}/planta").json()
     riscado = [t for t in p2["tanques"] if t["fora_da_revisao_atual"]]
     assert [t["codigo"] for t in riscado] == ["2S"] and riscado[0]["analises"][0]["situacao"] == "Fora da revisão atual"
+
+
+# ------------------------------------------------------------------------------------------------ migration 134: prévia -> gravar -> reler
+def test_gravar_e_reler_preserva_nomes_combinados_empty_itens_tts_loads_e_posicao(cliente, logado, destinos, conexao):
+    nid = _navio(cliente)
+    wave = (FIXTURE.parent / "revisao_navio_wave.txt").read_text(encoding="utf-8")
+    lido = cliente.post("/navios/revisao/ler-arquivo", content=_pdf(wave), headers={"Content-Type": "application/pdf"}).json()
+    for t in lido["tanques"]:
+        t["destino"] = None  # o destino não é o assunto deste teste
+    antes = {t["tq_navio"]: t for t in lido["tanques"]}
+    assert "OC/OP/OS" in antes and "2PF/2PA" in antes
+    corpo = {"navio_id": nid, "viagem": "77", "numero": 1, "data": "2027-01-05", "tanques": lido["tanques"]}
+    r = cliente.post("/navios/viagens", json=corpo)
+    assert r.status_code == 201, r.text
+    vid = r.json()["viagem_id"]
+    rev = cliente.get(f"/navios/viagens/{vid}/revisoes").json()[0]["tanques"]
+    depois = {t["codigo"]: t for t in rev}
+    assert set(depois) == set(antes)  # nomes combinados com "/", sem colar
+    for cod, a in antes.items():
+        d = depois[cod]
+        assert d["vazio"] == a["vazio"]
+        assert d["ton"] == (None if a["vazio"] else a["ton"])
+        assert d["loads"] == a["loads"] and len(a["loads"]) <= 3
+        assert d["itens"] == a["itens"] if "itens" in d else True
+    linha = conexao.execute(
+        "SELECT t.vazio, t.produto, t.toneladas, t.posicao, t.itens, t.tts, t.origens, t.item, t.tt, t.origem FROM app.navio_revisao_tanques t "
+        "JOIN app.navio_revisoes r ON r.id = t.revisao_id WHERE r.viagem_id = %s AND t.tq_navio = 'OC/OP/OS'",
+        (vid,),
+    ).fetchone()
+    assert linha[0] is True and linha[1] is None and linha[2] is None  # Empty: sem produto falso e sem 0 t
+    assert antes["OC/OP/OS"]["posicao"] is not None and linha[3]["x"] == antes["OC/OP/OS"]["posicao"]["x"]
+    # quem tem várias coisas guarda tudo, e a coluna simples fica com o 1º valor
+    varios = conexao.execute(
+        "SELECT t.tq_navio, t.itens, t.item, t.tts, t.tt, t.origens, t.origem, t.loads FROM app.navio_revisao_tanques t "
+        "JOIN app.navio_revisoes r ON r.id = t.revisao_id WHERE r.viagem_id = %s",
+        (vid,),
+    ).fetchall()
+    for cod, itens, item, tts, tt, origens, origem, loads in varios:
+        a = antes[cod]
+        assert list(tts) == a["tts"] and (tt == (a["tts"][0] if a["tts"] else None))
+        assert list(origens) == a["origens"] and (origem == (a["origens"][0] if a["origens"] else None))
+        assert item == (itens[0].split()[0] if itens else None)
+    assert any(len(l[1]) > 1 for l in varios) or any(len(l[3]) > 1 for l in varios) or any(len(l[7]) == 3 for l in varios)
+    # planta: com a posição gravada, desenha como a folha (modo pdf)
+    p = cliente.get(f"/navios/viagens/{vid}/planta").json()
+    assert p["modo"] == "pdf" and len(p["pdf"]) == len(antes)
+    assert {t["codigo"] for t in p["tanques"]} == set(antes)
+    assert [t for t in p["tanques"] if t["codigo"] == "OC/OP/OS"][0]["nomes"] == ["OC", "OP", "OS"]
+
+
+def test_banco_aceita_nome_combinado_ate_20_e_recusa_o_resto(cliente, logado, destinos):
+    nid = _navio(cliente)
+    ok = cliente.post("/navios/viagens", json={"navio_id": nid, "viagem": "1", "numero": 1, "data": "2027-01-05", "tanques": [_tanque("2PF/2PA", 500, "129"), _tanque("OC/OP/OS", vazio=True)]})
+    assert ok.status_code == 201, ok.text
+    for ruim in ("ABCDEFG", "A/B/C/D/E/F/G", "AAAAAA/BBBBBB/CCCCCC/D", "A-B"):
+        r = cliente.post("/navios/revisao/montar", json={"tanques": [_tanque(ruim)]})
+        assert r.status_code == 422, ruim
+    assert cliente.post("/navios/revisao/montar", json={"tanques": [_tanque("1C", loads=["1", "2", "3", "4"])]}).status_code == 422
+    assert cliente.post("/navios/revisao/montar", json={"tanques": [_tanque("1C", loads=["1", "2", "3"])]}).status_code == 200
+
+
+def test_posicao_invalida_e_ignorada_e_item_com_sufixo(cliente, logado, destinos, conexao):
+    nid = _navio(cliente)
+    t = _tanque("1C", 900, itens=["2548 SCL", "2748 SCL"], tts=["15", "16"], posicao={"pagina": 0, "x": "x"})
+    r = cliente.post("/navios/viagens", json={"navio_id": nid, "viagem": "2", "numero": 1, "data": "2027-01-05", "tanques": [t]})
+    assert r.status_code == 201, r.text
+    linha = conexao.execute(
+        "SELECT posicao, itens, item, tts, tt FROM app.navio_revisao_tanques t JOIN app.navio_revisoes r ON r.id = t.revisao_id WHERE r.viagem_id = %s",
+        (r.json()["viagem_id"],),
+    ).fetchone()
+    assert linha[0] is None and list(linha[1]) == ["2548 SCL", "2748 SCL"] and linha[2] == "2548" and list(linha[3]) == ["15", "16"] and linha[4] == "15"

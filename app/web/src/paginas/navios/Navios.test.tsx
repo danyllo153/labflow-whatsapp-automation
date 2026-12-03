@@ -16,7 +16,7 @@ const viagem = (campos = {}) => ({
 });
 const destino = (campos = {}) => ({ id: 1, nome: "DESTINO A", cor: "#2e9e5b", grupo: "EUA", tab_individual: false, ativo: true, exige_howard: true, ...campos });
 const tanque = (campos = {}) => ({
-  tq_navio: "9C", ton: 900, loads: ["90.001"], item: "2001", tts: ["11"], destino: "DESTINO-A", destino_id: null, fase: 1, linha: "L08",
+  tq_navio: "9C", ton: 900, loads: ["90.001"], item: "2001", itens: ["2001"], tts: ["11"], destino: "DESTINO-A", destino_id: null, fase: 1, linha: "L08",
   origens: ["ORI"], vazio: false, posicao: null, ...campos,
 });
 const leitura = (campos = {}) => ({
@@ -116,6 +116,32 @@ describe("Aba Navios (N06)", () => {
     expect(corpo.tanques.map((t: { tq_navio: string }) => t.tq_navio)).toEqual(["9C", "2P", "3P"]);
     expect(corpo.tanques[0].ton).toBe(150);
     expect(await screen.findByRole("heading", { name: "NAVIO EXEMPLO · viagem 999" })).toBeInTheDocument();
+  });
+
+  it("nome combinado, Empty, vários itens, TT e posição do PDF seguem intactos até o Confirmar", async () => {
+    const posicao = { pagina: 0, x: 40, y: 700, largura: 30, altura: 10 };
+    const api = abrir({
+      "POST /navios/revisao/ler": () => ({
+        status: 200,
+        corpo: leitura({
+          tanques: [
+            tanque({ tq_navio: "2PF/2PA", item: "2548", itens: ["2548 SCL", "2748 SCL"], tts: ["15", "16"], loads: ["1", "2", "3"], origens: ["COM", "COL"], destino: null, posicao }),
+            tanque({ tq_navio: "OC/OP/OS", vazio: true, ton: null, item: null, itens: [], tts: [], loads: [], destino: null, posicao }),
+          ],
+        }),
+      }),
+      "POST /navios/viagens": () => ({ status: 201, corpo: { viagem_id: 7, navio_id: 1, tanques: 2, amostras: 0 } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Novo navio" }));
+    fireEvent.change(screen.getByLabelText("Texto da revisão"), { target: { value: "x" } });
+    await userEvent.click(screen.getByRole("button", { name: "Ler o texto" }));
+    expect(await screen.findByLabelText("Item do tanque 2PF/2PA")).toHaveValue("2548 SCL / 2748 SCL");
+    expect(screen.getByLabelText("TT do tanque 2PF/2PA")).toHaveValue("15, 16");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Criar navio e montar amostras" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Criar navio e montar amostras" }));
+    const corpo = api.chamadas.find((c) => c.rota === "POST /navios/viagens")?.corpo;
+    expect(corpo.tanques[0]).toMatchObject({ tq_navio: "2PF/2PA", item: "2548", itens: ["2548 SCL", "2748 SCL"], tts: ["15", "16"], loads: ["1", "2", "3"], origens: ["COM", "COL"], posicao });
+    expect(corpo.tanques[1]).toMatchObject({ tq_navio: "OC/OP/OS", vazio: true, posicao });
   });
 
   it("arrastar o PDF manda o arquivo para ler (sem gravar nada) e aceita só PDF ou .docx", async () => {
