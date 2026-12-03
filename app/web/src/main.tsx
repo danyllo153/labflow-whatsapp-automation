@@ -17,6 +17,7 @@ import "./visual-kaiadmin.css";
 import "./visual-staradmin.css";
 import "./paleta.css"; // creme, azul-marinho e laranja (27/11): por último
 import "./navios.css"; // aba Navios, página do navio e planta (02/12)
+import "./desvios.css"; // formulário do Desvio em análise (03/12)
 import "./desktop.css"; // densidade para o computador (28/11)
 import "./tema-empresa.css"; // visual azul e laranja, claro e escuro (28/11): por último, vence as outras folhas
 import { carregarMarca } from "./marca";

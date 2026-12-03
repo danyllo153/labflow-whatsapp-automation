@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../api";
 import { formatar } from "./dados/formatos";
+import { ExcluirRevisaoDoNavio } from "./navios/ExcluirRevisao";
 
 /**
  * Navios › Nossos navios (P08, tarefa N03): a lista dos navios do laboratório. Criar, renomear (o nome velho vai para "nomes
@@ -25,6 +26,7 @@ export default function NossosNavios() {
   const [novo, setNovo] = useState("");
   const [editando, setEditando] = useState<number | null>(null);
   const [nomeEditado, setNomeEditado] = useState("");
+  const [excluindoRevisao, setExcluindoRevisao] = useState<number | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -141,9 +143,18 @@ export default function NossosNavios() {
                 }
               >
                 {n.ativo ? "Desativar" : "Ativar"}
+              </button>{" "}
+              <button
+                type="button"
+                className="botao botao-secundario"
+                aria-expanded={excluindoRevisao === n.id}
+                onClick={() => setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id)}
+              >
+                Excluir revisão
               </button>
             </p>
           )}
+          {excluindoRevisao === n.id && <ExcluirRevisaoDoNavio navioId={n.id} />}
         </section>
       ))}
     </section>

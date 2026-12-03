@@ -168,6 +168,7 @@ class CorpoNovaRevisao(CorpoMontar):
     numero: int = Field(ge=1, le=99)
     data: date
     nome_arquivo: str | None = None
+    sobrescrever: bool = False  # True = a pessoa confirmou trocar a revisão de mesmo número (sem isso, número repetido é 409)
 
     @field_validator("nome_arquivo", mode="before")
     @classmethod
@@ -627,6 +628,14 @@ def _gravar_revisao_dentro(
            VALUES (%s, %s, %s, true, %s, %s) RETURNING id""",
         (viagem_id, numero, data, pessoa.usuario_id, nome_arquivo),
     ).fetchone()[0]
+    _inserir_tanques(con, revisao_id, tanques)
+    _sincronizar_amostras(con, viagem_id, revisao_id, tanques)
+    _ligar_tt(con, viagem_id, revisao_id, pessoa)
+    _gerar_contra_amostra(con, viagem_id, pessoa, tolerante=True)
+    return revisao_id
+
+
+def _inserir_tanques(con: psycopg.Connection, revisao_id: int, tanques: list[dict]) -> None:
     for t in tanques:
         d = t["destino_dado"]
         con.execute(
@@ -654,10 +663,6 @@ def _gravar_revisao_dentro(
                 t["origens"],
             ),
         )
-    _sincronizar_amostras(con, viagem_id, revisao_id, tanques)
-    _ligar_tt(con, viagem_id, revisao_id, pessoa)
-    _gerar_contra_amostra(con, viagem_id, pessoa, tolerante=True)
-    return revisao_id
 
 
 def _gerar_contra_amostra(con: psycopg.Connection, viagem_id: int, pessoa: PessoaLogada, tolerante: bool = False) -> dict:
@@ -772,6 +777,150 @@ def criar_navio_e_montar(
     return {"viagem_id": viagem_id, "navio_id": navio_id, "tanques": len(tanques), "amostras": n}
 
 
+# ------------------------------------------------------------------------------------------------ sobrescrever e excluir revisão
+def _esperadas(tanques: list[dict]) -> set[tuple[str, str, int]]:
+    revisao = [TanqueRevisao(tanque=t["codigo"], toneladas=t["ton"], item=t["item"], tt=None) for t in tanques if not t["vazio"]]
+    return {(a.tanque, a.analise, a.numero) for a in montar_amostras(revisao)}
+
+
+def _revisao_do_numero(con: psycopg.Connection, viagem_id: int, numero: int, travar: bool = False) -> dict | None:
+    """A revisão da viagem com esse número (ou None). `travar` segura a linha até o fim da transação."""
+    return con.cursor(row_factory=dict_row).execute(
+        "SELECT id, numero, atual, data_revisao FROM app.navio_revisoes WHERE viagem_id = %s AND numero = %s" + (" FOR UPDATE" if travar else ""),
+        (viagem_id, numero),
+    ).fetchone()
+
+
+def _amostras_coletadas(con: psycopg.Connection, viagem_id: int, rev: dict) -> list[tuple[str, str, int]]:
+    """Amostras já coletadas que dependem da revisão: na atual, todas as da viagem; numa antiga, as que nasceram nela."""
+    return [
+        (r[0], r[1], r[2])
+        for r in con.execute(
+            "SELECT tq_navio, tipo, numero FROM app.navio_amostras WHERE viagem_id = %s AND coleta_id IS NOT NULL"
+            + ("" if rev["atual"] else " AND revisao_id = %s")
+            + " ORDER BY tq_navio, tipo, numero",
+            (viagem_id,) if rev["atual"] else (viagem_id, rev["id"]),
+        )
+    ]
+
+
+def _apagar_tanques_da_revisao(con: psycopg.Connection, revisao_id: int) -> None:
+    """Tira os tanques da revisão e as ligações TT deles (só rastreio: a coleta do TT continua onde está)."""
+    con.execute(
+        "DELETE FROM app.navio_tt_ligacoes WHERE revisao_tanque_id IN (SELECT id FROM app.navio_revisao_tanques WHERE revisao_id = %s)",
+        (revisao_id,),
+    )
+    con.execute("DELETE FROM app.navio_revisao_tanques WHERE revisao_id = %s", (revisao_id,))
+
+
+@roteador.post("/viagens/{viagem_id}/revisoes/{numero}/sobrescrever-previa")
+def previa_sobrescrever(
+    viagem_id: int,
+    numero: int,
+    corpo: CorpoMontar,
+    pessoa: PessoaLogada = Depends(exigir("registrar_coleta")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> dict:
+    """Antes de gravar: o número já existe? Quantas coletas dependem dela e quais tanques delas não existem na revisão nova. Não grava."""
+    _viagem(con, viagem_id)
+    rev = _revisao_do_numero(con, viagem_id, numero)
+    if rev is None:
+        return {"existe": False, "numero": numero, "atual": False, "coletas": 0, "sem_tanque": []}
+    tanques = _normalizar_entrada(con, corpo.tanques, corpo.novos_destinos)
+    coletadas = _amostras_coletadas(con, viagem_id, rev)
+    esperadas = _esperadas(tanques)
+    sem = sorted({k[0] for k in coletadas if k not in esperadas})
+    return {"existe": True, "numero": numero, "atual": rev["atual"], "coletas": len(coletadas), "sem_tanque": sem}
+
+
+def _sobrescrever_revisao(
+    con: psycopg.Connection,
+    pessoa: PessoaLogada,
+    viagem_id: int,
+    rev: dict,
+    data: date,
+    nome_arquivo: str | None,
+    tanques: list[dict],
+) -> int:
+    """Troca tanques, posições, data e arquivo da revisão `rev` (mesmo id, mesmo número). Amostras já coletadas nunca são apagadas:
+    as que casam com tanque e análise da revisão nova seguem valendo; as que ficam sem tanque correspondente passam a 'fora da revisão
+    atual' (ligadas à viagem, como numa nova revisão). Só sai a amostra que ninguém coletou e que a revisão nova não pede mais."""
+    _apagar_tanques_da_revisao(con, rev["id"])
+    con.execute("UPDATE app.navio_revisoes SET data_revisao = %s, nome_arquivo = %s WHERE id = %s", (data, nome_arquivo, rev["id"]))
+    _inserir_tanques(con, rev["id"], tanques)
+    if rev["atual"]:
+        esperadas = _esperadas(tanques)
+        sobras = [
+            r[0]
+            for r in con.execute(
+                "SELECT id, tq_navio, tipo, numero FROM app.navio_amostras WHERE viagem_id = %s AND revisao_id = %s AND coleta_id IS NULL",
+                (viagem_id, rev["id"]),
+            )
+            if (r[1], r[2], r[3]) not in esperadas
+        ]
+        if sobras:
+            con.execute("DELETE FROM app.navio_amostras WHERE id = ANY(%s) AND coleta_id IS NULL", (sobras,))
+        _sincronizar_amostras(con, viagem_id, rev["id"], tanques)
+        _ligar_tt(con, viagem_id, rev["id"], pessoa)
+        _gerar_contra_amostra(con, viagem_id, pessoa, tolerante=True)
+    return rev["id"]
+
+
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{n} {um if n == 1 else varios}"
+
+
+@roteador.delete("/viagens/{viagem_id}/revisoes/{numero}")
+def excluir_revisao(
+    viagem_id: int,
+    numero: int,
+    pessoa: PessoaLogada = Depends(exigir("registrar_coleta")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> dict:
+    """Exclui uma revisão da viagem. A atual com coletas é recusada (o app não tem Lixeira para revisão: coleta nunca se apaga);
+    uma revisão antiga sai sem afetar a atual (as amostras que nasceram nela passam a pertencer à atual)."""
+    _viagem(con, viagem_id)
+    with con.transaction():
+        rev = _revisao_do_numero(con, viagem_id, numero, travar=True)
+        if rev is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisão não encontrada.")
+        outras = con.cursor(row_factory=dict_row).execute(
+            "SELECT id, numero FROM app.navio_revisoes WHERE viagem_id = %s AND id <> %s ORDER BY numero DESC", (viagem_id, rev["id"])
+        ).fetchall()
+        if not outras:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Essa é a única revisão da viagem e não pode ser excluída. Para trocá-la, envie a revisão de novo e escolha sobrescrever.",
+            )
+        if rev["atual"]:
+            n = len(_amostras_coletadas(con, viagem_id, rev))
+            if n:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"Essa revisão já tem {_plural(n, 'amostra coletada', 'amostras coletadas')}: não pode ser excluída.",
+                )
+            nova_atual = outras[0]  # a de maior número entre as que sobram
+            con.execute("UPDATE app.navio_revisoes SET atual = false WHERE id = %s", (rev["id"],))
+            con.execute("UPDATE app.navio_revisoes SET atual = true WHERE id = %s", (nova_atual["id"],))
+            # sem coleta nenhuma: as amostras desta revisão eram só previstas e saem; as de revisões antigas voltam a ser conferidas
+            con.execute("DELETE FROM app.navio_amostras WHERE viagem_id = %s AND revisao_id = %s AND coleta_id IS NULL", (viagem_id, rev["id"]))
+            destino_id = nova_atual["id"]
+        else:
+            atual = _revisao_atual(con, viagem_id)
+            destino_id = atual["id"]
+        # o que ainda aponta para a revisão que sai passa para a que fica (nada de coleta é apagado)
+        con.execute("UPDATE app.navio_amostras SET revisao_id = %s WHERE viagem_id = %s AND revisao_id = %s", (destino_id, viagem_id, rev["id"]))
+        con.execute("UPDATE app.navio_contra_amostras SET revisao_id = %s WHERE viagem_id = %s AND revisao_id = %s", (destino_id, viagem_id, rev["id"]))
+        _apagar_tanques_da_revisao(con, rev["id"])
+        con.execute("DELETE FROM app.navio_revisoes WHERE id = %s", (rev["id"],))
+        if rev["atual"]:
+            tanques = _como_entrada(_tanques_da_revisao(con, destino_id))
+            _sincronizar_amostras(con, viagem_id, destino_id, tanques)
+            _ligar_tt(con, viagem_id, destino_id, pessoa)
+            _gerar_contra_amostra(con, viagem_id, pessoa, tolerante=True)
+    return {"viagem_id": viagem_id, "numero": numero, "atual_agora": outras[0]["numero"] if rev["atual"] else None}
+
+
 @roteador.post("/viagens/{viagem_id}/revisoes", status_code=status.HTTP_201_CREATED)
 def nova_revisao(
     viagem_id: int,
@@ -787,11 +936,15 @@ def nova_revisao(
         _gravar_destinos_novos(con, corpo.novos_destinos, pessoa)
         tanques = _normalizar_entrada(con, corpo.tanques, [])
         _conferir_destinos(tanques, [])
-        _gravar_revisao(con, pessoa, viagem_id, corpo.numero, corpo.data, corpo.nome_arquivo, tanques)
+        existente = _revisao_do_numero(con, viagem_id, corpo.numero, travar=True) if corpo.sobrescrever else None
+        if existente is not None:
+            _sobrescrever_revisao(con, pessoa, viagem_id, existente, corpo.data, corpo.nome_arquivo, tanques)
+        else:
+            _gravar_revisao(con, pessoa, viagem_id, corpo.numero, corpo.data, corpo.nome_arquivo, tanques)
         fora = con.execute(
             "SELECT count(*) FROM app.navio_amostras WHERE viagem_id = %s AND fora_da_revisao_atual", (viagem_id,)
         ).fetchone()[0]
-    return {"viagem_id": viagem_id, "numero": corpo.numero, "amostras_fora_da_revisao": fora}
+    return {"viagem_id": viagem_id, "numero": corpo.numero, "amostras_fora_da_revisao": fora, "sobrescrita": existente is not None}
 
 
 @roteador.post("/viagens/{viagem_id}/ligar-tt")
@@ -901,7 +1054,7 @@ def amostras(
     _viagem(con, viagem_id)
     atual = _revisao_atual(con, viagem_id)
     linhas = con.cursor(row_factory=dict_row).execute(
-        """SELECT a.id, a.tq_navio, a.tipo, a.numero, a.fora_da_revisao_atual, a.coleta_id, a.tt AS tt_amostra,
+        """SELECT a.id, a.tq_navio, a.tipo, a.numero, a.fora_da_revisao_atual, a.coleta_id, a.tt AS tt_amostra, a.item AS item_amostra,
                   c.data_coleta, c.registrado_em AS coletada_em,
                   EXISTS (SELECT 1 FROM public.analises x WHERE x.coleta_id = a.coleta_id AND x.frasco = a.tipo) AS analisada,
                   t.produto, t.toneladas, t.loads, t.item, t.tt, t.destino, t.fase, t.linha, t.origem, t.vazio, t.itens, t.tts,
@@ -929,9 +1082,9 @@ def amostras(
                 "total": total_por_tanque[(a["tq_navio"], a["tipo"])],
                 "produto": a["produto"],
                 "ton": int(a["toneladas"]) if a["toneladas"] is not None else None,
-                "item": "/".join(a["itens"]) or a["item"],
-                "loads": a["loads"],
-                "tt": "/".join(a["tts"]) or a["tt"] or a["tt_amostra"],
+                "item": "/".join(a["itens"] or []) or a["item"] or a["item_amostra"],
+                "loads": a["loads"] or [],
+                "tt": "/".join(a["tts"] or []) or a["tt"] or a["tt_amostra"],
                 "destino": a["destino_nome"] or a["destino"],
                 "destino_cor": a["destino_cor"],
                 "coleta_id": a["coleta_id"],
@@ -987,6 +1140,8 @@ def revisoes(
     ).fetchall()
     for r in lista:
         r["tanques"] = [_tanque_revisao_json(t) for t in _tanques_da_revisao(con, r["id"])]
+        r["coletas"] = len(_amostras_coletadas(con, viagem_id, r))
+        r["pode_excluir"] = len(lista) > 1 and not (r["atual"] and r["coletas"] > 0)
     return lista
 
 
@@ -1119,6 +1274,9 @@ def planta(
                 "item": "/".join(r["itens"]) or r["item"],
                 "loads": r["loads"],
                 "tt": "/".join(r["tts"]) or r["tt"],
+                "origem": "/".join(r["origens"]) or r["origem"],
+                "fase": r["fase"],
+                "linha": r["linha"],
                 "tts_coletados": [
                     {"tt": d["tt"], "tipo": d["tipo"], "data": d["data"]} for d in datas_tt.get(codigo, [])
                 ],

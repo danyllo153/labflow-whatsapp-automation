@@ -60,6 +60,14 @@ function resumoAmostras(am: { analise: string }[]): string {
   return partes.join(" + ") || "sem amostras";
 }
 
+interface PerguntaSobrescrever {
+  existe: boolean;
+  numero: number;
+  atual: boolean;
+  coletas: number;
+  sem_tanque: string[];
+}
+
 export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravado, onCancelar }: Props) {
   const modoNovo = viagemId === null;
   const [tanques, setTanques] = useState<TanqueEditavel[]>(() => leitura.tanques.map(comChave));
@@ -80,6 +88,7 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
   const [viagensDoNavio, setViagensDoNavio] = useState<ViagemResumo[]>([]);
   const [erro, setErro] = useState("");
   const [gravando, setGravando] = useState(false);
+  const [pergunta, setPergunta] = useState<PerguntaSobrescrever | null>(null);
 
   useEffect(() => {
     void lerJson<NavioLista[]>("/navios?so_ativos=true").then(setNavios).catch(() => undefined);
@@ -182,8 +191,9 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
     Number(numero) >= 1 &&
     (!modoNovo || (!!viagem.trim() && (navioSel !== NOVO_NAVIO || !!navioNome.trim()) && jaExiste === null));
 
-  async function gravar() {
+  async function gravar(sobrescrever = false) {
     setErro("");
+    setPergunta(null);
     setGravando(true);
     try {
       const base = { tanques: corpoTanques, novos_destinos: novosUsados, numero: Number(numero), data, nome_arquivo: nomeArquivo };
@@ -197,7 +207,18 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
         });
         onGravado(r.viagem_id);
       } else {
-        await enviarJson(`/navios/viagens/${viagemId}/revisoes`, base);
+        if (!sobrescrever) {
+          // número que já existe na viagem: pergunta antes (e diz quantas coletas dependem dela), em vez de recusar
+          const previa = await enviarJson<PerguntaSobrescrever>(`/navios/viagens/${viagemId}/revisoes/${Number(numero)}/sobrescrever-previa`, {
+            tanques: corpoTanques,
+            novos_destinos: novosUsados,
+          });
+          if (previa.existe) {
+            setPergunta(previa);
+            return;
+          }
+        }
+        await enviarJson(`/navios/viagens/${viagemId}/revisoes`, sobrescrever ? { ...base, sobrescrever: true } : base);
         onGravado(viagemId);
       }
     } catch (e) {
@@ -471,6 +492,33 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
           {montagem.compostas_sugeridas.length > 0 && (
             <p className="texto-secundario">Compostas sugeridas: {montagem.compostas_sugeridas.map((g) => g.join(" ")).join(" | ")}</p>
           )}
+        </section>
+      )}
+
+      {pergunta && (
+        <section className="cartao" role="alertdialog" aria-label="Sobrescrever revisão" aria-describedby="pergunta-sobrescrever">
+          <p id="pergunta-sobrescrever">
+            <strong>
+              A revisão {pergunta.numero} já existe nesta viagem. {pergunta.atual ? "Deseja sobrescrever a atual?" : "Deseja sobrescrever?"}
+            </strong>
+          </p>
+          <p>Os tanques, as posições da planta, as amostras previstas e a contra amostra passam a seguir a revisão nova.</p>
+          {pergunta.coletas > 0 && (
+            <p>
+              Já {pergunta.coletas === 1 ? "existe 1 amostra coletada" : `existem ${pergunta.coletas} amostras coletadas`} ligadas a ela: nenhuma é apagada. As que combinam com um
+              tanque e uma análise da revisão nova continuam valendo.
+              {pergunta.sem_tanque.length > 0 &&
+                ` Ficam sem tanque correspondente na revisão nova (guardadas na viagem, como "fora da revisão atual"): ${pergunta.sem_tanque.join(", ")}.`}
+            </p>
+          )}
+          <p className="acoes">
+            <button type="button" className="botao botao-principal" disabled={gravando} onClick={() => void gravar(true)}>
+              {pergunta.coletas > 0 ? "Sim, sobrescrever e manter as coletas" : "Sim, sobrescrever"}
+            </button>{" "}
+            <button type="button" className="botao-secundario" onClick={() => setPergunta(null)}>
+              Não
+            </button>
+          </p>
         </section>
       )}
 

@@ -83,6 +83,101 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(await within(form).findByDisplayValue("(1-3, 5)")).toBeInTheDocument();
   });
 
+  const tq = (codigo: string, item: string, loads: string[], fase: number, linha: string | null, vazio = false) => ({ codigo, item, loads, fase, linha, vazio });
+  const REVISAO = [
+    { atual: true, tanques: [
+      tq("7C", "2001", ["90001"], 1, "L07"), tq("7P", "2001", ["90002"], 1, "L07"), tq("8C", "2002", ["90003"], 1, "L08"),
+      tq("1C", "129", ["90010"], 1, null), tq("2P", "129", ["90011"], 1, null), tq("3S", "129", ["90012"], 2, null),
+    ] },
+  ];
+  async function abrirRegistrar(revisao: unknown) {
+    const r = abrir("/analises/embarque-fcoj?aba=registrar", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({
+        status: 200, corpo: [{ id: 7, navio_id: 1, navio: "NAVIO TESTE", navio_ativo: true, viagem: "1", destino: null, situacao: "em andamento", revisao: 1,
+          data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
+      }),
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: revisao }),
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
+      "POST /analises/embarque/registrar": (c) => gravacao("3 amostras.", c.previa),
+    });
+    const form = await screen.findByRole("form", { name: "Registrar embarque" });
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
+    return { ...r, form };
+  }
+
+  it("Embarque: FCOJ casa linha e fase da revisão, Load e Item vêm dos tanques e as amostras são botões", async () => {
+    const { posts, form } = await abrirRegistrar(REVISAO);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    expect(await within(form).findByRole("button", { name: "Tanque 7C" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByRole("button", { name: "Tanque 7P" })).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Tanque 8C" })).toBeNull();
+    expect(within(form).queryByRole("button", { name: "Tanque 1C" })).toBeNull();
+    expect(within(form).getByLabelText("Load")).toHaveValue("90001/90002");
+    expect(within(form).getByLabelText("Load")).toHaveAttribute("readonly");
+    expect(within(form).getByLabelText("Item")).toHaveValue("2001");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Tanque 7P" }));
+    for (const n of [1, 2, 3]) await userEvent.click(within(form).getByRole("button", { name: `Amostra A${n}` }));
+    expect(within(form).getByLabelText("Load")).toHaveValue("90001");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(posts("POST /analises/embarque/registrar")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 7, fase: 1, load: "90001", item: "2001", amostras: "1-3", previa: true });
+  });
+
+  it("Embarque: NFC casa só pela fase e o conflito com FCOJ pede escolha", async () => {
+    const { form } = await abrirRegistrar(REVISAO);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 5" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    expect(await within(form).findByRole("button", { name: "Tanque 1C" })).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Tanque 2P" })).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Tanque 3S" })).toBeNull();
+    expect(within(form).getByLabelText("Item")).toHaveValue("129");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    expect(within(form).getByRole("button", { name: "Tanque 7C" })).toBeInTheDocument(); // FCOJ direto, sem perguntar
+    await userEvent.click(within(form).getByRole("button", { name: "ver NFC da fase 1" }));
+    expect(within(form).getByRole("button", { name: "Tanque 1C" })).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "voltar ao FCOJ" }));
+    expect(within(form).getByRole("button", { name: "Tanque 7C" })).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Tanque 1C" })).toBeNull();
+  });
+
+  it("Embarque: load montado com mais de 60 caracteres avisa e trava o Revisar", async () => {
+    const muitos = Array.from({ length: 8 }, (_, i) => tq(`7${i}`, "2001", [`9000${i}1`, `9000${i}2`], 1, "L07"));
+    const { form } = await abrirRegistrar([{ atual: true, tanques: muitos }]);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Amostra A1" }));
+    expect(await within(form).findByText(/Muitos loads: desmarque tanques ou use Digitar à mão/)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    for (const n of [0, 1, 2, 3, 4]) await userEvent.click(within(form).getByRole("button", { name: `Tanque 7${n}` }));
+    expect(within(form).queryByText(/Muitos loads/)).toBeNull();
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeEnabled();
+  });
+
+  it("Embarque: sem revisão fica o formulário de hoje com aviso curto", async () => {
+    const { form } = await abrirRegistrar([]);
+    expect(await within(form).findByText(/não tem revisão cadastrada/)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 3" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 9" }));
+    expect(within(form).getByLabelText("Amostras")).not.toHaveAttribute("readonly");
+    expect(within(form).queryByRole("button", { name: "Amostra A1" })).toBeNull();
+  });
+
+  it("Embarque: nada casou, e Digitar à mão volta ao formulário de hoje", async () => {
+    const { form } = await abrirRegistrar(REVISAO);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 9" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 5" }));
+    expect(await within(form).findByText(/Nenhum tanque da revisão casou/)).toBeInTheDocument();
+    expect(within(form).getByLabelText("Load")).not.toHaveAttribute("readonly");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Digitar à mão" }));
+    expect(within(form).getByLabelText("Load")).not.toHaveAttribute("readonly");
+    expect(within(form).getByLabelText("Amostras")).toBeInTheDocument();
+  });
+
   it("Embarque: navio e viagem pelo seletor, Linha e Fase de 1 a 9 por botões, e a API recebe o texto de sempre (N09)", async () => {
     const { posts } = abrir("/analises/embarque-fcoj?aba=registrar", {
       "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),

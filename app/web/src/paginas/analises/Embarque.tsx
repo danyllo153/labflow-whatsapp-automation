@@ -20,6 +20,7 @@ import {
   useGravacao,
   useLista,
 } from "./comum";
+import { corSegura } from "../navios/tipos";
 import { ABAS_FINAIS } from "./Instrucao";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
@@ -267,6 +268,7 @@ function BotoesDe1a9({ rotulo, valor, mudar }: { rotulo: string; valor: string; 
 
 function CamposDoEmbarque({ campos, mudar }: { campos: CamposNavio; mudar: (c: Partial<CamposNavio>) => void }) {
   return (
+    <>
     <div className="linha-formulario">
       <SeletorNavioViagem
         valor={campos.viagemId}
@@ -277,16 +279,91 @@ function CamposDoEmbarque({ campos, mudar }: { campos: CamposNavio; mudar: (c: P
           Embarque de <strong>{campos.navio}</strong>
         </p>
       )}
+    </div>
+    <div className="linha-formulario linha-fase">
       <BotoesDe1a9 rotulo="Linha" valor={campos.linha} mudar={(linha) => mudar({ linha })} />
       <BotoesDe1a9 rotulo="Fase" valor={campos.fase} mudar={(fase) => mudar({ fase })} />
     </div>
+    </>
   );
 }
 
+/** Tanque da última revisão da viagem, como a API devolve (só o que o Registrar usa). */
+export interface TanqueDaRevisao {
+  codigo: string;
+  vazio: boolean;
+  loads: string[];
+  item: string | null;
+  fase: number | null;
+  linha: string | null;
+  destino?: string | null;
+  destino_cor?: string | null;
+}
+
+const ITEM_NFC = "129";
+const ehNfc = (t: TanqueDaRevisao) => (t.item ?? "").split("/").includes(ITEM_NFC);
+const numeroDaLinha = (l: string | null) => {
+  const m = /^L?0*(\d+)$/i.exec((l ?? "").trim());
+  return m ? Number(m[1]) : null;
+};
+
+/** FCOJ casa linha + fase; NFC (sem linha na revisão) casa só a fase. Nunca junta os dois: quem escolhe é a pessoa. */
+export function tanquesDaRevisao(tanques: TanqueDaRevisao[], linha: string, fase: string): { fcoj: TanqueDaRevisao[]; nfc: TanqueDaRevisao[] } {
+  const certos = tanques.filter((t) => !t.vazio && t.fase === Number(fase));
+  return {
+    fcoj: certos.filter((t) => !ehNfc(t) && numeroDaLinha(t.linha) === Number(linha)),
+    nfc: certos.filter(ehNfc),
+  };
+}
+
+const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
+
 function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
-  const g = useGravacao("/analises/embarque/registrar", () => (setCampos({ ...campos, amostras: "" }), aoGravar()));
-  const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
+  const [revisao, setRevisao] = useState<TanqueDaRevisao[] | null>(null);
+  const [aMao, setAMao] = useState(false);
+  const [grupo, setGrupo] = useState<"fcoj" | "nfc" | null>(null);
+  const [desmarcados, setDesmarcados] = useState<string[]>([]);
+  const [numeros, setNumeros] = useState<number[]>([]);
+  const g = useGravacao("/analises/embarque/registrar", () => (setCampos({ ...campos, amostras: "" }), setNumeros([]), aoGravar()));
+  const mudar = (c: Partial<typeof campos>) => {
+    if ("viagemId" in c || "linha" in c || "fase" in c) (setGrupo(null), setDesmarcados([]));
+    setCampos({ ...campos, ...c });
+    g.voltar();
+  };
+  const viagemId = campos.viagemId;
+  useEffect(() => {
+    setRevisao(null);
+    setAMao(false);
+    if (viagemId === null) return;
+    let vivo = true;
+    lerJson<{ atual: boolean; tanques: TanqueDaRevisao[] }[]>(`/navios/viagens/${viagemId}/revisoes`)
+      .then((r) => vivo && setRevisao((r.find((x) => x.atual) ?? r[0])?.tanques ?? []))
+      .catch(() => vivo && setRevisao([]));
+    return () => {
+      vivo = false;
+    };
+  }, [viagemId]);
+
+  const achados = revisao && campos.linha && campos.fase ? tanquesDaRevisao(revisao, campos.linha, campos.fase) : null;
+  const doisGrupos = !!achados && achados.fcoj.length > 0 && achados.nfc.length > 0;
+  const grupoAtivo = !achados ? null : doisGrupos ? (grupo ?? "fcoj") : achados.fcoj.length ? "fcoj" : achados.nfc.length ? "nfc" : null;
+  const lista = achados && grupoAtivo ? achados[grupoAtivo] : [];
+  const modoRevisao = !aMao && lista.length > 0;
+  const marcados = lista.filter((t) => !desmarcados.includes(t.codigo));
+  const loadsRev = unicos(marcados.flatMap((t) => t.loads)).join("/");
+  const itensRev = unicos(marcados.map((t) => t.item ?? "")).join("/");
+  const amostrasRev = faixas(numeros);
+  const longo = modoRevisao && (loadsRev.length > 60 || itensRev.length > 60);
+  const pronto = !modoRevisao || (marcados.length > 0 && numeros.length > 0 && !!loadsRev && !!itensRev && !longo);
+  const aviso =
+    viagemId === null || revisao === null || aMao
+      ? ""
+      : revisao.length === 0
+        ? "Esta viagem não tem revisão cadastrada. Digite os dados."
+        : achados && !doisGrupos && lista.length === 0
+          ? "Nenhum tanque da revisão casou com esta linha e fase. Digite os dados."
+          : "";
   return (
     <form
       className="cartao"
@@ -295,35 +372,111 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
         e.preventDefault();
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
         const varios = (t: string) => t.trim().replace(/\s*[,;/\s]\s*/g, "/");
-        if (!campos.navio || !campos.linha || !campos.fase) return;
+        if (!campos.navio || !campos.linha || !campos.fase || !pronto) return;
         const { viagemId: _v, ...resto } = campos;
-        void g.ver({ ...resto, load: varios(campos.load), item: varios(campos.item), linha: Number(campos.linha), fase: Number(campos.fase) });
+        const load = modoRevisao ? loadsRev : varios(campos.load);
+        const item = modoRevisao ? itensRev : varios(campos.item);
+        void g.ver({ ...resto, load, item, amostras: modoRevisao ? amostrasRev : campos.amostras, linha: Number(campos.linha), fase: Number(campos.fase) });
       }}
     >
       <h2>Registrar amostras do embarque</h2>
       <CamposDoEmbarque campos={campos} mudar={mudar} />
+      {aviso && <p className="texto-secundario">{aviso}</p>}
+      {doisGrupos && (
+        <p className="texto-secundario">
+          {grupoAtivo === "fcoj" ? "FCOJ da revisão. " : "NFC da revisão. "}
+          <button type="button" className="link-botao" onClick={() => (setGrupo(grupoAtivo === "fcoj" ? "nfc" : "fcoj"), setDesmarcados([]))}>
+            {grupoAtivo === "fcoj" ? `ver NFC da fase ${campos.fase}` : "voltar ao FCOJ"}
+          </button>
+        </p>
+      )}
+      {longo && (
+        <p className="mensagem-erro" role="alert">
+          Muitos loads: desmarque tanques ou use Digitar à mão.
+        </p>
+      )}
+      {modoRevisao && (
+        <div className="campo campo-escolha" role="group" aria-label="Tanques da revisão">
+          Tanques da revisão
+          <div className="chips-tanques">
+            {lista.map((t) => (
+              <button
+                key={t.codigo}
+                type="button"
+                className="botao-secundario botao-tipo"
+                style={corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : undefined}
+                title={t.destino ?? undefined}
+                aria-pressed={!desmarcados.includes(t.codigo)}
+                aria-label={`Tanque ${t.codigo}`}
+                onClick={() => setDesmarcados(desmarcados.includes(t.codigo) ? desmarcados.filter((c) => c !== t.codigo) : [...desmarcados, t.codigo])}
+              >
+                {t.codigo} · item {t.item ?? "?"} · load {t.loads.join("/") || "?"}
+              </button>
+            ))}
+            <button type="button" className="botao-secundario" onClick={() => setAMao(true)}>
+              Digitar à mão
+            </button>
+          </div>
+        </div>
+      )}
       <div className="linha-formulario">
         <label className="campo campo-largo">
           Load
-          <input required maxLength={60} value={campos.load} placeholder="43783 ou 43783, 43784" onChange={(e) => mudar({ load: e.target.value })} />
+          <input
+            required
+            maxLength={60}
+            readOnly={modoRevisao}
+            title={modoRevisao ? loadsRev : campos.load}
+            value={modoRevisao ? loadsRev : campos.load}
+            placeholder="43783 ou 43783, 43784"
+            onChange={(e) => mudar({ load: e.target.value })}
+          />
         </label>
         <label className="campo campo-largo">
           Item
-          <input required maxLength={60} value={campos.item} placeholder="um por load ou um só" onChange={(e) => mudar({ item: e.target.value })} />
+          <input
+            required
+            maxLength={60}
+            readOnly={modoRevisao}
+            title={modoRevisao ? itensRev : campos.item}
+            value={modoRevisao ? itensRev : campos.item}
+            placeholder="um por load ou um só"
+            onChange={(e) => mudar({ item: e.target.value })}
+          />
         </label>
       </div>
-      <div className="linha-formulario">
-        <label className="campo campo-largo">
-          Amostras
-          <input required maxLength={200} value={campos.amostras} placeholder="1-5 (A1 a A5)" onChange={(e) => mudar({ amostras: e.target.value })} />
-        </label>
+      <div className="linha-formulario linha-fase">
+        {modoRevisao ? (
+          <div className="campo campo-escolha" role="group" aria-label="Amostras">
+            Amostras
+            <div className="botoes-de-escolha">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={numeros.includes(n) ? "botao botao-principal" : "botao-secundario"}
+                  aria-pressed={numeros.includes(n)}
+                  aria-label={`Amostra A${n}`}
+                  onClick={() => (setNumeros(numeros.includes(n) ? numeros.filter((x) => x !== n) : [...numeros, n]), g.voltar())}
+                >
+                  A{n}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <label className="campo campo-largo">
+            Amostras
+            <input required maxLength={200} value={campos.amostras} placeholder="1-5 (A1 a A5)" onChange={(e) => mudar({ amostras: e.target.value })} />
+          </label>
+        )}
         <label className="campo">
           Data
           <CampoData required max={hojeEmSaoPaulo()} value={campos.data} onChange={(e) => mudar({ data: e.target.value })} />
         </label>
       </div>
       {!g.previa && (
-        <button type="submit" className="botao botao-principal" disabled={g.enviando}>
+        <button type="submit" className="botao botao-principal" disabled={g.enviando || !pronto}>
           Revisar
         </button>
       )}

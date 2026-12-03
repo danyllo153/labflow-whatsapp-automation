@@ -13,6 +13,7 @@ from labflow_api.rotas_admin import e_lite, roteador as roteador_admin
 from labflow_api.rotas_admin_turnos import roteador as roteador_admin_turnos
 from labflow_api.rotas_analise_recebimento import roteador as roteador_analise_recebimento
 from labflow_api.rotas_apps_analise import roteador as roteador_apps_analise
+from labflow_api.rotas_desvios_analise import roteador as roteador_desvios_analise
 from labflow_api.rotas_desvios_historico import roteador as roteador_desvios_historico
 from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
@@ -37,6 +38,7 @@ from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_destinos import roteador as roteador_destinos
 from labflow_api.rotas_email_relatorio import roteador as roteador_email_relatorio
+from labflow_api.rotas_fabrica_apelidos import roteador as roteador_fabrica_apelidos
 from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
 from labflow_api.rotas_navios import roteador as roteador_navios
@@ -106,6 +108,7 @@ app.include_router(roteador_admin)
 app.include_router(roteador_admin_turnos)
 app.include_router(roteador_coletas)
 app.include_router(roteador_busca)  # rastreio do topo: load, tanque, navio e arquivo
+app.include_router(roteador_desvios_analise)  # Desvio em análise digitado (139): /paginas/desvios-analise
 app.include_router(roteador_desvios_historico)  # antes das páginas: /paginas/desvios-historico
 app.include_router(roteador_paginas)
 app.include_router(roteador_paginas_nfc)
@@ -149,5 +152,6 @@ app.include_router(roteador_destinos)  # cadastro de Destinos dos navios (133); 
 app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_navio_anexos)  # Navios: aba Anexos da viagem (N14, 132)
 app.include_router(roteador_navios_revisao)  # Navios: viagens, revisoes, montagem, pagina do navio e planta (N06/N07/N15)
+app.include_router(roteador_fabrica_apelidos)  # apelidos de fábrica aprendidos na importação (140)
 app.include_router(roteador_email_relatorio)  # Destinatários e .eml do Relatório do dia (129)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz

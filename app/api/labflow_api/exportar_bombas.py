@@ -7,6 +7,7 @@ aba, com uma linha em branco entre eles. O arquivo sai pronto para o "Importar p
 O padrão é gerado aqui (nenhum arquivo do laboratório faz parte do repositório).
 """
 
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
@@ -21,6 +22,9 @@ _FINA = Side(style="thin")
 _BORDA = Border(left=_FINA, right=_FINA, top=_FINA, bottom=_FINA)
 _BRANCO = PatternFill("solid", fgColor="FFFFFF")
 _TITULO = PatternFill("solid", fgColor="548235")  # o verde do título da planilha do laboratório
+_AMARELO = PatternFill("solid", fgColor="FFEB9C")  # atenção (alerta): chegou na faixa de atenção
+_VERMELHO = PatternFill("solid", fgColor="FFC7CE")  # passou do limite (ação)
+_COR = {"alerta": _AMARELO, "acao": _VERMELHO}  # "ok", "sem_limite" e "pendente" ficam sem cor
 _CENTRO = Alignment(horizontal="center", vertical="center")
 _CENTRO_QUEBRA = Alignment(horizontal="center", vertical="center", wrap_text=True)
 LARGURAS = {"A": 8.43, "B": 17.57, "C": 10.71, "D": 17.43, "E": 13, "F": 13, "G": 13}
@@ -49,7 +53,11 @@ def _celula(ws, linha: int, coluna: int, valor=None, negrito=False, alinhamento=
     return c
 
 
-def _bloco(ws, mes: str, dia: date, linhas: list[Linha], topo: int) -> int:
+# (swab, parametro "ct"/"bl", dia, valor, sinal) -> "ok" | "alerta" | "acao" | "sem_limite"...; None = sem cores
+Classificador = Callable[[bool, str, date, Decimal | None, str | None], str]
+
+
+def _bloco(ws, mes: str, dia: date, linhas: list[Linha], topo: int, classificar: Classificador | None = None) -> int:
     """Escreve um bloco a partir da linha `topo` e devolve a próxima linha livre (já com a linha em branco de separação)."""
     ws.merge_cells(start_row=topo, start_column=2, end_row=topo + 1, end_column=6)
     for r in (topo, topo + 1):
@@ -73,14 +81,16 @@ def _bloco(ws, mes: str, dia: date, linhas: list[Linha], topo: int) -> int:
     for bomba, swab, ct, s_ct, b72, s_72, b120, s_120 in sorted(linhas, key=lambda x: x[0]):
         _celula(ws, r, 2, f"BOMBA {bomba}", negrito=True)
         _celula(ws, r, 3, dia, formato="dd/mm/yy")
-        for coluna, (n, s) in enumerate(((ct, s_ct), (b72, s_72), (b120, s_120)), start=4):
-            _celula(ws, r, coluna, _valor(n, s), preenchimento=_BRANCO)
-        _celula(ws, r, 7, "SWAB" if swab else None, preenchimento=_BRANCO)
+        for coluna, (n, s, parametro) in enumerate(((ct, s_ct, "ct"), (b72, s_72, "bl"), (b120, s_120, "bl")), start=4):
+            situacao = classificar(swab, parametro, dia, n, s) if classificar and n is not None else "ok"
+            _celula(ws, r, coluna, _valor(n, s), preenchimento=_COR.get(situacao, _BRANCO))
+        if swab:  # a marca SWAB fica fora da tabela: sem borda, para não aparecer uma coluna vazia com contorno
+            ws.cell(r, 7, "SWAB").alignment = _CENTRO
         r += 1
     return r + 1
 
 
-def gerar(coletas: dict[date, list[Linha]]) -> bytes:
+def gerar(coletas: dict[date, list[Linha]], classificar: Classificador | None = None) -> bytes:
     """`coletas`: dia -> bombas desse dia. Uma aba por mês, a mais nova primeiro; com mais de um ano, a aba leva o ano no nome."""
     livro = Workbook()
     livro.remove(livro.active)
@@ -96,7 +106,7 @@ def gerar(coletas: dict[date, list[Linha]]) -> bytes:
             ws.column_dimensions[letra].width = largura
         topo = 2
         for dia in sorted(por_mes[(ano, mes)]):
-            topo = _bloco(ws, nome, dia, por_mes[(ano, mes)][dia], topo)
+            topo = _bloco(ws, nome, dia, por_mes[(ano, mes)][dia], topo, classificar)
     if not livro.sheetnames:
         livro.create_sheet("BOMBAS")
     _autor(livro)

@@ -110,25 +110,116 @@ function dadosDoCartao(c: Caixa, comTipo: boolean): DadosDoCartao {
   return { ...base, quantidade: c.itens, unidade: c.itens === 1 ? "load" : "loads" };
 }
 
-function GradeDeCaixas({ caixas, escolhida, aoEscolher, comTipo }: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void; comTipo?: boolean }) {
+/** A seleção de várias caixas (descarte em lote): só as vencidas se marcam; o cartão e a caixinha fazem a mesma coisa. */
+export interface Selecao {
+  ativa: boolean;
+  marcadas: Set<string>;
+  alternar: (c: Caixa) => void;
+}
+
+export const chaveDaCaixa = (c: Pick<Caixa, "tipo" | "numero">) => `${c.tipo}-${c.numero}`;
+
+function GradeDeCaixas({
+  caixas, escolhida, aoEscolher, comTipo, selecao,
+}: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void; comTipo?: boolean; selecao?: Selecao }) {
   return (
     <ul className="grade-caixas" aria-label="Caixas">
-      {caixas.map((c) => (
-        <li key={`${c.tipo}-${c.numero}`}>
-          <CartaoDeCaixa
-            dados={dadosDoCartao(c, !!comTipo)}
-            pressionado={escolhida?.tipo === c.tipo && escolhida.numero === c.numero}
-            rotuloAcessivel={`Caixa ${c.numero}, ${NOME_DO_TIPO[c.tipo]}, ${c.situacao}`}
-            aoClicar={() => aoEscolher(c)}
-          />
-        </li>
-      ))}
+      {caixas.map((c) => {
+        const marcavel = !!selecao?.ativa && c.situacao === "Vencida";
+        const marcada = !!selecao?.marcadas.has(chaveDaCaixa(c));
+        return (
+          <li key={chaveDaCaixa(c)} className={marcavel ? (marcada ? "caixa-marcavel caixa-marcada" : "caixa-marcavel") : undefined}>
+            <CartaoDeCaixa
+              dados={dadosDoCartao(c, !!comTipo)}
+              pressionado={marcavel ? marcada : escolhida?.tipo === c.tipo && escolhida.numero === c.numero}
+              rotuloAcessivel={`Caixa ${c.numero}, ${NOME_DO_TIPO[c.tipo]}, ${c.situacao}`}
+              aoClicar={() => (selecao?.ativa ? (marcavel ? selecao.alternar(c) : undefined) : aoEscolher(c))}
+            />
+            {marcavel && (
+              <input type="checkbox" className="caixa-marcar" checked={marcada} onChange={() => selecao?.alternar(c)} aria-label={`Marcar a caixa ${c.numero} (${NOME_DO_TIPO[c.tipo]})`} />
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
+/** A barra do descarte em lote: Selecionar várias, Marcar todas / Desmarcar, o contador e Descartar (N) e liberar, com confirmação.
+ * Faz o mesmo que o descarte de uma caixa só, mas numa transação única: se uma recusar, nenhuma é descartada e o motivo aparece. */
+export function BarraDeLote({
+  vencidas, selecao, aoLigar, aoMarcarTodas, aoLimpar, aoConcluir,
+}: {
+  vencidas: Caixa[];
+  selecao: Selecao;
+  aoLigar: (ligar: boolean) => void;
+  aoMarcarTodas: () => void;
+  aoLimpar: () => void;
+  aoConcluir: () => void;
+}) {
+  const [confirmando, setConfirmando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [feito, setFeito] = useState("");
+  const n = selecao.marcadas.size;
+
+  async function descartar() {
+    setEnviando(true);
+    setErro("");
+    try {
+      const caixas = vencidas.filter((c) => selecao.marcadas.has(chaveDaCaixa(c))).map((c) => ({ tipo: c.tipo, numero: c.numero }));
+      const g = await enviarJson<{ texto: string }>("/arquivo/descartar-lote", { caixas, previa: false });
+      setFeito(g.texto);
+      setConfirmando(false);
+      aoLimpar();
+      aoLigar(false);
+      aoConcluir();
+    } catch (e) {
+      setErro(mensagem(e, "Não foi possível descartar. Nada foi descartado."));
+      setConfirmando(false);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  if (!selecao.ativa) {
+    return (
+      <div className="barra-lote">
+        {vencidas.length > 0 && (
+          <button type="button" className="botao-secundario" onClick={() => (setFeito(""), setErro(""), aoLigar(true))}>
+            Selecionar várias
+          </button>
+        )}
+        {feito && <p className="texto-secundario" role="status">{feito}</p>}
+        {erro && <p className="mensagem-erro" role="alert">{erro}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="barra-lote" role="group" aria-label="Descarte em lote">
+      <button type="button" className="botao-secundario" onClick={aoMarcarTodas} disabled={enviando}>Marcar todas</button>
+      <button type="button" className="botao-secundario" onClick={aoLimpar} disabled={enviando || n === 0}>Desmarcar</button>
+      <span className="texto-secundario" role="status" aria-live="polite">{n} {n === 1 ? "selecionada" : "selecionadas"}</span>
+      <button type="button" className="botao" disabled={enviando || n === 0} onClick={() => setConfirmando(true)}>
+        Descartar ({n}) e liberar
+      </button>
+      <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => (aoLimpar(), setConfirmando(false), aoLigar(false))}>
+        Cancelar
+      </button>
+      {confirmando && (
+        <div className="barra-lote-confirma" role="alertdialog" aria-label="Confirmar o descarte em lote">
+          <p>{n} {n === 1 ? "caixa será descartada e ficará livre" : "caixas serão descartadas e ficarão livres"}.</p>
+          <button type="button" className="botao" disabled={enviando} onClick={() => void descartar()}>Confirmar descarte</button>
+          <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => setConfirmando(false)}>Voltar</button>
+        </div>
+      )}
+      {erro && <p className="mensagem-erro" role="alert">{erro}</p>}
+    </div>
+  );
+}
+
 /** Navios: uma seção por faixa (família), com o título da faixa e as caixas dela. */
-function SecoesDeNavios({ caixas, escolhida, aoEscolher }: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void }) {
+function SecoesDeNavios({ caixas, escolhida, aoEscolher, selecao }: { caixas: Caixa[]; escolhida: Caixa | null; aoEscolher: (c: Caixa) => void; selecao?: Selecao }) {
   const faixas = new Map<string, Caixa[]>();
   for (const c of caixas) faixas.set(c.familia ?? "Sem faixa", [...(faixas.get(c.familia ?? "Sem faixa") ?? []), c]);
   return (
@@ -144,7 +235,7 @@ function SecoesDeNavios({ caixas, escolhida, aoEscolher }: { caixas: Caixa[]; es
                 caixas {Math.min(...numeros)} a {Math.max(...numeros)} · {ocupadas} ocupada(s), {lista.length - ocupadas} livre(s)
               </small>
             </h3>
-            <GradeDeCaixas caixas={lista} escolhida={escolhida} aoEscolher={aoEscolher} />
+            <GradeDeCaixas caixas={lista} escolhida={escolhida} aoEscolher={aoEscolher} selecao={selecao} />
           </section>
         );
       })}
@@ -158,6 +249,8 @@ export default function ArquivoDeContraAmostras() {
   const [erro, setErro] = useState("");
   const [aba, setAba] = useState<Aba>("vencidas");
   const [escolhida, setEscolhida] = useState<Caixa | null>(null);
+  const [selecionando, setSelecionando] = useState(false);
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     try {
@@ -184,6 +277,18 @@ export default function ArquivoDeContraAmostras() {
     setEscolhida(c);
   };
   const pode = !!dados?.pode_gravar && !!pessoa?.pode.includes("registrar_analise");
+  const podeDescartar = !!pessoa?.pode.includes("ver_paginas"); // descartar vale para qualquer logado (app sem níveis)
+  const vencidasDaAba = daAba.filter((c) => c.situacao === "Vencida");
+  const selecao: Selecao = {
+    ativa: selecionando,
+    marcadas,
+    alternar: (c) =>
+      setMarcadas((antes) => {
+        const novo = new Set(antes);
+        if (!novo.delete(chaveDaCaixa(c))) novo.add(chaveDaCaixa(c));
+        return novo;
+      }),
+  };
 
   return (
     <section className="pagina-arquivo">
@@ -216,6 +321,8 @@ export default function ArquivoDeContraAmostras() {
             irPara={(a) => {
               setAba(a as Aba);
               setEscolhida(null);
+              setSelecionando(false);
+              setMarcadas(new Set());
             }}
           />
           {aba === "recebimento" && (
@@ -229,18 +336,28 @@ export default function ArquivoDeContraAmostras() {
               <LaudoEsterilizacao versao={0} config={LAUDO_CONTRA_EMBARQUE} />
             </>
           )}
-          {escolhida?.tipo === "tanque" && <BagsDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
-          {escolhida && escolhida.tipo !== "tanque" && <ConteudoDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida?.tipo === "tanque" && <BagsDaCaixa caixa={escolhida} pode={pode} podeDescartar={podeDescartar} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida && escolhida.tipo !== "tanque" && <ConteudoDaCaixa caixa={escolhida} pode={pode} podeDescartar={podeDescartar} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
           {aba === "faixas" && <ConfigurarFaixas aoMudar={() => void carregar()} />}
           {aba !== "laudo" && aba !== "faixas" && (
             <>
+              {podeDescartar && (
+                <BarraDeLote
+                  vencidas={vencidasDaAba}
+                  selecao={selecao}
+                  aoLigar={(l) => (setSelecionando(l), l && setEscolhida(null))}
+                  aoMarcarTodas={() => setMarcadas(new Set(vencidasDaAba.map(chaveDaCaixa)))}
+                  aoLimpar={() => setMarcadas(new Set())}
+                  aoConcluir={() => void carregar()}
+                />
+              )}
               {daAba.length > 0 && <LegendaDeCaixas itens={daAba.map((c) => ({ estado: estadoDaCaixa(c), descarte: c.descarte_em }))} />}
               {daAba.length === 0 ? (
                 <p className="texto-secundario">{aba === "vencidas" ? "Nada vencido: nenhuma caixa para descartar." : "Nenhuma caixa cadastrada."}</p>
               ) : aba === "navio" ? (
-                <SecoesDeNavios caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} />
+                <SecoesDeNavios caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} selecao={selecao} />
               ) : (
-                <GradeDeCaixas caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} comTipo={aba === "vencidas"} />
+                <GradeDeCaixas caixas={daAba} escolhida={escolhida} aoEscolher={setEscolhida} comTipo={aba === "vencidas"} selecao={selecao} />
               )}
             </>
           )}
@@ -250,7 +367,7 @@ export default function ArquivoDeContraAmostras() {
   );
 }
 
-function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pode: boolean; aoFechar: () => void; aoMudar: () => void }) {
+function ConteudoDaCaixa({ caixa, pode, podeDescartar, aoFechar, aoMudar }: { caixa: Caixa; pode: boolean; podeDescartar: boolean; aoFechar: () => void; aoMudar: () => void }) {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [historico, setHistorico] = useState(false);
   const [erro, setErro] = useState("");
@@ -448,7 +565,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
             Marcar tudo como arquivado
           </button>
         )}
-        {pode && caixa.situacao === "Vencida" && !g.previa && (
+        {podeDescartar && caixa.situacao === "Vencida" && !g.previa && (
           <button type="button" className="botao botao-principal" disabled={g.enviando} onClick={() => void g.ver({ tipo: caixa.tipo, numero: caixa.numero })}>
             Descartar o que venceu
           </button>
@@ -475,7 +592,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
         </button>
       </div>
       <PreviaDaGravacao g={g} titulo="Descartar" />
-      {caixa.tipo !== "tanque" && <AcoesDeDescarte tipo={caixa.tipo} numero={caixa.numero} ocupada={caixa.situacao !== "Disponível"} pode={pode} aoMudar={recarregarCaixa} />}
+      {caixa.tipo !== "tanque" && <AcoesDeDescarte tipo={caixa.tipo} numero={caixa.numero} ocupada={caixa.situacao !== "Disponível"} pode={pode} podeDescartar={podeDescartar} aoMudar={recarregarCaixa} />}
     </article>
   );
 }

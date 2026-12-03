@@ -24,20 +24,22 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 
 .planta-area { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 @media (max-width: 800px) { .planta-area { grid-template-columns: 1fr; } }
-.planta-casco { border: 2px solid var(--borda); border-radius: 40px 40px 14px 14px; padding: 12px 16px 16px; max-width: 460px; margin: 0 auto; background: var(--cartao); }
+.planta-casco { border: 2px solid var(--borda); border-radius: 40px 40px 14px 14px; padding: 12px 16px 16px; max-width: 540px; margin: 0 auto; background: var(--cartao); }
 .planta-proa { text-align: center; margin: 0 0 6px; }
 .planta-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .planta-central { grid-column: 1 / -1; display: flex; justify-content: center; }
-.planta-central .planta-caixa { width: 50%; }
+.planta-central .planta-caixa { width: 60%; }
 .planta-caixa { width: 100%; min-height: 56px; border: 3px solid var(--borda); border-radius: 8px; background: var(--fundo); color: var(--texto); cursor: pointer; padding: 4px; font: inherit; }
 .planta-caixa.planta-aberta { box-shadow: 0 0 0 3px var(--acao); }
-.planta-texto { display: grid; gap: 1px; background: var(--cartao); color: var(--texto); border-radius: 5px; padding: 3px 6px; font-size: 0.85rem; }
+.planta-texto { display: grid; gap: 2px; text-align: left; background: var(--cartao); color: var(--texto); border-radius: 5px; padding: 3px 6px; font-size: 0.8rem; line-height: 1.25; }
+.planta-par { display: flex; justify-content: space-between; gap: 8px; min-height: 1.25em; }
+.planta-destino { padding: 0 4px; border-radius: 3px; }
 .planta-empty { background: #b9bec5; border-style: dashed; }
 .planta-fora .planta-texto { text-decoration: line-through; }
 .planta-fora { opacity: 0.65; }
 .planta-vazio { min-height: 56px; }
 .planta-livre { position: relative; min-height: 420px; }
-.planta-posicionada { position: absolute; width: 120px; }
+.planta-posicionada { position: absolute; }
 .planta-legenda { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
 .planta-painel h3 { margin-top: 0; }
 .planta-dados { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 8px; }
@@ -67,3 +69,42 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 :root .lista-marcavel li > .botoes-previa { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 :root .lista-marcavel li > .botoes-previa .botao { margin: 0; min-width: 0; white-space: nowrap; }
 :root .lista-marcavel li > span:first-child { min-width: 0; }
+
+/* Registrar do embarque: Linha | Fase lado a lado, topos alinhados; tanques da revisão como chips que quebram linha */
+:root .conteudo .linha-formulario.linha-fase { align-items: start; }
+.chips-tanques { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
+
+/* planta do PDF: o casco cresce para conter todas as caixas (tamanho vem do cálculo), com rolagem se a tela for estreita */
+.planta-rolagem { overflow-x: auto; }
+:root .planta-casco.planta-casco-livre { width: max-content; max-width: none; }
+.planta-livre { min-height: 0; }
+.planta-posicionada { box-sizing: border-box; }
+.planta-posicionada .planta-caixa { height: 100%; min-height: 0; overflow: hidden; }
+
+/* botão Voltar no topo do conteúdo (só no computador) */
+.barra-voltar { margin: 0 0 8px; }
+.botao-voltar { padding: 4px 12px; min-height: 0; font-size: 0.9rem; }
+@media (max-width: 800px) { .barra-voltar { display: none; } }
+
+/* Alinhamento (03/12): regra única para formulários com seletor de navio. O navio e a viagem viram células da própria grade
+   (antes o seletor era uma caixa de duas linhas, e Data/Hora ficavam mais baixas que a Viagem). Campo curto (data, hora) tem largura
+   fixa igual; rótulo em cima; base dos campos alinhada; botão de ação no fim da linha. */
+:root .conteudo .linha-formulario.linha-formulario > .seletor-navio-viagem { display: contents; }
+:root .conteudo .linha-formulario.linha-formulario > .seletor-navio-viagem > .mensagem-erro { grid-column: 1 / -1; }
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) {
+  grid-template-columns: minmax(200px, 1.5fr) minmax(170px, 1fr) 150px 130px;
+  align-items: end;
+  max-width: 880px;
+}
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) > .campo-hora { width: auto; }
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) > .campo:not(.campo-hora):not(.campo-escolha) { grid-column: span 2; }
+:root .conteudo .linha-formulario.linha-formulario > .campo-hora input { max-width: none; width: 100%; }
+:root .conteudo .linha-formulario.linha-formulario > .campo { display: flex; flex-direction: column; justify-content: flex-end; }
+:root .conteudo .linha-formulario.linha-formulario > .botao,
+:root .conteudo .linha-formulario.linha-formulario > .botao-secundario { align-self: end; }
+
+/* Navios menos cinza (03/12): o destino aparece com a cor do cadastro, discreto (bolinha ou faixa lateral; o fundo não é pintado) */
+.destino-colorido { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 4px solid transparent; }
+.destino-colorido .amostra-cor { margin: 0 4px 0 0; }
+
+.bloco-revisao { margin: 0 0 16px; }

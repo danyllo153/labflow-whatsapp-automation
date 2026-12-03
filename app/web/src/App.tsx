@@ -9,6 +9,7 @@ import ArquivoDeContraAmostras from "./paginas/Arquivo";
 import ColetasExcluidas from "./paginas/admin/ColetasExcluidas";
 import Lixeira from "./paginas/Lixeira";
 import EmailDestinatarios from "./paginas/admin/EmailDestinatarios";
+import FabricaApelidos from "./paginas/admin/FabricaApelidos";
 import Destinos from "./paginas/navios/Destinos";
 import LimitesDoAdmin from "./paginas/admin/Limites";
 import Navios from "./paginas/Navios";
@@ -169,6 +170,7 @@ export default function App() {
         <Route path="/admin/lixeira" element={<Lixeira />} />
         <Route path="/admin/limites" element={<LimitesDoAdmin />} />
         <Route path="/admin/email-destinatarios" element={<EmailDestinatarios />} />
+        <Route path="/admin/fabrica-apelidos" element={<FabricaApelidos />} />
         <Route path="/navios/destinos" element={<Destinos />} />
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
