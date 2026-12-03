@@ -217,7 +217,7 @@ def descartar_manual(
 
 @roteador.post("/reabrir", response_model=Gravacao)
 def reabrir(
-    pedido: DescarteManual, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    pedido: DescarteManual, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     """Desfaz o último descarte da caixa (ou da bag): ela volta como estava, desde que continue livre."""
     r = _chamar(con, "SELECT arquivo_reabrir(%s, %s, %s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.numero, pedido.id, pedido.previa))

@@ -221,3 +221,5 @@ def test_qualquer_usuario_descarta_individual_e_em_lote(cliente, logado, hoje, c
         assert cliente.get(f"/arquivo/recebimento/{n}").json()["caixa"]["situacao"] == "Disponível"
     r = cliente.post("/arquivo/descartar-manual", json={"tipo": "recebimento", "numero": 148, "previa": True})
     assert r.status_code == 422 and "já está livre" in r.json()["detail"]  # a recusa é da caixa, não do cargo
+    r = cliente.post("/arquivo/reabrir", json={"tipo": "recebimento", "numero": 148, "previa": True})
+    assert r.status_code != 403, r.text  # desfazer o descarte também vale para qualquer logado
