@@ -132,7 +132,7 @@ class PessoasAtivas(BaseModel):
 
 @roteador.get("/pessoas-ativas", response_model=PessoasAtivas)
 def pessoas_ativas(
-    pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> PessoasAtivas:
     """As pessoas ativas do app, para o "Quem fez" dos lançamentos (a pessoa logada já vem escolhida na tela)."""
     from labflow_api.responsavel import PESSOAS_SQL

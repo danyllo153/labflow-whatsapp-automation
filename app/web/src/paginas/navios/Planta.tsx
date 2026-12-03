@@ -36,6 +36,51 @@ interface Dados {
   avisos: string[];
 }
 
+/** Medidas (px) das caixas da planta vinda do PDF e o espaço mínimo entre elas. */
+export const CAIXA_L = 130;
+export const CAIXA_A = 64;
+export const FOLGA = 10;
+export const MARGEM = 12;
+const LARGURA_BASE = 520;
+
+export interface PosicaoPdf {
+  indice: number;
+  x: number;
+  y: number;
+}
+export interface Posicionada {
+  indice: number;
+  left: number;
+  top: number;
+}
+
+/**
+ * Posições em pixels a partir das coordenadas (0 a 1) do PDF: espalha pela largura base, empurra para baixo toda caixa que encostaria
+ * em outra (espaçamento mínimo FOLGA) e devolve o tamanho do casco, que cresce para conter todas as caixas.
+ */
+export function posicionarPdf(pdf: PosicaoPdf[]): { itens: Posicionada[]; largura: number; altura: number } {
+  const ordem = [...pdf].sort((a, b) => a.y - b.y || a.x - b.x);
+  const itens: Posicionada[] = [];
+  const clamp = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  for (const p of ordem) {
+    const cand: Posicionada = {
+      indice: p.indice,
+      left: MARGEM + clamp(p.x) * (LARGURA_BASE - CAIXA_L),
+      top: MARGEM + clamp(p.y) * 400,
+    };
+    // só empurra para baixo (nunca para cima): cada volta sobe o topo, então termina; o teto é só segurança
+    for (let volta = 0; volta < 5000; volta++) {
+      const o = itens.find((x) => Math.abs(x.left - cand.left) < CAIXA_L + FOLGA - 0.01 && Math.abs(x.top - cand.top) < CAIXA_A + FOLGA - 0.01);
+      if (!o) break;
+      cand.top = Math.max(cand.top, o.top + CAIXA_A + FOLGA);
+    }
+    itens.push(cand);
+  }
+  const largura = Math.max(LARGURA_BASE, ...itens.map((i) => i.left + CAIXA_L)) + MARGEM;
+  const altura = Math.max(0, ...itens.map((i) => i.top + CAIXA_A)) + MARGEM;
+  return { itens, largura, altura };
+}
+
 export default function Planta({ viagemId }: { viagemId: number }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [aberto, setAberto] = useState<number | null>(null);
@@ -91,7 +136,8 @@ export default function Planta({ viagemId }: { viagemId: number }) {
             {a}
           </p>
         ))}
-        <div className="planta-casco" aria-label="Planta do navio, proa em cima">
+        <div className="planta-rolagem">
+        <div className={`planta-casco${dados.modo === "pdf" ? " planta-casco-livre" : ""}`} aria-label="Planta do navio, proa em cima">
           <p className="texto-secundario planta-proa">Proa</p>
           {dados.modo === "grade" ? (
             dados.linhas.map((l, n) => (
@@ -107,14 +153,20 @@ export default function Planta({ viagemId }: { viagemId: number }) {
               </div>
             ))
           ) : (
-            <div className="planta-livre">
-              {dados.pdf.map((p) => (
-                <div key={p.indice} className="planta-posicionada" style={{ left: `${p.x * 92}%`, top: `${p.y * 92}%` }}>
-                  {caixa(p.indice)}
+            (() => {
+              const lay = posicionarPdf(dados.pdf);
+              return (
+                <div className="planta-livre" style={{ width: lay.largura, height: lay.altura }}>
+                  {lay.itens.map((p) => (
+                    <div key={p.indice} className="planta-posicionada" style={{ left: p.left, top: p.top, width: CAIXA_L, height: CAIXA_A }}>
+                      {caixa(p.indice)}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()
           )}
+        </div>
         </div>
         <ul className="planta-legenda" aria-label="Legenda">
           {dados.lotes.map((l) => (

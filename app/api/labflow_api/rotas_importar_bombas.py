@@ -20,6 +20,7 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import resposta_xlsx
 from labflow_api.importar_resultados import ArquivoRecusado
 from labflow_api.permissoes import exigir
+from labflow_api.rotas_fcoj_micro import classificar, limite_em, limites_da_analise
 from labflow_api.rotas_importar_resultados import _corpo, _hoje
 from labflow_api.rotas_paginas import _barrar_coletor
 from labflow_api.rotas_turno import FUSO
@@ -268,4 +269,10 @@ def exportar(
         (de, de, ate, ate),
     ).fetchall():
         coletas.setdefault(dia, []).append((bomba, swab, c, sc, b72, s72, b120, s120))
-    return resposta_xlsx(exportar_bombas.gerar(coletas), "bombas")
+    h_t, h_s = limites_da_analise(con, "tanquinho"), limites_da_analise(con, "swab_srk")
+
+    def situacao(swab: bool, parametro: str, dia, valor, sinal) -> str:  # os limites que valiam no dia da coleta (Swab: os do Swab SRK)
+        hist = h_s if swab else h_t
+        return classificar(valor, limite_em(hist, parametro, "alerta", dia), limite_em(hist, parametro, "acao", dia), sinal)
+
+    return resposta_xlsx(exportar_bombas.gerar(coletas, situacao), "bombas")
