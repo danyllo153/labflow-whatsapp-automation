@@ -4564,3 +4564,8 @@ h2 {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+.subtitulo-lista {
+  margin: 10px 0 4px;
+  font-size: 1em;
+}

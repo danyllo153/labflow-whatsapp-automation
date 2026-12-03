@@ -254,8 +254,10 @@ function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtivid
       )}
       {!dados && !erro && <p className="carregando">Carregando...</p>}
       {dados && !mostrar && <p className="texto-secundario vazio-tabela">Nada herdado: o turno anterior fechou tudo.</p>}
-      {dados && mostrar && (
-        <ul className="lista-tarefas">
+      {dados && (pendencias.length > 0 || recentes.length > 0) && (
+        <>
+          <h3 className="subtitulo-lista">Pendências herdadas ({pendencias.length})</h3>
+          <ul className="lista-tarefas">
           {pendencias.map((p) => (
             <li key={`p-${p.id}`}>
               <label>
@@ -286,6 +288,13 @@ function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtivid
               </label>
             </li>
           ))}
+          </ul>
+        </>
+      )}
+      {dados && (dados.recados.length > 0 || dados.herdadas.length > 0) && (
+        <>
+          <h3 className="subtitulo-lista">Não feitas do turno anterior ({dados.recados.length + dados.herdadas.length})</h3>
+          <ul className="lista-tarefas">
           {dados.recados.map((r) => (
             <li key={`r-${r.texto}`}>
               <label>
@@ -319,7 +328,8 @@ function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtivid
               </label>
             </li>
           ))}
-        </ul>
+          </ul>
+        </>
       )}
     </section>
   );

@@ -5,7 +5,7 @@ import { enviarJson, lerJson } from "../api";
 /**
  * "Para fazer agora" (07 §3; APP-023): as atividades fixas do turno, cada uma com a caixa de Feito (grava quem e quando;
  * desde 25/10, APP-065, sem o botão Não feito). O que ninguém marcar até o fim do turno passa como não feito para o
- * turno seguinte, em "Pendências herdadas".
+ * turno seguinte, em "Não feitas do turno anterior".
  */
 
 export interface AtividadeDoTurno {
@@ -183,8 +183,8 @@ export default function AtividadesDoTurno() {
       )}
 
       {(dados.herdadas.length > 0 || dados.recados.length > 0) && (
-        <div className="herdadas" role="group" aria-label="Pendências herdadas">
-          <h3>Pendências herdadas</h3>
+        <div className="herdadas" role="group" aria-label="Não feitas do turno anterior">
+          <h3>Não feitas do turno anterior ({dados.herdadas.length + dados.recados.length})</h3>
           <ul className="lista-atividades">
             {dados.recados.map((r) => (
               <li key={r.texto}>

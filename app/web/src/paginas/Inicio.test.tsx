@@ -118,6 +118,8 @@ describe("Início no modelo StarAdmin (26/10)", () => {
       "PUT /turno/pendencias/7/resolver": () => ({ status: 200, corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [] } }),
     });
     const cartao = await screen.findByRole("region", { name: "Do turno anterior" });
+    expect(within(cartao).getByRole("heading", { level: 3 })).toHaveTextContent("Pendências herdadas (1)");
+    expect(cartao).not.toHaveTextContent("Não feitas do turno anterior");
     expect(cartao).toHaveTextContent("herdada do turno Manha de 22/10");
     expect(within(cartao).getByRole("link", { name: "Ver no Turno" })).toHaveAttribute("href", "/turno");
     await userEvent.click(within(cartao).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
