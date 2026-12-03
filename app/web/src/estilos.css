@@ -4549,6 +4549,16 @@ h2 {
   border-bottom: 1px solid var(--linha-suave);
 }
 
+.registros-turno .linha-do-tempo .texto-registro,
+.pendencias-proximo-turno .linha-do-tempo .texto-registro {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pendencia-resolvida {
+  opacity: 0.75;
+}
+
 .pendencias-proximo-turno .hora-registro {
   font-weight: 600;
   font-variant-numeric: tabular-nums;

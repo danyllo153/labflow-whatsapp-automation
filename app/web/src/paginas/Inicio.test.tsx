@@ -111,18 +111,18 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     await vi.waitFor(() => expect(within(cartao).queryByText("Calibração")).not.toBeInTheDocument());
   });
 
-  it("do turno anterior: a pendencia herdada aparece com o selo e um link para marcar no Turno", async () => {
-    abrir(undefined, {
-      "GET /turno/atividades": () => ({
-        status: 200,
-        corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [{ id: 7, texto: "Preparar OSA e plaquear", turno: "Manha", dia: "2026-10-22", quem: "Ana Souza" }] },
-      }),
+  it("do turno anterior: a pendencia herdada tem caixinha que resolve na hora e link para o Turno", async () => {
+    const itemPend = { id: 7, texto: "Preparar OSA e plaquear", turno: "Manha", dia: "2026-10-22", quem: "Ana Souza" };
+    const api = abrir(undefined, {
+      "GET /turno/atividades": () => ({ status: 200, corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [itemPend] } }),
+      "PUT /turno/pendencias/7/resolver": () => ({ status: 200, corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [] } }),
     });
     const cartao = await screen.findByRole("region", { name: "Do turno anterior" });
-    expect(await within(cartao).findByText(/Preparar OSA e plaquear/)).toBeInTheDocument();
     expect(cartao).toHaveTextContent("herdada do turno Manha de 22/10");
-    expect(within(cartao).getByRole("link", { name: "Marcar no Turno" })).toHaveAttribute("href", "/turno");
-    expect(within(cartao).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(cartao).getByRole("link", { name: "Ver no Turno" })).toHaveAttribute("href", "/turno");
+    await userEvent.click(within(cartao).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
+    expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);
+    expect(await within(cartao).findByText("Resolvida ✓")).toBeInTheDocument();
   });
 
   it("a média por turno mostra cada turno, o de agora marcado", async () => {

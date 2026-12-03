@@ -233,9 +233,10 @@ function diaMes(data: string): string {
 
 /** O que o turno anterior não fez (e os recados): uma lista de marcar, no jeito do "To do list" do modelo. */
 function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtividades> }) {
-  const { dados, erro, gravando, marcar, marcarRecado } = atividades;
+  const { dados, erro, gravando, marcar, marcarRecado, resolverPendencia, recentes } = atividades;
   const pendencias = dados?.pendencias ?? [];
   const total = dados ? dados.herdadas.length + dados.recados.length + pendencias.length : 0;
+  const mostrar = total > 0 || recentes.length > 0;
   return (
     <section className="cartao turno-anterior" aria-label="Do turno anterior">
       <div className="cabeca-cartao">
@@ -252,19 +253,37 @@ function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtivid
         </p>
       )}
       {!dados && !erro && <p className="carregando">Carregando...</p>}
-      {dados && total === 0 && <p className="texto-secundario vazio-tabela">Nada herdado: o turno anterior fechou tudo.</p>}
-      {dados && total > 0 && (
+      {dados && !mostrar && <p className="texto-secundario vazio-tabela">Nada herdado: o turno anterior fechou tudo.</p>}
+      {dados && mostrar && (
         <ul className="lista-tarefas">
           {pendencias.map((p) => (
             <li key={`p-${p.id}`}>
-              <span>
-                {p.texto}
-                <small>
-                  herdada do turno {p.turno} de {diaMes(p.dia)}
-                  {p.quem && ` · ${p.quem}`} <span className="etiqueta etiqueta-pendente">pendente</span>{" "}
-                  <Link to="/turno">Marcar no Turno</Link>
-                </small>
-              </span>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled={!dados.pode_marcar || gravando === -1000 - p.id}
+                  onChange={() => void resolverPendencia(p.id)}
+                />
+                <span>
+                  {p.texto}
+                  <small>
+                    herdada do turno {p.turno} de {diaMes(p.dia)}
+                    {p.quem && ` · ${p.quem}`} · <Link to="/turno">Ver no Turno</Link>
+                  </small>
+                </span>
+              </label>
+            </li>
+          ))}
+          {recentes.map((p) => (
+            <li key={`r-${p.id}`}>
+              <label>
+                <input type="checkbox" checked disabled readOnly />
+                <span>
+                  <s>{p.texto}</s>
+                  <small>Resolvida ✓</small>
+                </span>
+              </label>
             </li>
           ))}
           {dados.recados.map((r) => (

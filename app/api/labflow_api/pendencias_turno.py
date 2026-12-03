@@ -8,6 +8,7 @@ Este módulo só tem o dado e as consultas (sem rotas), para a tela de atividade
 """
 
 from datetime import date
+from uuid import uuid4
 from typing import Literal
 
 import psycopg
@@ -162,14 +163,15 @@ def do_relatorio(con: psycopg.Connection, turno: Turno, dia: date) -> tuple[list
 
 
 def criar(con: psycopg.Connection, turno: Turno, dia: date, usuario_id: int, itens: list[NovaPendencia]) -> None:
-    """Grava todas de uma vez (a mesma transação da requisição)."""
+    """Grava todas de uma vez (a mesma transação da requisição), com o mesmo `envio`."""
+    envio = uuid4()
     for item in itens:
         con.execute(
             """
-            INSERT INTO app.pendencias_turno (tipo, texto, criada_turno_id, criada_dia, criada_por, criada_em)
-            VALUES (%s, %s, %s, %s, %s, clock_timestamp())
+            INSERT INTO app.pendencias_turno (tipo, texto, criada_turno_id, criada_dia, criada_por, criada_em, envio)
+            VALUES (%s, %s, %s, %s, %s, clock_timestamp(), %s)
             """,
-            (item.tipo, item.texto_final(), turno.id, dia, usuario_id),
+            (item.tipo, item.texto_final(), turno.id, dia, usuario_id, envio),
         )
 
 
@@ -191,20 +193,23 @@ def do_dia_para_excel(con: psycopg.Connection, dia: date) -> list[dict]:
     """As pendências passadas ou resolvidas no dia (todos os turnos), para a aba do Relatório do dia (Excel)."""
     linhas = con.execute(
         f"""
-        SELECT t.nome, p.texto, {NOME}, p.criada_em, coalesce(ur.nome, cr.usuario), p.resolvida_em, p.criada_dia, p.criada_turno_id
+        SELECT t.nome, p.texto, {NOME}, p.criada_em, coalesce(ur.nome, cr.usuario), p.resolvida_em, p.criada_dia, p.resolvida_dia
         FROM app.pendencias_turno p {JUNTAS}
         LEFT JOIN usuarios ur ON ur.id = p.resolvida_por LEFT JOIN app.credenciais cr ON cr.usuario_id = p.resolvida_por
         WHERE p.criada_dia = %(dia)s OR p.resolvida_dia = %(dia)s
+           OR (p.criada_dia < %(dia)s AND (p.resolvida_dia IS NULL OR p.resolvida_dia > %(dia)s))  -- herdada, ainda aberta naquele dia
         ORDER BY p.criada_em, p.id
         """,
         {"dia": dia},
     ).fetchall()
     saida = []
-    for turno, texto, quem, criada_em, resolvida_por, resolvida_em, dia_origem, _ in linhas:
+    for turno, texto, quem, criada_em, resolvida_por, resolvida_em, dia_origem, resolvida_dia in linhas:
         rastro = f"Passada por {quem or 'sem nome'} às {rotas_turno._hhmm(criada_em)}"
         if resolvida_em is not None:
             rastro += f" · resolvida por {resolvida_por or 'sem nome'} em {resolvida_em.astimezone(rotas_turno.FUSO):%d/%m às %H:%M}"
-        saida.append(
-            {"turno": f"{turno} {dia_origem:%d/%m}", "texto": texto, "situacao": "Resolvida" if resolvida_em else "Aberta", "rastro": rastro}
-        )
+        if dia_origem < dia and resolvida_dia != dia:
+            situacao = f"Aberta (herdada de {dia_origem:%d/%m})"  # passada antes e ainda esperando alguém neste dia
+        else:
+            situacao = "Resolvida" if resolvida_dia is not None and resolvida_dia <= dia else "Aberta"
+        saida.append({"turno": f"{turno} {dia_origem:%d/%m}", "texto": texto, "situacao": situacao, "rastro": rastro})
     return saida

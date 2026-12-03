@@ -236,9 +236,12 @@ SELECT * FROM (
     FROM app.registros_turno r JOIN usuarios u ON u.id = r.feita_por LEFT JOIN app.credenciais c ON c.usuario_id = r.feita_por
     WHERE r.turno_id = %(turno)s AND r.dia = %(dia)s AND r.excluida_em IS NULL
   UNION ALL
-    SELECT 'pendencia', 'Pendência para o próximo turno: ' || p.texto, coalesce(u.nome, c.usuario), p.criada_em, NULL, NULL
+    SELECT 'pendencia',
+           'Passou ' || count(*) || CASE WHEN count(*) = 1 THEN ' pendência: ' ELSE ' pendências: ' END || string_agg(p.texto, ', ' ORDER BY p.id),
+           coalesce(u.nome, c.usuario), min(p.criada_em), NULL, NULL
     FROM app.pendencias_turno p JOIN usuarios u ON u.id = p.criada_por LEFT JOIN app.credenciais c ON c.usuario_id = p.criada_por
     WHERE p.criada_turno_id = %(turno)s AND p.criada_dia = %(dia)s
+    GROUP BY p.envio, coalesce(u.nome, c.usuario)
   UNION ALL
     SELECT 'pendencia', 'Pendência resolvida: ' || p.texto, coalesce(u.nome, c.usuario), p.resolvida_em, NULL, NULL
     FROM app.pendencias_turno p JOIN usuarios u ON u.id = p.resolvida_por LEFT JOIN app.credenciais c ON c.usuario_id = p.resolvida_por

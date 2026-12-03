@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS app.pendencias_turno (
     criada_dia          date     NOT NULL,                      -- dia do turno (a Madrugada conta no dia em que começou)
     criada_por          bigint   NOT NULL REFERENCES public.usuarios (id),
     criada_em           timestamptz NOT NULL DEFAULT clock_timestamp(),
+    envio               uuid     NOT NULL,                      -- um valor por clique em "Passar como pendência" (a linha do tempo mostra um registro por envio)
     resolvida_turno_id  smallint REFERENCES app.turnos (id),
     resolvida_dia       date,
     resolvida_por       bigint   REFERENCES public.usuarios (id),
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS app.pendencias_turno (
 );
 -- as que ainda esperam alguém (o que o turno seguinte herda)
 CREATE INDEX IF NOT EXISTS pendencias_turno_abertas ON app.pendencias_turno (criada_em) WHERE resolvida_em IS NULL;
+CREATE INDEX IF NOT EXISTS pendencias_turno_envio ON app.pendencias_turno (envio);
 CREATE INDEX IF NOT EXISTS pendencias_turno_criadas ON app.pendencias_turno (criada_dia, criada_turno_id);
 CREATE INDEX IF NOT EXISTS pendencias_turno_resolvidas ON app.pendencias_turno (resolvida_dia, resolvida_turno_id) WHERE resolvida_em IS NOT NULL;
 
@@ -64,7 +66,7 @@ BEGIN
         RAISE EXCEPTION 'Essa pendência já foi resolvida e não pode mais ser alterada.' USING ERRCODE = 'check_violation';
     END IF;
     IF NEW.id <> OLD.id OR NEW.tipo <> OLD.tipo OR NEW.texto <> OLD.texto OR NEW.criada_turno_id <> OLD.criada_turno_id
-       OR NEW.criada_dia <> OLD.criada_dia OR NEW.criada_por <> OLD.criada_por OR NEW.criada_em <> OLD.criada_em THEN
+       OR NEW.criada_dia <> OLD.criada_dia OR NEW.criada_por <> OLD.criada_por OR NEW.criada_em <> OLD.criada_em OR NEW.envio <> OLD.envio THEN
         RAISE EXCEPTION 'Só a resolução da pendência pode ser gravada.' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;

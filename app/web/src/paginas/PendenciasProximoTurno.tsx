@@ -98,7 +98,7 @@ export default function PendenciasProximoTurno() {
                 value={texto}
                 maxLength={dados.limite_texto}
                 onChange={(e) => setTexto(e.target.value)}
-                placeholder="Ex.: conferir a balança da bancada 2"
+                placeholder="Escreva a pendência"
               />
             </label>
             <button type="button" className="botao" aria-pressed={aberta === "preparar"} onClick={() => setAberta(aberta === "preparar" ? null : "preparar")}>

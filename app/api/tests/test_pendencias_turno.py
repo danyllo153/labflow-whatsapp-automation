@@ -209,7 +209,7 @@ def test_quem_fez_o_que_lista_a_passagem_e_a_resolucao(cliente, logado, agora):
     _passar(cliente, {"tipo": "esterilizar", "item": "Conexões"})
     itens = cliente.get("/turno/registros").json()["itens"]
     assert [(i["tipo"], i["texto"], i["quem"]) for i in itens if i["tipo"] == "pendencia"] == [
-        ("pendencia", "Pendência para o próximo turno: Esterilizar Conexões", "ana.passa (teste)")
+        ("pendencia", "Passou 1 pendência: Esterilizar Conexões", "ana.passa (teste)")
     ]
     agora(em(22, 17))
     logado(usuario="bia.resolve")
@@ -262,3 +262,35 @@ def test_excel_comum_tambem_protege_textos_livres():
     aba = load_workbook(io.BytesIO(livro)).active
     assert (aba["A2"].value, aba["A2"].data_type) == ("=1+1", "s")
     assert aba["A3"].value == "normal"
+
+
+def test_quem_fez_o_que_tem_um_registro_por_envio(cliente, logado, agora):
+    agora(em(22, 9))
+    logado(usuario="ana.passa")
+    _passar(cliente, LIVRE, {"tipo": "preparar", "meio": "OSA", "plaquear": True}, {"tipo": "esterilizar", "item": "Frascos"})
+    _passar(cliente, {"tipo": "esterilizar", "item": "Ponteiras"})
+    itens = [i for i in cliente.get("/turno/registros").json()["itens"] if i["tipo"] == "pendencia"]
+    assert sorted(i["texto"] for i in itens) == [
+        "Passou 1 pendência: Esterilizar Ponteiras",
+        "Passou 3 pendências: Conferir a balança da bancada 2, Preparar OSA e plaquear, Esterilizar Frascos",
+    ]
+
+
+def test_excel_lista_a_herdada_ainda_aberta_nos_dias_seguintes(cliente, logado, agora, monkeypatch, tmp_path):
+    monkeypatch.setenv("LABFLOW_MODELOS_DIR", str(tmp_path))
+    agora(em(22, 9))
+    logado(cargo="Admin", usuario="admin.teste")
+    _passar(cliente, LIVRE)
+    seguinte = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-23"}).content))["23.10.26"]
+    assert [seguinte[f"{c}63"].value for c in "CDE"] == ["Manhã 22/10", "Conferir a balança da bancada 2", "Aberta (herdada de 22/10)"]
+    agora(em(23, 9))
+    pid = cliente.get("/turno/atividades").json()["pendencias"][0]["id"]
+    cliente.put(f"/turno/pendencias/{pid}/resolver")
+    # no dia em que foi resolvida: Resolvida; no dia seguinte já não aparece
+    do_dia = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-23"}).content))["23.10.26"]
+    assert do_dia["E63"].value == "Resolvida"
+    depois = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-24"}).content))["24.10.26"]
+    assert depois["C61"].value is None
+    # e no dia em que foi passada ela segue "Aberta", pois só foi resolvida depois
+    antes = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-22"}).content))["22.10.26"]
+    assert antes["E63"].value == "Aberta"

@@ -99,11 +99,14 @@ describe("Turno: atividades fixas do turno (APP-023; no Turno desde 26/10)", () 
     const api = abrir(comPendencia, "Operador", {
       "PUT /turno/pendencias/7/resolver": () => ({ status: 200, corpo: { ...comPendencia, pendencias: [] } }),
     });
-    const herdadas = await screen.findByRole("group", { name: "Pendências herdadas" });
-    expect(herdadas).toHaveTextContent("Preparar OSA e plaquear herdada do turno Manhã de 22/10 (Ana Souza)");
-    await userEvent.click(within(herdadas).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
+    const bloco = await screen.findByRole("group", { name: "Pendências passadas ao turno" });
+    expect(within(bloco).getByRole("heading", { level: 3 })).toHaveTextContent("Pendências herdadas (1)");
+    expect(bloco).toHaveTextContent("Preparar OSA e plaquear herdada do turno Manhã de 22/10 (Ana Souza)");
+    expect(screen.queryByRole("group", { name: "Pendências herdadas" })).not.toBeInTheDocument(); // separado das fixas não feitas
+    await userEvent.click(within(bloco).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
     expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);
-    await vi.waitFor(() => expect(screen.queryByText(/Preparar OSA/)).not.toBeInTheDocument());
+    expect(await within(bloco).findByText("Resolvida ✓")).toBeInTheDocument(); // aviso antes de sumir
+    await vi.waitFor(() => expect(screen.queryByText(/Preparar OSA/)).not.toBeInTheDocument(), { timeout: 4000 });
   });
 
   it("quem só consulta vê a lista, sem os botões", async () => {
