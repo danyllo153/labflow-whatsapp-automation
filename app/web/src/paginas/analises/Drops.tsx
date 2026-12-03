@@ -31,20 +31,8 @@ interface Drop {
   situacao: string;
 }
 
-interface Desvio {
-  desvio_id: number;
-  drop: string;
-  origem: string;
-  tanque: string;
-  navio: string | null;
-  aberto_em: string;
-  prazo: string | null;
-  situacao: string;
-}
-
 export const ABAS_DROPS = [
   { aba: "concluir", rotulo: "Para concluir" },
-  { aba: "desvios", rotulo: "Desvios de drop" },
   { aba: "resultados", rotulo: "Resultados" },
   ...ABAS_FINAIS,
 ];
@@ -56,9 +44,8 @@ export default function Drops() {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
   const [busca, setBusca] = useState("");
-  const lista = useLista<{ pendentes: Drop[]; desvios: Desvio[] }>("/analises/drops", busca);
+  const lista = useLista<{ pendentes: Drop[] }>("/analises/drops", busca);
   const pendentes = lista.dados?.pendentes ?? [];
-  const desvios = lista.dados?.desvios ?? [];
   const atrasados = pendentes.filter((d) => d.situacao === "Atrasado").length;
 
   return (
@@ -67,9 +54,9 @@ export default function Drops() {
       sigla="D"
       cor="verde"
       titulo="Drops"
-      descricao="D5, D10 e D15 de cada coleta e o desvio de drop (repetição em 7, 13 e 25 °C)."
+      descricao="D5, D10 e D15 de cada coleta e a abertura do desvio de drop; os desvios abertos ficam em Desvios."
       abas={ABAS_DROPS.map((a) =>
-        a.aba === "concluir" ? { ...a, contador: atrasados } : a.aba === "desvios" ? { ...a, contador: desvios.length } : a,
+        a.aba === "concluir" ? { ...a, contador: atrasados } : a,
       )}
     >
       {(aba) => (
@@ -80,7 +67,6 @@ export default function Drops() {
                 itens={[
                   { rotulo: "Atrasados", valor: atrasados, tom: "atrasado" },
                   { rotulo: "Vencem hoje", valor: pendentes.length - atrasados, tom: "hoje" },
-                  { rotulo: "Desvios abertos", valor: desvios.length, tom: "nao-ok" },
                 ]}
               />
               <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar tanque ou navio" dica="Tanque ou navio" />
@@ -89,7 +75,6 @@ export default function Drops() {
             </>
           )}
           {aba === "concluir" && lista.dados && <Pendentes drops={pendentes} pode={pode} aoGravar={lista.recarregar} />}
-          {aba === "desvios" && lista.dados && <Desvios desvios={desvios} pode={pode} aoGravar={lista.recarregar} />}
           {aba === "resultados" && (
             <Resultados
               paginas={[
@@ -116,7 +101,7 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
   return (
     <div className="cartao">
       <h2>Drops para concluir</h2>
-      <p className="texto-secundario">Marque os que estão ok e veja a prévia. Drop não ok: abra o desvio pelo botão da linha.</p>
+      <p className="texto-secundario">Marque os que estão ok e veja a prévia. Drop não ok: abra o desvio pelo botão da linha; ele passa a ser acompanhado em Desvios.</p>
       <ul className="lista-marcavel lista-drops">
         {pode && (
           <li className="lista-todos">
@@ -165,57 +150,5 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
       <PreviaDaGravacao g={g} titulo="O que vai ser concluído" />
       <PerguntaDaAcao a={acao} titulo="Abrir o desvio de drop" />
     </div>
-  );
-}
-
-function Desvios({ desvios, pode, aoGravar }: { desvios: Desvio[]; pode: boolean; aoGravar: () => void }) {
-  if (desvios.length === 0) return <p className="texto-secundario">Nenhum desvio de drop aberto.</p>;
-  return (
-    <>
-      {desvios.map((d) => (
-        <DesvioAberto key={d.desvio_id} d={d} pode={pode} aoGravar={aoGravar} />
-      ))}
-    </>
-  );
-}
-
-function DesvioAberto({ d, pode, aoGravar }: { d: Desvio; pode: boolean; aoGravar: () => void }) {
-  const [temperaturas, setTemperaturas] = useState<number[]>([]);
-  const acao = useAcao(() => aoGravar());
-  const alternar = (t: number) => setTemperaturas((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t].sort((a, b) => a - b)));
-  return (
-    <section className="cartao" aria-label={`Desvio de ${nomeDo(d)}`}>
-      <h2>{nomeDo(d)}</h2>
-      <p className="texto-secundario">
-        Aberto em {dm(d.aberto_em)} · ler até {dm(d.prazo)} <span className={classeDaSituacao(d.situacao)}>{d.situacao}</span>
-      </p>
-      {pode && (
-        <>
-          <p>Em que temperatura confirmou? Sem nenhuma marcada, não confirmou.</p>
-          <div className="botoes-lado">
-            {[7, 13, 25].map((t) => (
-              <button key={t} type="button" className="botao-tipo" aria-pressed={temperaturas.includes(t)} onClick={() => alternar(t)}>
-                {t} °C
-              </button>
-            ))}
-            <button
-              type="button"
-              className="botao botao-principal"
-              onClick={() =>
-                acao.perguntar(
-                  `/analises/drops/desvio/${d.desvio_id}/fechar`,
-                  `Fechar o desvio de ${nomeDo(d)}: ${temperaturas.length ? `confirmou em ${temperaturas.join(", ")} °C` : "não confirmou"}.`,
-                  { temperaturas },
-                )
-              }
-            >
-              Fechar o desvio
-            </button>
-            <BotaoExcluir tipo="desvios_drop" id={d.desvio_id} oQue={`o desvio de ${nomeDo(d)}`} aoExcluir={aoGravar} />
-          </div>
-        </>
-      )}
-      <PerguntaDaAcao a={acao} titulo="Fechar o desvio" />
-    </section>
   );
 }

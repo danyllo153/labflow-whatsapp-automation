@@ -1,0 +1,13 @@
+/* Desvio em análise (03/12): formulário em grade, rótulo em cima, topos alinhados; campos curtos de largura igual (4 colunas iguais). Só PC. */
+:root .conteudo .form-desvio .linha-formulario.grade-desvio {
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  align-items: start;
+  max-width: 980px;
+}
+:root .conteudo .form-desvio .grade-desvio > .campo { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; }
+:root .conteudo .form-desvio .grade-desvio > .campo-2 { grid-column: span 2; }
+:root .conteudo .form-desvio .grade-desvio > .campo > input,
+:root .conteudo .form-desvio .grade-desvio > .campo > select,
+:root .conteudo .form-desvio .grade-desvio > .campo > .campo-data { width: 100%; box-sizing: border-box; }
+:root .conteudo .form-desvio .textos-desvio { display: grid; gap: 12px; max-width: 980px; margin: 12px 0; }
+:root .conteudo .form-desvio .textos-desvio textarea { width: 100%; box-sizing: border-box; resize: vertical; }

@@ -979,6 +979,7 @@ class DesvioDeTanque(BaseModel):
 class Desvios(BaseModel):
     para_abrir: list[LeituraNaoOk]
     abertos: list[DesvioDeTanque]
+    abertos_drop: list[DesvioDeDrop] = []  # os desvios de drop abertos: a aba Desvios de drop saiu de Drops e eles vêm para cá
     dia_finalizado: bool
 
 
@@ -1022,8 +1023,20 @@ def desvios(
             filtro,
         )
     ]
+    abertos_drop = [
+        DesvioDeDrop(desvio_id=i, drop=d, origem=o, tanque=t, navio=n, aberto_em=a, prazo=p, situacao=s)
+        for i, d, o, t, n, a, p, s in con.execute(
+            """
+            SELECT desvio_id, drop, origem, tanque, navio, data_abertura, prazo, situacao FROM bi.desvios
+            WHERE tipo = 'Drop' AND status <> 'Concluído'
+              AND (%(termo)s = '' OR tanque ILIKE %(parecido)s OR coalesce(navio, '') ILIKE %(parecido)s)
+            ORDER BY prazo NULLS LAST, desvio_id LIMIT 200
+            """,
+            filtro,
+        )
+    ]
     finalizado = con.execute("SELECT EXISTS (SELECT 1 FROM leituras_finalizadas WHERE dia = %s)", (hoje,)).fetchone()[0]
-    return Desvios(para_abrir=para_abrir, abertos=abertos, dia_finalizado=finalizado)
+    return Desvios(para_abrir=para_abrir, abertos=abertos, abertos_drop=abertos_drop, dia_finalizado=finalizado)
 
 
 class AbrirDesvioDeTanque(BaseModel):
