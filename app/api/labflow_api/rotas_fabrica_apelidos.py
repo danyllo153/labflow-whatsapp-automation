@@ -23,6 +23,12 @@ def carregar(con: psycopg.Connection) -> dict[str, str]:
     return {a: f for a, f in con.execute("SELECT a.apelido, f.nome FROM app.fabrica_apelidos a JOIN fabricas f ON f.id = a.fabrica_id")}
 
 
+def apelido_valido(apelido: str, cadastro_normalizado: set[str]) -> bool:
+    """O apelido (já normalizado) só vale se tiver texto imprimível (um NUL ou caractere de controle da planilha daria erro no banco),
+    couber no limite e não for o próprio nome de uma fábrica do cadastro."""
+    return bool(apelido) and len(apelido) <= MAX_APELIDO and apelido.isprintable() and apelido not in cadastro_normalizado
+
+
 def aprender(con: psycopg.Connection, ajustes: dict[str, str | None] | None, usuario_id: int | None) -> int:
     """Grava (ou atualiza) um apelido para cada escolha da pessoa que aponta para uma fábrica do cadastro.
 
@@ -36,7 +42,7 @@ def aprender(con: psycopg.Connection, ajustes: dict[str, str | None] | None, usu
     total = 0
     for veio, destino in ajustes.items():
         apelido = imp.normalizar(veio)
-        if destino is None or not apelido or len(apelido) > MAX_APELIDO or apelido in cadastro or destino not in ids:
+        if destino is None or destino not in ids or not apelido_valido(apelido, cadastro):
             continue
         con.execute(
             """INSERT INTO app.fabrica_apelidos (apelido, fabrica_id, criado_por) VALUES (%s, %s, %s)
