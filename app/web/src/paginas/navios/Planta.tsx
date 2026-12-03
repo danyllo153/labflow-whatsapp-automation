@@ -19,6 +19,9 @@ interface Caixa {
   item: string | null;
   loads: string[];
   tt: string | null;
+  origem?: string | null;
+  fase?: number | null;
+  linha?: string | null;
   tts_coletados: { tt: string; tipo: string; data: string | null }[];
   destino: string | null;
   destino_cor: string | null;
@@ -37,11 +40,11 @@ interface Dados {
 }
 
 /** Medidas (px) das caixas da planta vinda do PDF e o espaço mínimo entre elas. */
-export const CAIXA_L = 130;
-export const CAIXA_A = 64;
+export const CAIXA_L = 220;
+export const CAIXA_A = 92;
 export const FOLGA = 10;
 export const MARGEM = 12;
-const LARGURA_BASE = 520;
+const LARGURA_BASE = 500;
 
 export interface PosicaoPdf {
   indice: number;
@@ -79,6 +82,60 @@ export function posicionarPdf(pdf: PosicaoPdf[]): { itens: Posicionada[]; largur
   const largura = Math.max(LARGURA_BASE, ...itens.map((i) => i.left + CAIXA_L)) + MARGEM;
   const altura = Math.max(0, ...itens.map((i) => i.top + CAIXA_A)) + MARGEM;
   return { itens, largura, altura };
+}
+
+/** Preto ou branco, o que contrastar mais com a cor de fundo (#RRGGBB já validada). */
+function textoSobre(cor: string | undefined): string | undefined {
+  if (!cor) return undefined;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
+}
+
+const PADRAO_TANQUE = /^(\d{1,2})([PSCFA])$/i;
+const ORDEM_LETRA: Record<string, number> = { F: 0, C: 1, P: 2, S: 2, A: 3 };
+
+/**
+ * Grade simétrica: uma linha por número de tanque (F, C, P|S, A nessa ordem); P à esquerda e S à direita na MESMA linha, C e F/A
+ * centralizados. Vale quando TODOS os nomes seguem número + P/S/C/F/A. A posição do PDF só desempata (ordem de cima para baixo);
+ * devolve null se algum código estiver fora do padrão (aí vale a posição do PDF).
+ */
+export function posicionarSimetrica(
+  tanques: { indice: number; nome: string; x: number; y: number }[],
+): { itens: Posicionada[]; largura: number; altura: number } | null {
+  const lidos = tanques.map((t) => ({ ...t, m: PADRAO_TANQUE.exec(t.nome.trim()) }));
+  if (lidos.length === 0 || lidos.some((t) => t.m === null)) return null;
+  const chave = (t: (typeof lidos)[number]) => ({ n: Number(t.m![1]), l: t.m![2].toUpperCase() });
+  const linhas = new Map<string, typeof lidos>();
+  for (const t of lidos) {
+    const { n, l } = chave(t);
+    const k = `${n}|${ORDEM_LETRA[l]}`;
+    linhas.set(k, [...(linhas.get(k) ?? []), t]);
+  }
+  const ordenadas = [...linhas.entries()]
+    .map(([k, v]) => ({ n: Number(k.split("|")[0]), o: Number(k.split("|")[1]), v: [...v].sort((a, b) => a.y - b.y || a.x - b.x) }))
+    .sort((a, b) => a.n - b.n || a.o - b.o);
+  const esquerda = MARGEM;
+  const direita = LARGURA_BASE - CAIXA_L;
+  const centro = (LARGURA_BASE + MARGEM - CAIXA_L) / 2;
+  const itens: Posicionada[] = [];
+  let top = MARGEM;
+  for (const linha of ordenadas) {
+    if (linha.o === 2) {
+      // par P | S; se houver mais de um do mesmo lado (nomes repetidos), cada excedente ganha uma linha própria
+      const ps = linha.v.filter((t) => chave(t).l === "P");
+      const ss = linha.v.filter((t) => chave(t).l === "S");
+      for (let i = 0; i < Math.max(ps.length, ss.length); i++, top += CAIXA_A + FOLGA) {
+        if (ps[i]) itens.push({ indice: ps[i].indice, left: esquerda, top });
+        if (ss[i]) itens.push({ indice: ss[i].indice, left: direita, top });
+      }
+    } else {
+      for (const t of linha.v) {
+        itens.push({ indice: t.indice, left: centro, top });
+        top += CAIXA_A + FOLGA;
+      }
+    }
+  }
+  return { itens, largura: LARGURA_BASE + MARGEM, altura: top - FOLGA + MARGEM };
 }
 
 export default function Planta({ viagemId }: { viagemId: number }) {
@@ -119,8 +176,40 @@ export default function Planta({ viagemId }: { viagemId: number }) {
         onClick={() => setAberto(i)}
       >
         <span className="planta-texto">
-          <strong>{t.nomes.join(" / ")}</strong>
-          <span>{t.vazio ? "Empty" : [t.produto, t.tt ? `TT ${t.tt}` : null].filter(Boolean).join(" · ")}</span>
+          {t.vazio ? (
+            <>
+              <strong>{t.nomes.join(" / ")}</strong>
+              <span>Empty</span>
+            </>
+          ) : (
+            <>
+              <span className="planta-par">
+                <strong>{t.nomes.join(" / ")}</strong>
+                <strong>{t.ton !== null ? `${t.ton.toLocaleString("pt-BR")} ton` : ""}</strong>
+                <strong>{t.linha ?? ""}</strong>
+              </span>
+              <span className="planta-par">
+                <span>{t.loads.length > 0 ? `Load: ${t.loads.join(" / ")}` : ""}</span>
+                <span>{t.item ? `item: ${t.item}` : ""}</span>
+              </span>
+              <span className="planta-par">
+                <span>{t.origem ? `Origem: ${t.origem}` : ""}</span>
+                <span>{t.tt ? `TT: ${t.tt}` : ""}</span>
+              </span>
+              <span className="planta-par">
+                <span>
+                  {t.destino ? (
+                    <>
+                      Destino: <mark className="planta-destino" style={{ background: destino, color: textoSobre(destino) }}>{t.destino}</mark>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
+                <span>{t.fase ? `FASE ${t.fase}` : ""}</span>
+              </span>
+            </>
+          )}
         </span>
       </button>
     );
@@ -154,7 +243,9 @@ export default function Planta({ viagemId }: { viagemId: number }) {
             ))
           ) : (
             (() => {
-              const lay = posicionarPdf(dados.pdf);
+              const lay =
+                posicionarSimetrica(dados.pdf.map((p) => ({ indice: p.indice, nome: dados.tanques[p.indice]?.nomes[0] ?? "", x: p.x, y: p.y }))) ??
+                posicionarPdf(dados.pdf);
               return (
                 <div className="planta-livre" style={{ width: lay.largura, height: lay.altura }}>
                   {lay.itens.map((p) => (

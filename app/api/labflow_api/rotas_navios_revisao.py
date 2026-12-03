@@ -1119,6 +1119,9 @@ def planta(
                 "item": "/".join(r["itens"]) or r["item"],
                 "loads": r["loads"],
                 "tt": "/".join(r["tts"]) or r["tt"],
+                "origem": "/".join(r["origens"]) or r["origem"],
+                "fase": r["fase"],
+                "linha": r["linha"],
                 "tts_coletados": [
                     {"tt": d["tt"], "tipo": d["tipo"], "data": d["data"]} for d in datas_tt.get(codigo, [])
                 ],

@@ -238,7 +238,7 @@ describe("Seletor navio + viagem", () => {
 });
 
 const AM = (campos = {}) => ({
-  id: 1, tanque: "9C", analise: "Normal", numero: 1, total: 5, produto: "FCOJ", ton: 900, item: "2001", loads: ["90.001"], tt: "11", destino: "DESTINO A",
+  id: 1, tanque: "9C", analise: "Normal", numero: 1, total: 5, produto: "FCOJ", ton: 900, item: "2001", loads: ["90.001"], tt: "11", origem: "FAZENDA TESTE", fase: 1, linha: null, destino: "DESTINO A",
   destino_cor: "#2e9e5b", data_coleta: null, situacao: "Falta coletar", fora_da_revisao_atual: false, extras: ["Coliformes", "Howard"], ...campos,
 });
 
@@ -355,7 +355,7 @@ describe("Página do navio (N07)", () => {
 
 describe("Planta (N15)", () => {
   const caixa = (campos = {}) => ({
-    codigo: "1C", nomes: ["1C"], vazio: false, fora_da_revisao_atual: false, produto: "FCOJ", ton: 900, item: "2001", loads: ["90.001"], tt: "11",
+    codigo: "1C", nomes: ["1C"], vazio: false, fora_da_revisao_atual: false, produto: "FCOJ", ton: 900, item: "2001", loads: ["90.001"], tt: "11", origem: "FAZENDA TESTE", fase: 1, linha: null,
     tts_coletados: [{ tt: "11", tipo: "definitivo", data: "2027-01-04" }], destino: "DESTINO A", destino_cor: "#2e9e5b", lote_cor: "#2f6fd0",
     lote_rotulo: "Coleta 06/01 às 14h", analises: [{ analise: "Normal 1", situacao: "Coletada" }, { analise: "Coliformes", situacao: "Prevista" }], ...campos,
   });
@@ -391,7 +391,25 @@ describe("Planta (N15)", () => {
     expect(b.getAttribute("data-lote")).toBe("#e07b28");
     expect(a.getAttribute("data-destino")).toBe("#2e9e5b");
     expect(b.getAttribute("data-destino")).toBe("#d9534f");
-    expect(a).toHaveTextContent("FCOJ · TT 11");
+    expect(a).toHaveTextContent("1C");
+    expect(a).toHaveTextContent("900 ton");
+    expect(a).toHaveTextContent("Load: 90.001");
+    expect(a).toHaveTextContent("item: 2001");
+    expect(a).toHaveTextContent("TT: 11");
+    expect(a).toHaveTextContent("Destino: DESTINO A");
+    expect(a).toHaveTextContent("FASE 1");
+    expect(a).toHaveTextContent("Origem: FAZENDA TESTE");
+    expect(a.querySelector("mark")!.getAttribute("style") ?? "").toContain("background");
+  });
+
+  it("toneladas com separador de milhar e load duplo; linha no canto", async () => {
+    const p = planta();
+    p.tanques[0] = caixa({ ton: 1200, loads: ["43.959", "43.960"], linha: "L07" });
+    await abrirPlanta(p);
+    const a = await screen.findByRole("button", { name: "Tanque 1C" });
+    expect(a).toHaveTextContent("1.200 ton");
+    expect(a).toHaveTextContent("Load: 43.959 / 43.960");
+    expect(a).toHaveTextContent("L07");
   });
 
   it("cor que não é #RRGGBB não vira CSS; Empty fica sem lote", async () => {
