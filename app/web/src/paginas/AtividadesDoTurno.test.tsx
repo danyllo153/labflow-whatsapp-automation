@@ -94,6 +94,18 @@ describe("Turno: atividades fixas do turno (APP-023; no Turno desde 26/10)", () 
     await vi.waitFor(() => expect(screen.queryByText(/Refazer meio X/)).not.toBeInTheDocument());
   });
 
+  it("pendência passada por outro turno chega herdada, com o selo, e resolver grava pela API", async () => {
+    const comPendencia = { ...BASE, herdadas: [], recados: [], pendencias: [{ id: 7, texto: "Preparar OSA e plaquear", turno: "Manhã", dia: "2026-10-22", quem: "Ana Souza" }] };
+    const api = abrir(comPendencia, "Operador", {
+      "PUT /turno/pendencias/7/resolver": () => ({ status: 200, corpo: { ...comPendencia, pendencias: [] } }),
+    });
+    const herdadas = await screen.findByRole("group", { name: "Pendências herdadas" });
+    expect(herdadas).toHaveTextContent("Preparar OSA e plaquear herdada do turno Manhã de 22/10 (Ana Souza)");
+    await userEvent.click(within(herdadas).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
+    expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);
+    await vi.waitFor(() => expect(screen.queryByText(/Preparar OSA/)).not.toBeInTheDocument());
+  });
+
   it("quem só consulta vê a lista, sem os botões", async () => {
     abrir({ ...BASE, pode_marcar: false }, "Consultor");
     expect(await screen.findByText("Leitura de placa")).toBeInTheDocument();

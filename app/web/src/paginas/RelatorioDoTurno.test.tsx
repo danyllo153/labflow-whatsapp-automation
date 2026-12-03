@@ -31,6 +31,10 @@ const BASE: Relatorio = {
   atividades_nao_feitas: ["Materiais", "Reagentes"],
   estufas_nao_ok: ["Estufa 04: field chart Não ok, 43,8 °C (porta aberta) · Ana Souza às 09:10"],
   realizadas: [{ texto: "Limpeza da capela", quem: "Bruno Lima", quando: "10:05" }],
+  pendencias_passadas: [{ texto: "Preparar PDA e plaquear", turno_origem: "Manhã", dia_origem: "2026-10-22", passada_por: "Ana Souza", passada_as: "11:30" }],
+  pendencias_resolvidas: [
+    { texto: "Esterilizar Frascos", turno_origem: "Madrugada", dia_origem: "2026-10-22", passada_por: "Bruno Lima", passada_as: "05:10", resolvida_por: "Ana Souza", resolvida_as: "09:20" },
+  ],
   esterilizacoes: [{ id: 5, tipo: "Meio", ciclo: "103", meio: "PDA", descricao: null, quem: "Ana Souza", quando: "09:40" }],
   adiantados: { total: 1, itens: [{ tipo: "Drop D5", referencia: "Tanque 41 (coleta 17/10)", prevista: "2026-10-25", quem: "Danyllo" }] },
   pendentes: {
@@ -81,6 +85,8 @@ describe("Relatório do turno (APP-024)", () => {
     expect(screen.getByText("Materiais · Reagentes")).toBeInTheDocument();
     expect(screen.getByText("Meio (PDA) · ciclo 103 · Ana Souza às 09:40")).toBeInTheDocument();
     expect(screen.getByText("Limpeza da capela · Bruno Lima às 10:05")).toBeInTheDocument();
+    expect(screen.getByText("Preparar PDA e plaquear · Ana Souza às 11:30")).toBeInTheDocument();
+    expect(screen.getByText(/Esterilizar Frascos · passada por Bruno Lima no turno Madrugada de 22\/10 · resolvida por Ana Souza às 09:20/)).toBeInTheDocument();
     expect(screen.getByText(/12 leituras de C.T\/B.L e 5 resultados/)).toBeInTheDocument();
     expect(screen.getByText("NFC Tank farm: 4 hoje, 2 atrasadas")).toBeInTheDocument();
   });

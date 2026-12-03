@@ -159,7 +159,7 @@ def celulas_nfc(bloco: str, lista: list[dict], nao_ok) -> tuple[str, str]:
 # --- a aba de um dia ----------------------------------------------------------------------------------------------------------
 
 
-def preencher_aba(aba: Worksheet, conc: list[dict], nfc: list[dict], fin: dict[str, Any]) -> None:
+def preencher_aba(aba: Worksheet, conc: list[dict], nfc: list[dict], fin: dict[str, Any], pendencias: list[dict] | None = None) -> None:
     drops_nao_ok = {(d["bloco"], d["linha"], d["tanque"], d["navio"] or "") for d in (fin.get("desvios") or []) if d["drop_hoje"]}
 
     def nao_ok(r: dict) -> bool:
@@ -185,6 +185,25 @@ def preencher_aba(aba: Worksheet, conc: list[dict], nfc: list[dict], fin: dict[s
     # o TAB dos tanques de terra fecha os drops do tank farm
     d, e = celulas_nfc("Tank farm", [{**r, "nao_ok": r["alarme"], "contagem": "TAB+", "repeticao": False, "navio": ""} for r in conc if r["bloco"] == "Tank farm" and r["linha"] == "TAB"], lambda r: bool(r["nao_ok"]))
     escrever(LINHA_TAB_TANK_FARM, d, e)
+    if pendencias:
+        escrever_pendencias(aba, pendencias)
+
+
+LINHA_PENDENCIAS = 61  # logo abaixo do molde (que termina na linha 59)
+
+
+def escrever_pendencias(aba: Worksheet, pendencias: list[dict]) -> None:
+    """Bloco "Pendências para o próximo turno" no fim da aba: o que foi passado ou resolvido no dia, com quem e quando."""
+    negrito = Font(bold=True)
+    aba[f"C{LINHA_PENDENCIAS}"] = "Pendências para o próximo turno"
+    aba[f"C{LINHA_PENDENCIAS}"].font = negrito
+    for col, titulo in zip("CDEF", ("Turno", "Pendência", "Situação", "Quem e quando")):
+        aba[f"{col}{LINHA_PENDENCIAS + 1}"] = titulo
+        aba[f"{col}{LINHA_PENDENCIAS + 1}"].font = negrito
+    for n, p in enumerate(pendencias, start=LINHA_PENDENCIAS + 2):
+        for col, chave in zip("CDEF", ("turno", "texto", "situacao", "rastro")):
+            aba[f"{col}{n}"] = p[chave]
+            aba[f"{col}{n}"].alignment = Alignment(vertical="center", wrap_text=True)
 
 
 # --- o molde por código (sem o da empresa) --------------------------------------------------------------------------------------
@@ -231,18 +250,18 @@ def nome_da_aba(dia: date) -> str:
     return f"{dia:%d.%m.%y}"
 
 
-def montar_livro(dias: list[tuple[date, list[dict], list[dict], dict[str, Any]]], molde: Path | None = None, marca: str | None = None) -> bytes:
-    """Uma aba por dia, na ordem dada (a mais nova primeiro). `dias`: (dia, conc, nfc, fin)."""
+def montar_livro(dias: list[tuple], molde: Path | None = None, marca: str | None = None) -> bytes:
+    """Uma aba por dia, na ordem dada (a mais nova primeiro). `dias`: (dia, conc, nfc, fin) e, opcional, a lista de pendências do dia."""
     if molde is not None:
         livro = load_workbook(molde)
         base = livro[ABA_DO_MOLDE] if ABA_DO_MOLDE in livro.sheetnames else livro.worksheets[0]
     else:
         base = _molde_por_codigo()
         livro = base.parent
-    for dia, conc, nfc, fin in dias:
+    for dia, conc, nfc, fin, *resto in dias:
         aba = livro.copy_worksheet(base)
         aba.title = nome_da_aba(dia)
-        preencher_aba(aba, conc, nfc, fin)
+        preencher_aba(aba, conc, nfc, fin, resto[0] if resto else None)
     del livro[base.title]
     if marca:
         livro.properties.creator = livro.properties.lastModifiedBy = marca

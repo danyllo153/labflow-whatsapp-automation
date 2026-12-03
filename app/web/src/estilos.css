@@ -4512,3 +4512,45 @@ h2 {
 .botoes-pontos .botao {
   min-width: 2.75rem;
 }
+
+/* Pendências para o próximo turno (143): o cartão fica ao lado de "Quem fez o quê"; abaixo de 1100 px empilha */
+.registros-par {
+  display: grid;
+  gap: var(--e3, 16px);
+}
+
+.pendencias-proximo-turno .pendencias-opcoes {
+  margin-bottom: 10px;
+}
+
+.pendencias-escolhidas {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pendencias-escolhidas li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--linha-suave);
+}
+
+.pendencias-proximo-turno .linha-do-tempo li {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--linha-suave);
+}
+
+.pendencias-proximo-turno .hora-registro {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

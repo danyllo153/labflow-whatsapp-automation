@@ -735,6 +735,23 @@
   :root .conteudo .pagina-turno > form[aria-label="Entrar no turno"] {
     grid-column: auto;
   }
+
+  /* "Quem fez o quê" e "Pendências para o próximo turno" lado a lado, na mesma altura de partida */
+  :root .conteudo .registros-par {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  :root .conteudo .registros-par > .cartao {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+
+  :root .conteudo .registros-par .linha-do-tempo,
+  :root .conteudo .pendencias-proximo-turno .linha-do-tempo {
+    max-height: 220px;
+    overflow-y: auto;
+  }
 }
 
 @media (min-width: 900px) {

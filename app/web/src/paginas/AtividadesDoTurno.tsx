@@ -32,6 +32,15 @@ export interface Recado {
   por: string | null;
 }
 
+/** Pendência passada por um turno de antes e ainda não resolvida (migration 143): fica herdada até alguém marcar. */
+export interface PendenciaHerdada {
+  id: number;
+  texto: string;
+  turno: string; // o turno em que foi passada
+  dia: string;
+  quem: string | null;
+}
+
 export interface DadosAtividades {
   turno_id: number;
   turno: string;
@@ -42,6 +51,7 @@ export interface DadosAtividades {
   atividades: AtividadeDoTurno[];
   herdadas: Herdada[];
   recados: Recado[];
+  pendencias?: PendenciaHerdada[];
 }
 
 function diaMes(data: string): string {
@@ -80,6 +90,18 @@ export function useAtividades() {
     }
   }
 
+  async function resolverPendencia(id: number) {
+    setGravando(-1000 - id);
+    setErro("");
+    try {
+      setDados(await enviarJson<DadosAtividades>(`/turno/pendencias/${id}/resolver`, {}, "PUT"));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
+    } finally {
+      setGravando(null);
+    }
+  }
+
   async function marcar(id: number, feito: boolean | null) {
     setGravando(id);
     setErro("");
@@ -92,13 +114,14 @@ export function useAtividades() {
     }
   }
 
-  return { dados, erro, gravando, marcar, marcarRecado };
+  return { dados, erro, gravando, marcar, marcarRecado, resolverPendencia };
 }
 
 export default function AtividadesDoTurno() {
-  const { dados, erro, gravando, marcar, marcarRecado } = useAtividades();
+  const { dados, erro, gravando, marcar, marcarRecado, resolverPendencia } = useAtividades();
 
   if (!dados) return erro ? <p className="mensagem-erro">{erro}</p> : null;
+  const pendencias = dados.pendencias ?? [];
 
   return (
     <section className="cartao atividades-turno" aria-label="Atividades do turno">
@@ -114,7 +137,7 @@ export default function AtividadesDoTurno() {
         </p>
       )}
 
-      {(dados.herdadas.length > 0 || dados.recados.length > 0) && (
+      {(dados.herdadas.length > 0 || dados.recados.length > 0 || pendencias.length > 0) && (
         <div className="herdadas" role="group" aria-label="Pendências herdadas">
           <h3>Pendências herdadas</h3>
           <ul className="lista-atividades">
@@ -134,6 +157,25 @@ export default function AtividadesDoTurno() {
                       · recado do turno {r.turno} de {diaMes(r.dia)}
                       {r.por && ` (${r.por})`}
                     </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+            {pendencias.map((p) => (
+              <li key={`p-${p.id}`}>
+                <label className="marcar-feito">
+                  <input
+                    type="checkbox"
+                    checked={false}
+                    disabled={!dados.pode_marcar || gravando === -1000 - p.id}
+                    onChange={() => void resolverPendencia(p.id)}
+                  />
+                  <span>
+                    {p.texto}{" "}
+                    <span className="etiqueta etiqueta-neutra">
+                      herdada do turno {p.turno} de {diaMes(p.dia)}
+                    </span>
+                    {p.quem && <span className="texto-secundario"> ({p.quem})</span>}
                   </span>
                 </label>
               </li>
