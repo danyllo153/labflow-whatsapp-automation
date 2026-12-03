@@ -73,3 +73,13 @@ def test_desvios_tambem_usam_o_apelido_aprendido():
     outro = des.LidoDesvios(validas=[SimpleNamespace(origem_veio="Cidade Teste", fabrica=None, fabrica_veio=None)])
     des.resolver_fabricas(outro, {"FTX": "FTX"})
     assert outro.validas[0].fabrica is None and outro.validas[0].fabrica_veio == "Cidade Teste"
+
+
+def test_sugestao_por_inicio_da_sigla_nunca_escolhe_outra():
+    cad = {n: n for n in ("AQA", "CON", "COL", "UCH", "ITA", "TMG")}
+    assert lab.sugerir_fabrica("Colina Teste", cad) == "COL"
+    assert lab.sugerir_fabrica("Uchoa Teste", cad) == "UCH"
+    assert lab.sugerir_fabrica("Itapolis Teste", cad) == "ITA"
+    assert lab.sugerir_fabrica("CO Qualquer", cad) is None  # "CO" não é sigla: sem sugestão, a pessoa escolhe
+    sem_col = {n: n for n in ("AQA", "CON")}
+    assert lab.sugerir_fabrica("Colina Teste", sem_col) is None  # nunca CON por parecer
