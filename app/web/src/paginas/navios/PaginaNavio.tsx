@@ -3,12 +3,13 @@ import { Link, useParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
+import Anexos from "./Anexos";
 import NovoNavio from "./NovoNavio";
 import Planta from "./Planta";
 import { corSegura, formatarData, formatarQuando, type QuadroTT } from "./tipos";
 
 /**
- * Página do navio (N07), o rastreio navio + viagem: abas Amostras, Revisões, Histórico e Planta (N15). Anexos fica para a N14.
+ * Página do navio (N07), o rastreio navio + viagem: abas Amostras, Revisões, Histórico, Planta (N15) e Anexos (N14).
  * Ler: todos; escrever (nova revisão, encerrar e reabrir): quem registra coleta. Textos só pelo React (nunca innerHTML).
  */
 interface Cabecalho {
@@ -60,12 +61,13 @@ interface Evento {
   quem: string | null;
 }
 
-type Aba = "amostras" | "revisoes" | "historico" | "planta";
+type Aba = "amostras" | "revisoes" | "historico" | "planta" | "anexos";
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "amostras", rotulo: "Amostras" },
   { id: "revisoes", rotulo: "Revisões" },
   { id: "historico", rotulo: "Histórico" },
   { id: "planta", rotulo: "Planta" },
+  { id: "anexos", rotulo: "Anexos" },
 ];
 
 export default function PaginaNavio() {
@@ -163,6 +165,7 @@ export default function PaginaNavio() {
         )}
         {aba === "historico" && <AbaHistorico viagemId={viagemId} versao={versao} />}
         {aba === "planta" && <Planta key={versao} viagemId={viagemId} />}
+        {aba === "anexos" && <Anexos viagemId={viagemId} podeEscrever={podeEscrever} />}
       </div>
     </section>
   );
