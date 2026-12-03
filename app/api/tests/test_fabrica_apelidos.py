@@ -150,7 +150,7 @@ def test_migration_140_desfazer_e_reaplicar(conexao):
 
 def test_nome_com_caractere_de_controle_grava_o_resto_e_nao_cria_apelido(cliente, logado, conexao):
     logado()
-    arq = _nfc([[RECENTE, 95951, "Cidade Teste", "FRESH", 1, 120, 10], [RECENTE, 95952, "Outra Cidade", "FRESH", 2, 30, 0]])
+    arq = _nfc([[RECENTE, 95951, "Cidade\x00Teste", "FRESH", 1, 120, 10], [RECENTE, 95952, "Outra Cidade", "FRESH", 2, 30, 0]])
     ajustes = '{"Cidade\u0000Teste": "FTX", "OUTRA CIDADE": "FTY"}'
     r = cliente.post(f"{BASE}/nfc/gravar", params={"ajustes_fabricas": ajustes}, content=arq)
     assert r.status_code == 201, r.text
