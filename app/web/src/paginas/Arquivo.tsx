@@ -340,7 +340,7 @@ export default function ArquivoDeContraAmostras() {
           {aba === "faixas" && <ConfigurarFaixas aoMudar={() => void carregar()} />}
           {aba !== "laudo" && aba !== "faixas" && (
             <>
-              {pode && (
+              {!!pessoa?.pode.includes("ver_paginas") && (
                 <BarraDeLote
                   vencidas={vencidasDaAba}
                   selecao={selecao}

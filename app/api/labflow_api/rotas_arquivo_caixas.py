@@ -207,7 +207,7 @@ class DescarteManual(BaseModel):
 
 @roteador.post("/descartar-manual", response_model=Gravacao)
 def descartar_manual(
-    pedido: DescarteManual, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    pedido: DescarteManual, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     """Marca como descartada, mesmo antes da data (a automação de descarte pode ter sido esquecida): libera a caixa e grava
     quem fez e quando."""

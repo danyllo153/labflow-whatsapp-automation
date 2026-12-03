@@ -234,7 +234,7 @@ class Descartar(BaseModel):
 
 @roteador.post("/descartar", response_model=Gravacao)
 def descartar(
-    pedido: Descartar, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    pedido: Descartar, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     """Navio: a caixa inteira, depois da maior data. Recebimento e tanque: o que já venceu."""
     r = _chamar(con, "SELECT arquivo_descartar(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.numero, pedido.previa))
@@ -256,7 +256,7 @@ class DescartarLote(BaseModel):
 
 @roteador.post("/descartar-lote", response_model=Gravacao)
 def descartar_em_lote(
-    pedido: DescartarLote, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    pedido: DescartarLote, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     """Descarta e libera várias caixas de uma vez, com a mesma função do descarte individual (arquivo_descartar), numa transação
     só: se uma recusar (não existe, vazia, ainda não venceu), nenhuma é aplicada e a mensagem diz qual caixa e o motivo."""

@@ -38,7 +38,7 @@ def test_caixas_e_sugerida(cliente, logado):
     assert [c["numero"] for c in rec][:1] == [121] and rec[-1]["numero"] == 153
     assert {c["numero"] for c in dados["caixas"] if c["tipo"] == "tanque"} >= {34, 49}
     assert 121 <= dados["sugerida_recebimento"] <= 153 and dados["pode_gravar"] is False
-    assert cliente.post("/arquivo/descartar", json={"tipo": "recebimento", "numero": 121}).status_code == 403
+    assert cliente.post("/arquivo/descartar", json={"tipo": "recebimento", "numero": 121}).status_code != 403  # qualquer logado (sem níveis)
 
 
 def test_arquivar_recebimento_previa_confirmar_e_descartar(cliente, logado, hoje):
@@ -201,5 +201,5 @@ def test_descartar_em_lote_limite_e_permissao(cliente, logado):
     assert cliente.post("/arquivo/descartar-lote", json={"caixas": []}).status_code == 422
     muitas = [{"tipo": "recebimento", "numero": 1000 + i} for i in range(501)]
     assert cliente.post("/arquivo/descartar-lote", json={"caixas": muitas}).status_code == 422
-    logado("Consultor")
-    assert cliente.post("/arquivo/descartar-lote", json={"caixas": [{"tipo": "recebimento", "numero": 121}]}).status_code == 403
+    cliente.cookies.clear()
+    assert cliente.post("/arquivo/descartar-lote", json={"caixas": [{"tipo": "recebimento", "numero": 121}]}).status_code == 401  # sem login
