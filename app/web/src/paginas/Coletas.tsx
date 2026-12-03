@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 import { useSessao } from "../sessao";
+import ColetaNavio from "./analises/ColetaNavio";
 import { ColetaDeTanque } from "./analises/Tanques";
 import { SoQuemGrava } from "./analises/comum";
 import PaginaDeDados from "./dados/PaginaDeDados";
@@ -53,7 +54,11 @@ export default function Coletas() {
               </button>
             ))}
           </div>
-          <ColetaDeTanque key={origem} origem={origem} aoGravar={() => setVersao((v) => v + 1)} coletor={coletor} />
+          {origem === "terra" ? (
+            <ColetaDeTanque aoGravar={() => setVersao((v) => v + 1)} coletor={coletor} />
+          ) : (
+            <ColetaNavio aoGravar={() => setVersao((v) => v + 1)} coletor={coletor} />
+          )}
         </SoQuemGrava>
       )}
       {aba === "lista" && <PaginaDeDados key={`${coletor}-${versao}`} def={def} embutida />}

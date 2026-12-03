@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.montagem_navio import TanqueRevisao, sugerir_compostas
 from labflow_api.permissoes import exigir
+from labflow_api.rotas_admin import _recusa_do_banco
 from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado
 
 roteador = APIRouter(prefix="/analises", tags=["apps de análise (Fase E)"])
@@ -70,16 +71,31 @@ class Coleta(BaseModel):
     data: date
     coletado_por: str = Field(default="", max_length=60)
     previa: bool = True
+    # N13: a coleta NOVA de tanque terra diz se é "previa" ou "definitivo" (este com a viagem do navio de destino)
+    tipo_tt: Literal["previa", "definitivo"] | None = None
+    viagem_id: int | None = None
 
 
 @roteador.post("/tanques/coleta", response_model=Gravacao)
 def registrar_coleta(
     pedido: Coleta, pessoa: PessoaLogada = Depends(exigir("registrar_coleta")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
-    r = _chamar(
-        con, "SELECT registrar_coleta(%s, %s, %s, %s, %s, %s, %s)",
-        (pessoa.usuario_id, pedido.origem, pedido.navio, _tanques(pedido.tanques), pedido.data, pedido.coletado_por or None, pedido.previa),
-    )
+    from labflow_api.rotas_tanques_navio import definir_tipo_da_coleta_terra, exigir_revisao_do_navio, gravar_tipo_da_coleta_terra
+
+    tanques = _tanques(pedido.tanques)
+    if pedido.origem == "navio":
+        exigir_revisao_do_navio(con, pedido.navio)
+    destino = definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id) if pedido.origem == "terra" else None
+    valores = (pessoa.usuario_id, pedido.origem, pedido.navio, tanques, pedido.data, pedido.coletado_por or None, pedido.previa)
+    if pedido.origem == "terra" and not pedido.previa:
+        try:
+            with con.transaction():
+                r = con.execute("SELECT registrar_coleta(%s, %s, %s, %s, %s, %s, %s)", valores).fetchone()[0]
+                gravar_tipo_da_coleta_terra(con, pessoa, sorted({t.upper() for t in tanques}), pedido.data, pedido.tipo_tt, destino)
+        except psycopg.errors.RaiseException as erro:
+            raise _recusa_do_banco(erro) from None
+        return _resposta(r, False)
+    r = _chamar(con, "SELECT registrar_coleta(%s, %s, %s, %s, %s, %s, %s)", valores)
     g = _resposta(r, pedido.previa)
     return _com_caixa_do_arquivo(con, g, pedido.navio) if pedido.origem == "navio" and pedido.navio.strip() else g
 

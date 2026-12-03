@@ -333,7 +333,7 @@ def test_laudo_do_historico_sai_em_pdf_com_os_campos(cliente, logado, conexao):
 def test_laudo_do_desvio_de_tanque(cliente, logado, conexao):
     logado()
     hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
-    coleta = {"origem": "terra", "tanques": "9904", "data": str(hoje - timedelta(days=11))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9904", "data": str(hoje - timedelta(days=11))}
     assert cliente.post("/analises/tanques/coleta", json={**coleta, "previa": False}).status_code == 200
     assert cliente.post("/analises/tanques/analise", json={**coleta, "frasco": "Normal", "previa": False}).status_code == 200
     ct = next(l for l in cliente.get("/analises/tanques/leituras", params={"busca": "9904"}).json() if l["analise"] == "C.T 48h")

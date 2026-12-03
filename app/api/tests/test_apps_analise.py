@@ -38,7 +38,7 @@ def _confirmar(cliente, url, pedido):
 
 def test_tanques_coleta_analise_leituras_e_placas(cliente, logado, hoje):
     logado()
-    coleta = {"origem": "terra", "tanques": "9901, 9902", "data": str(hoje - timedelta(days=11))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9901, 9902", "data": str(hoje - timedelta(days=11))}
     previa, _ = _confirmar(cliente, "/analises/tanques/coleta", coleta)
     assert previa["dados"]["tanques"] == ["9901", "9902"]
     r = cliente.post("/analises/tanques/coleta", json={**coleta, "previa": True})
@@ -62,8 +62,9 @@ def test_tanques_coleta_analise_leituras_e_placas(cliente, logado, hoje):
     assert r.status_code == 422 and "3 placas" in r.json()["detail"]
 
 
-def test_coletor_registra_coleta_mas_nao_analise(cliente, logado, hoje):
+def test_coletor_registra_coleta_mas_nao_analise(cliente, logado, hoje, com_revisao):
     logado("Coletor")
+    com_revisao("NAVIO TESTE", "901")
     coleta = {"origem": "navio", "navio": "NAVIO TESTE 901", "tanques": "1C, 2P", "data": str(hoje)}
     assert cliente.post("/analises/tanques/coleta", json=coleta).status_code == 200
     assert cliente.post("/analises/tanques/analise", json={**coleta, "frasco": "Normal"}).status_code == 403
@@ -74,7 +75,7 @@ def test_coletor_registra_coleta_mas_nao_analise(cliente, logado, hoje):
 
 def test_drops_concluir_e_desvio(cliente, logado, hoje):
     logado()
-    _confirmar(cliente, "/analises/tanques/coleta", {"origem": "terra", "tanques": "9903", "data": str(hoje - timedelta(days=16))})
+    _confirmar(cliente, "/analises/tanques/coleta", {"origem": "terra", "tipo_tt": "previa", "tanques": "9903", "data": str(hoje - timedelta(days=16))})
     pendentes = [d for d in cliente.get("/analises/drops", params={"busca": "9903"}).json()["pendentes"] if d["tanque"] == "9903"]
     assert sorted(d["drop"] for d in pendentes) == ["D10", "D15", "D5"]
     d5, d10 = (next(d for d in pendentes if d["drop"] == x) for x in ("D5", "D10"))
@@ -90,7 +91,7 @@ def test_drops_concluir_e_desvio(cliente, logado, hoje):
 
 def test_desvio_de_tanque_repeticao_e_finalizar_o_dia(cliente, logado, hoje):
     logado()
-    coleta = {"origem": "terra", "tanques": "9904", "data": str(hoje - timedelta(days=11))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9904", "data": str(hoje - timedelta(days=11))}
     _confirmar(cliente, "/analises/tanques/coleta", coleta)
     _confirmar(cliente, "/analises/tanques/analise", {**coleta, "frasco": "Normal"})
     ct = next(l for l in cliente.get("/analises/tanques/leituras", params={"busca": "9904"}).json() if l["analise"] == "C.T 48h")

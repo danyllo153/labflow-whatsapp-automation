@@ -41,6 +41,7 @@ from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bomb
 from labflow_api.rotas_limites import roteador as roteador_limites
 from labflow_api.rotas_navios import roteador as roteador_navios
 from labflow_api.rotas_navios_revisao import roteador as roteador_navios_revisao
+from labflow_api.rotas_tanques_navio import roteador as roteador_tanques_navio
 from labflow_api.rotas_navio_anexos import roteador as roteador_navio_anexos
 from labflow_api.rotas_fluxo_laminar import roteador as roteador_fluxo_laminar
 from labflow_api.rotas_incubacao import roteador as roteador_incubacao
@@ -130,6 +131,7 @@ app.include_router(roteador_leituras)
 app.include_router(roteador_recebimento)
 app.include_router(roteador_analise_recebimento)
 app.include_router(roteador_instrucoes)  # antes dos apps: /analises/instrucoes
+app.include_router(roteador_tanques_navio)  # coleta de tanque do navio pela revisão, recomendado, terra prévia/definitivo (N08/N13); antes dos apps
 app.include_router(roteador_apps_analise)
 app.include_router(roteador_material_asseptico)
 app.include_router(rotas_lixeira.roteador)

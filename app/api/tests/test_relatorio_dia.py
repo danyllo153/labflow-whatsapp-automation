@@ -29,7 +29,7 @@ def _gravar(cliente, url, pedido):
 
 def test_relatorio_mostra_as_leituras_de_hoje_e_o_texto_do_bot(cliente, criar_pessoa, hoje):
     _logar(cliente, criar_pessoa)
-    coleta = {"origem": "terra", "tanques": "9951, 9952", "data": str(hoje - timedelta(days=2))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9951, 9952", "data": str(hoje - timedelta(days=2))}
     _gravar(cliente, "/analises/tanques/coleta", coleta)
     _gravar(cliente, "/analises/tanques/analise", {**coleta, "frasco": "Normal"})
 
@@ -92,7 +92,7 @@ def test_excel_das_leituras_do_dia_uma_aba_por_bloco(cliente, criar_pessoa, hoje
     from openpyxl import load_workbook
 
     _logar(cliente, criar_pessoa)
-    coleta = {"origem": "terra", "tanques": "9961", "data": str(hoje - timedelta(days=2))}
+    coleta = {"origem": "terra", "tipo_tt": "previa", "tanques": "9961", "data": str(hoje - timedelta(days=2))}
     _gravar(cliente, "/analises/tanques/coleta", coleta)
     _gravar(cliente, "/analises/tanques/analise", {**coleta, "frasco": "Normal"})
     r = cliente.get("/relatorio-do-dia/excel")

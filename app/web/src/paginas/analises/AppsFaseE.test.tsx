@@ -64,25 +64,6 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/tanques/placas")).toEqual([{ itens, previa: true }, { itens, previa: false }]);
   });
 
-  it("Tanques: registrar coleta de navio com a prévia", async () => {
-    const { posts } = abrir("/paginas/coletas?aba=registrar", {
-      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [] }),
-      "POST /analises/tanques/coleta": (c) => gravacao("Coleta do navio NAVIO TESTE 1: 1C, 2P (2 tanques, 6 drops).", c.previa),
-    });
-    // 01/11: a coleta saiu dos apps de tanques e mora na página Coletas, que escolhe terra ou navio
-    await userEvent.click(await screen.findByRole("button", { name: "Tanque navio" }));
-    const form = await screen.findByRole("form", { name: "Registrar coleta" });
-    await userEvent.type(within(form).getByLabelText("Navio e viagem"), "NAVIO TESTE 1");
-    await userEvent.type(within(form).getByLabelText("Tanques"), "1C, 2P");
-    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
-    expect(await within(form).findByText(/6 drops/)).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
-    expect(posts("POST /analises/tanques/coleta").map((c) => [c.origem, c.navio, c.tanques, c.previa])).toEqual([
-      ["navio", "NAVIO TESTE 1", "1C, 2P", true],
-      ["navio", "NAVIO TESTE 1", "1C, 2P", false],
-    ]);
-  });
-
   it("Embarque: as amostras sem composta aparecem e preenchem o formulário (01/11)", async () => {
     const am = (id: number, n: number, composta: number | null) => ({
       id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta,

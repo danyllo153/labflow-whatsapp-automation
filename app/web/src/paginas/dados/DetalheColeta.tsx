@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
+import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
 import { formatar } from "./formatos";
 
@@ -32,6 +33,11 @@ export interface Coleta {
   com_drop_concluido: boolean;
   com_tab: boolean;
   navios: Navio[];
+  tipo_tt?: "previa" | "definitivo" | null;
+  destino_viagem_id?: number | null;
+  destino?: string | null;
+  virou_definitiva_por?: string | null;
+  virou_definitiva_em?: string | null;
 }
 
 function mensagem(e: unknown, padrao: string): string {
@@ -45,7 +51,7 @@ export default function DetalheColeta() {
   const [coleta, setColeta] = useState<Coleta | null>(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
-  const [modo, setModo] = useState<"corrigir" | "excluir" | null>(null);
+  const [modo, setModo] = useState<"corrigir" | "excluir" | "definitiva" | null>(null);
   const coletor = pessoa?.cargo === "Coletor"; // 01/11: corrige só o tanque e a data; exclui com motivo
 
   const carregar = useCallback(async () => {
@@ -108,6 +114,20 @@ export default function DetalheColeta() {
           <dd>{c.digitado_por ?? "—"}</dd>
           <dt>Registrado em</dt>
           <dd>{formatar(c.registrado_em, "dataHora")}</dd>
+          {c.origem === "Terra" && c.tipo_tt && (
+            <>
+              <dt>Tanque terra</dt>
+              <dd>{c.tipo_tt === "previa" ? "Prévia" : `Definitivo · ${c.destino ?? "navio de destino"}`}</dd>
+            </>
+          )}
+          {c.tipo_tt === "definitivo" && c.virou_definitiva_por && (
+            <>
+              <dt>Virou definitiva</dt>
+              <dd>
+                {c.virou_definitiva_por} em {formatar(c.virou_definitiva_em, "dataHora")}
+              </dd>
+            </>
+          )}
         </dl>
         {travas.length > 0 && (
           <p className="texto-secundario">
@@ -115,8 +135,13 @@ export default function DetalheColeta() {
           </p>
         )}
         {aviso && <p role="status">{aviso}</p>}
-        {!modo && (pode("corrigir_registro") || pode("excluir_registro")) && (
+        {!modo && (pode("corrigir_registro") || pode("excluir_registro") || (c.tipo_tt === "previa" && pode("registrar_coleta"))) && (
           <div className="botoes-lado">
+            {c.origem === "Terra" && c.tipo_tt === "previa" && pode("registrar_coleta") && (
+              <button type="button" className="botao-secundario" onClick={() => { setAviso(""); setModo("definitiva"); }}>
+                Virar definitiva
+              </button>
+            )}
             {pode("corrigir_registro") && (
               <button type="button" className="botao-secundario" onClick={() => { setAviso(""); setModo("corrigir"); }}>
                 Corrigir
@@ -144,6 +169,18 @@ export default function DetalheColeta() {
           }}
         />
       )}
+      {modo === "definitiva" && (
+        <VirarDefinitiva
+          coleta={c}
+          aoTerminar={(nova) => {
+            setModo(null);
+            if (nova) {
+              setColeta(nova);
+              setAviso("A prévia agora é definitiva.");
+            }
+          }}
+        />
+      )}
       {modo === "excluir" && (
         <ConfirmarExclusao
           tipo="coletas"
@@ -154,6 +191,48 @@ export default function DetalheColeta() {
         />
       )}
     </section>
+  );
+}
+
+/** N13: a prévia vira definitiva escolhendo o navio de destino (navio + viagem). Acontece uma vez; o app guarda quem e quando. */
+function VirarDefinitiva({ coleta: c, aoTerminar }: { coleta: Coleta; aoTerminar: (nova: Coleta | null) => void }) {
+  const [viagemId, setViagemId] = useState<number | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function confirmar() {
+    if (viagemId === null) return;
+    setEnviando(true);
+    setErro("");
+    try {
+      await enviarJson(`/coletas/${c.coleta_id}/definitiva`, { viagem_id: viagemId });
+      aoTerminar(await lerJson<Coleta>(`/coletas/${c.coleta_id}`));
+    } catch (e) {
+      setErro(mensagem(e, "Não foi possível transformar em definitiva."));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="cartao" role="group" aria-label="Virar definitiva">
+      <h2>Virar definitiva</h2>
+      <p className="texto-secundario">Escolha o navio de destino do tanque {c.tanque}. Depois de definitiva, não volta a ser prévia.</p>
+      <SeletorNavioViagem valor={viagemId} onChange={(v) => setViagemId(v ? v.id : null)} />
+      {erro && (
+        <p className="mensagem-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      <div className="botoes-lado">
+        <button type="button" className="botao botao-principal" disabled={viagemId === null || enviando} onClick={() => void confirmar()}>
+          Confirmar
+        </button>
+        <button type="button" className="botao botao-simples" onClick={() => aoTerminar(null)}>
+          Cancelar
+        </button>
+      </div>
+    </div>
   );
 }
 

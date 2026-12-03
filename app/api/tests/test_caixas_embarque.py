@@ -5,6 +5,8 @@ import io
 from datetime import timedelta
 
 import pytest
+
+from tests.conftest import cadastrar_revisao_do_texto
 from openpyxl import Workbook
 
 SENHA = "Senha-de-teste-1"
@@ -33,7 +35,14 @@ def _faixa(cliente, nome, de, ate):
     return r.json()
 
 
+@pytest.fixture(autouse=True)
+def _guardar_conexao(conexao):
+    global _CON
+    _CON = conexao
+
+
 def _coleta(cliente, navio, data, previa=False, tanques="1C"):
+    cadastrar_revisao_do_texto(_CON, navio)  # a coleta de tanque do navio exige a revisão da viagem
     r = cliente.post("/analises/tanques/coleta", json={"origem": "navio", "navio": navio, "tanques": tanques, "data": str(data), "previa": previa})
     assert r.status_code == 200, r.text
     return r.json()
@@ -261,7 +270,7 @@ def test_caixa_vencida_fica_vermelha_e_nao_se_descarta_sozinha(cliente, logado, 
 
 
 def _coleta_terra(cliente, tanque, data):
-    r = cliente.post("/analises/tanques/coleta", json={"origem": "terra", "tanques": tanque, "data": str(data), "previa": False})
+    r = cliente.post("/analises/tanques/coleta", json={"origem": "terra", "tipo_tt": "previa", "tanques": tanque, "data": str(data), "previa": False})
     assert r.status_code == 200, r.text
 
 
