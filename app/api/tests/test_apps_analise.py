@@ -85,8 +85,12 @@ def test_drops_concluir_e_desvio(cliente, logado, hoje):
     r = cliente.post("/analises/drops/desvio", json={"drop_id": d10["drop_id"]})
     assert r.status_code == 200, r.text
     desvio = next(d for d in cliente.get("/analises/drops", params={"busca": "9903"}).json()["desvios"] if d["tanque"] == "9903")
+    # a aba de desvios de drop saiu de Drops: o mesmo desvio aparece na aba principal Desvios (P: abertos_drop)
+    na_aba = cliente.get("/analises/desvios", params={"busca": "9903"}).json()["abertos_drop"]
+    assert [d["desvio_id"] for d in na_aba] == [desvio["desvio_id"]] and na_aba[0]["drop"] == "D10"
     r = cliente.post(f"/analises/drops/desvio/{desvio['desvio_id']}/fechar", json={"temperaturas": [25, 7]})
     assert r.status_code == 200 and "confirmou em 7, 25" in r.json()["texto"]
+    assert cliente.get("/analises/desvios", params={"busca": "9903"}).json()["abertos_drop"] == []
 
 
 def test_desvio_de_tanque_repeticao_e_finalizar_o_dia(cliente, logado, hoje):
