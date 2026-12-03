@@ -17,6 +17,7 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_analise_recebimento import _chamar, _lotes
+from labflow_api.rotas_admin import _recusa_do_banco
 from labflow_api.rotas_apps_analise import Gravacao, _resposta
 
 roteador = APIRouter(prefix="/arquivo", tags=["arquivo de contra-amostras"])
@@ -238,6 +239,46 @@ def descartar(
     """Navio: a caixa inteira, depois da maior data. Recebimento e tanque: o que já venceu."""
     r = _chamar(con, "SELECT arquivo_descartar(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.tipo, pedido.numero, pedido.previa))
     return _resposta(r, pedido.previa)
+
+
+LIMITE_DO_LOTE = 500
+
+
+class CaixaDoLote(BaseModel):
+    tipo: Tipo
+    numero: int
+
+
+class DescartarLote(BaseModel):
+    caixas: list[CaixaDoLote] = Field(min_length=1, max_length=LIMITE_DO_LOTE)
+    previa: bool = True
+
+
+@roteador.post("/descartar-lote", response_model=Gravacao)
+def descartar_em_lote(
+    pedido: DescartarLote, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Gravacao:
+    """Descarta e libera várias caixas de uma vez, com a mesma função do descarte individual (arquivo_descartar), numa transação
+    só: se uma recusar (não existe, vazia, ainda não venceu), nenhuma é aplicada e a mensagem diz qual caixa e o motivo."""
+    vistas: set[tuple[str, int]] = set()
+    unicas = [c for c in pedido.caixas if (c.tipo, c.numero) not in vistas and not vistas.add((c.tipo, c.numero))]
+    feitas = 0
+    try:
+        with con.transaction():
+            for c in unicas:
+                try:
+                    con.execute("SELECT arquivo_descartar(%s, %s, %s, %s)", (pessoa.usuario_id, c.tipo, c.numero, pedido.previa)).fetchone()
+                except psycopg.errors.RaiseException as erro:
+                    recusa = _recusa_do_banco(erro)
+                    raise HTTPException(recusa.status_code, f"{recusa.detail} Nada foi descartado.") from None
+                feitas += 1
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
+    n = len(unicas)
+    texto = (
+        f"{n} caixa{'s' if n != 1 else ''} {'serão descartadas e ficarão livres' if pedido.previa else 'descartada' + ('s' if n != 1 else '') + ' e liberada' + ('s' if n != 1 else '')}."
+    )
+    return Gravacao(ok=True, previa=pedido.previa, texto=texto, dados={"descartadas": feitas})
 
 
 class Marcar(BaseModel):

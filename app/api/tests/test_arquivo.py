@@ -161,3 +161,45 @@ def test_caixa_da_planilha_guarda_o_pdf_do_laudo_e_o_botao_laudo_abre(cliente, l
     assert r.status_code == 422 and "não é um PDF" in r.json()["detail"]
     r = cliente.put("/arquivo/navio/902/laudo-pdf", content=pdf, headers=cabecalho)
     assert r.status_code == 422 and "não veio da planilha" in r.json()["detail"]
+
+
+# --- descarte em lote (03/12) ----------------------------------------------------------------------------------------------
+
+
+def _vencida(cliente, caixa, hoje):
+    _receber(cliente, f"9{caixa}", "1-2", hoje - timedelta(days=9))
+    pedido = {"load": f"9{caixa}", "lotes": "1-2", "caixa": caixa, "data": str(hoje - timedelta(days=8)), "previa": False}
+    assert cliente.post("/arquivo/arquivar", json=pedido).status_code == 200
+
+
+def test_descartar_em_lote_libera_todas_numa_transacao(cliente, logado, hoje):
+    logado()
+    _vencida(cliente, 145, hoje)
+    _vencida(cliente, 146, hoje)
+    lote = {"caixas": [{"tipo": "recebimento", "numero": 145}, {"tipo": "recebimento", "numero": 146}, {"tipo": "recebimento", "numero": 145}]}
+    previa = cliente.post("/arquivo/descartar-lote", json={**lote, "previa": True})
+    assert previa.status_code == 200 and "2 caixas serão descartadas" in previa.json()["texto"]
+    assert cliente.get("/arquivo/recebimento/145").json()["caixa"]["situacao"] == "Vencida"  # a prévia não grava
+    r = cliente.post("/arquivo/descartar-lote", json={**lote, "previa": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["dados"]["descartadas"] == 2
+    assert cliente.get("/arquivo/recebimento/145").json()["caixa"]["situacao"] == "Disponível"
+    assert cliente.get("/arquivo/recebimento/146").json()["caixa"]["situacao"] == "Disponível"
+
+
+def test_descartar_em_lote_com_caixa_inexistente_nao_aplica_nada(cliente, logado, hoje):
+    logado()
+    _vencida(cliente, 147, hoje)
+    lote = {"caixas": [{"tipo": "recebimento", "numero": 147}, {"tipo": "recebimento", "numero": 999}], "previa": False}
+    r = cliente.post("/arquivo/descartar-lote", json=lote)
+    assert r.status_code == 422 and "999" in r.json()["detail"] and "Nada foi descartado" in r.json()["detail"]
+    assert cliente.get("/arquivo/recebimento/147").json()["caixa"]["situacao"] == "Vencida"  # a primeira foi desfeita
+
+
+def test_descartar_em_lote_limite_e_permissao(cliente, logado):
+    logado()
+    assert cliente.post("/arquivo/descartar-lote", json={"caixas": []}).status_code == 422
+    muitas = [{"tipo": "recebimento", "numero": 1000 + i} for i in range(501)]
+    assert cliente.post("/arquivo/descartar-lote", json={"caixas": muitas}).status_code == 422
+    logado("Consultor")
+    assert cliente.post("/arquivo/descartar-lote", json={"caixas": [{"tipo": "recebimento", "numero": 121}]}).status_code == 403
