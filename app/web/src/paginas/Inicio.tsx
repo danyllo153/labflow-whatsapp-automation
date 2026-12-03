@@ -72,7 +72,7 @@ export default function Inicio() {
   const itens = dados?.itens ?? [];
   const analisar = itens.filter((i) => tipoDa(i) === "analisar");
   const ler = itens.filter((i) => tipoDa(i) === "ler");
-  const herdadas = atividades.dados ? atividades.dados.herdadas.length + atividades.dados.recados.length : null;
+  const herdadas = atividades.dados ? atividades.dados.herdadas.length + atividades.dados.recados.length + (atividades.dados.pendencias?.length ?? 0) : null;
   const coletor = pessoa?.cargo === "Coletor";
 
   return (
@@ -234,7 +234,8 @@ function diaMes(data: string): string {
 /** O que o turno anterior não fez (e os recados): uma lista de marcar, no jeito do "To do list" do modelo. */
 function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtividades> }) {
   const { dados, erro, gravando, marcar, marcarRecado } = atividades;
-  const total = dados ? dados.herdadas.length + dados.recados.length : 0;
+  const pendencias = dados?.pendencias ?? [];
+  const total = dados ? dados.herdadas.length + dados.recados.length + pendencias.length : 0;
   return (
     <section className="cartao turno-anterior" aria-label="Do turno anterior">
       <div className="cabeca-cartao">
@@ -254,6 +255,18 @@ function TurnoAnterior({ atividades }: { atividades: ReturnType<typeof useAtivid
       {dados && total === 0 && <p className="texto-secundario vazio-tabela">Nada herdado: o turno anterior fechou tudo.</p>}
       {dados && total > 0 && (
         <ul className="lista-tarefas">
+          {pendencias.map((p) => (
+            <li key={`p-${p.id}`}>
+              <span>
+                {p.texto}
+                <small>
+                  herdada do turno {p.turno} de {diaMes(p.dia)}
+                  {p.quem && ` · ${p.quem}`} <span className="etiqueta etiqueta-pendente">pendente</span>{" "}
+                  <Link to="/turno">Marcar no Turno</Link>
+                </small>
+              </span>
+            </li>
+          ))}
           {dados.recados.map((r) => (
             <li key={`r-${r.texto}`}>
               <label>
