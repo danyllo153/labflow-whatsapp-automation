@@ -129,8 +129,9 @@ def test_sem_filtro_nada_muda_e_junta_com_os_outros_filtros(cliente, logado, cen
     c = cenario
     tudo = ids(cliente)
     assert c["ligado"] in tudo and c["outro_navio"] in tudo
-    # a coleta do navio aparece como "Tank farm" na lista de testes (a origem da view)
-    assert ids(cliente, viagem_id=c["v190"], origem="Tank farm") == {c["coleta_ligada"], c["coleta_antiga"]}
+    # a coleta do navio aparece como "Navio" (a view diz "Tank farm", o rótulo é corrigido na API)
+    assert ids(cliente, viagem_id=c["v190"], origem="Navio") == {c["coleta_ligada"], c["coleta_antiga"]}
+    assert ids(cliente, viagem_id=c["v190"], origem="Tank farm") == set()
     assert ids(cliente, viagem_id=c["v190"], resultado="Positivo") == set()
     assert ids(cliente, viagem_id=c["v190"], resultado="Negativo") == ids(cliente, viagem_id=c["v190"]) != set()
     assert ids(cliente, viagem_id=999999) == set()

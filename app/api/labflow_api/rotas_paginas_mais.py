@@ -111,10 +111,14 @@ COLUNAS_EMBARQUE = [
 
 # ---------------------------------------------------------------- TAB e Coliformes (bi.testes; inclui Howard)
 TESTES_BASE = """
-    SELECT teste_id, teste, origem, load_ou_tanque AS referencia, alvo, fabrica, navio_fase, data_feito, status, resultado,
-           howard_percentual, proxima_etapa, situacao, feito_por, resultado_por, data_resultado,
-           fonte, valor, observacao, importado_por, importado_em
-    FROM bi.testes
+    SELECT b.teste_id, b.teste,
+           CASE WHEN b.origem = 'Tank farm' AND co.origem = 'navio' THEN 'Navio' ELSE b.origem END AS origem,
+           b.load_ou_tanque AS referencia, b.alvo, b.fabrica, b.navio_fase, b.data_feito, b.status, b.resultado,
+           b.howard_percentual, b.proxima_etapa, b.situacao, b.feito_por, b.resultado_por, b.data_resultado,
+           b.fonte, b.valor, b.observacao, b.importado_por, b.importado_em
+    FROM bi.testes b
+    LEFT JOIN public.testes tt ON tt.id = b.teste_id
+    LEFT JOIN public.coletas co ON co.id = tt.coleta_id
 """
 ORDEM_TESTES = "situacao = 'Concluído', data_feito DESC, teste, referencia, alvo"
 
@@ -125,7 +129,7 @@ class FiltrosTestes:
         data_de: date | None = Query(default=None, description="Data em que o teste foi feito, a partir de"),
         data_ate: date | None = None,
         teste: Literal["TAB", "Coliformes", "Howard"] | None = None,
-        origem: Literal["Recebimento", "Embarque", "Tank farm"] | None = None,
+        origem: Literal["Recebimento", "Embarque", "Tank farm", "Navio"] | None = None,
         referencia: str | None = Query(default=None, description="Load ou tanque (parte do texto)"),
         status: Literal["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] | None = None,
         resultado: Literal["Positivo", "Negativo"] | None = None,

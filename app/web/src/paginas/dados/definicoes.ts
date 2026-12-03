@@ -348,7 +348,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     filtros: [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
       { chave: "data_ate", rotulo: "Feito até", tipo: "data" },
-      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm"] },
+      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm", "Navio"] },
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
@@ -384,7 +384,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     filtros: [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
       { chave: "data_ate", rotulo: "Feito até", tipo: "data" },
-      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm"] },
+      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm", "Navio"] },
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
@@ -419,7 +419,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
     filtros: [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
       { chave: "data_ate", rotulo: "Feito até", tipo: "data" },
-      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm"] },
+      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm", "Navio"] },
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
@@ -453,7 +453,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "data_de", rotulo: "Feito de", tipo: "data" },
       { chave: "data_ate", rotulo: "Feito até", tipo: "data" },
       { chave: "teste", rotulo: "Teste", tipo: "opcoes", opcoes: ["TAB", "Coliformes", "Howard"] },
-      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm"] },
+      { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Recebimento", "Embarque", "Tank farm", "Navio"] },
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
