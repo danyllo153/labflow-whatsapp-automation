@@ -1711,3 +1711,15 @@ button.numero-app.numero-clicavel:hover {
   font-weight: 600;
   color: var(--texto-secundario);
 }
+
+/* N09: Linha e Fase de 1 a 9 como botões de clicar */
+.botoes-de-escolha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+.botoes-de-escolha button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
