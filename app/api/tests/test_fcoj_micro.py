@@ -7,6 +7,7 @@ import io
 from datetime import date, datetime
 from decimal import Decimal
 
+import psycopg
 import pytest
 from pypdf import PdfReader
 
@@ -195,8 +196,9 @@ def test_quem_pode_registrar_e_quem_pode_ver(cliente, logado):
 def test_o_app_nao_apaga_coleta_nem_limite(conexao):
     for tabela in ("tanquinhos_fcoj", "tanquinhos_bombas", "limites_fcoj_micro"):
         conexao.execute("SET ROLE labflow_app_web")
-        with pytest.raises(Exception, match="permission denied"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege) as e:  # SQLSTATE 42501, não depende do idioma do Postgres
             conexao.execute(f"DELETE FROM app.{tabela}")
+        assert e.value.sqlstate == "42501"
         conexao.rollback()
 
 

@@ -5,6 +5,7 @@ import itertools
 import re
 from pathlib import Path
 
+import psycopg
 import pytest
 from pydantic import ValidationError
 
@@ -253,8 +254,11 @@ def test_migration_139_desfaz_e_aplica_de_novo(conexao):
 
 def test_migration_139_check_finalizado_exige_conclusao_e_fim(conexao):
     uid = conexao.execute("INSERT INTO usuarios (telefone, nome, cargo) VALUES ('5500000013902', 'Teste 139', 'Analista') RETURNING id").fetchone()[0]
-    with pytest.raises(Exception, match="check"), conexao.transaction():
-        conexao.execute("INSERT INTO app.desvios_em_analise (analista_id, criado_por, situacao) VALUES (%s, %s, 'finalizado')", (uid, uid))
+    id_ = conexao.execute("INSERT INTO app.desvios_em_analise (analista_id, criado_por) VALUES (%s, %s) RETURNING id", (uid, uid)).fetchone()[0]
+    # caminho que passa pelo gatilho (em_analise -> finalizado) e cai no CHECK: sem conclusão, sem fim
+    with pytest.raises(psycopg.errors.CheckViolation) as e, conexao.transaction():
+        conexao.execute("UPDATE app.desvios_em_analise SET situacao = 'finalizado', finalizado_em = now() WHERE id = %s", (id_,))
+    assert e.value.sqlstate == "23514"
 
 
 def _usuario_139(conexao, n: int) -> int:
@@ -265,7 +269,7 @@ def _usuario_139(conexao, n: int) -> int:
 
 def test_migration_139_insert_ja_finalizado_falha(conexao):
     uid = _usuario_139(conexao, 1)
-    with pytest.raises(Exception, match="nasce"), conexao.transaction():
+    with pytest.raises(psycopg.errors.CheckViolation, match="nasce"), conexao.transaction():
         conexao.execute(
             "INSERT INTO app.desvios_em_analise (analista_id, criado_por, situacao, conclusao, fim, finalizado_em) "
             "VALUES (%s, %s, 'finalizado', 'x', CURRENT_DATE, now())", (uid, uid)
@@ -282,7 +286,7 @@ def test_migration_139_update_em_finalizado_falha_e_finalizar_pela_via_normal_fu
     for sql in ("UPDATE app.desvios_em_analise SET ocorrencia = 'mudou' WHERE id = %s",
                 "UPDATE app.desvios_em_analise SET situacao = 'em_analise' WHERE id = %s",
                 "UPDATE app.desvios_em_analise SET conclusao = 'outra' WHERE id = %s"):
-        with pytest.raises(Exception, match="já foi finalizado"), conexao.transaction():
+        with pytest.raises(psycopg.errors.CheckViolation, match="já foi finalizado"), conexao.transaction():
             conexao.execute(sql, (id_,))
     assert conexao.execute("SELECT ocorrencia, situacao FROM app.desvios_em_analise WHERE id = %s", (id_,)).fetchone() == ("ainda edita", "finalizado")
 
