@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
+import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import BotaoExcluir, { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
@@ -237,33 +238,53 @@ export function UltimosNavios({
   );
 }
 
-function CamposDoEmbarque({
-  campos,
-  mudar,
-}: {
-  campos: { navio: string; linha: string; fase: string };
-  mudar: (c: Partial<{ navio: string; linha: string; fase: string }>) => void;
-}) {
+type CamposNavio = { navio: string; linha: string; fase: string; viagemId: number | null };
+
+/** Botões de clicar de 1 a 9 (N09). Valor antigo fora de 1–9 continua à vista (selecionado) para o registro abrir sem quebrar. */
+function BotoesDe1a9({ rotulo, valor, mudar }: { rotulo: string; valor: string; mudar: (v: string) => void }) {
+  const opcoes = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  const antigo = valor !== "" && !opcoes.includes(valor);
+  return (
+    <div className="campo" role="group" aria-label={rotulo}>
+      {rotulo}
+      <div className="botoes-de-escolha">
+        {(antigo ? [valor, ...opcoes] : opcoes).map((n) => (
+          <button
+            key={n}
+            type="button"
+            className={n === valor ? "botao botao-principal" : "botao-secundario"}
+            aria-pressed={n === valor}
+            aria-label={`${rotulo} ${n}`}
+            onClick={() => mudar(n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CamposDoEmbarque({ campos, mudar }: { campos: CamposNavio; mudar: (c: Partial<CamposNavio>) => void }) {
   return (
     <div className="linha-formulario">
-      <label className="campo">
-        Navio e viagem
-        <input required maxLength={40} value={campos.navio} placeholder="NAVIO TESTE 1" onChange={(e) => mudar({ navio: e.target.value })} />
-      </label>
-      <label className="campo campo-hora">
-        Linha
-        <input required inputMode="numeric" maxLength={2} value={campos.linha} onChange={(e) => mudar({ linha: e.target.value.replace(/\D/g, "") })} />
-      </label>
-      <label className="campo campo-hora">
-        Fase
-        <input required inputMode="numeric" maxLength={2} value={campos.fase} onChange={(e) => mudar({ fase: e.target.value.replace(/\D/g, "") })} />
-      </label>
+      <SeletorNavioViagem
+        valor={campos.viagemId}
+        onChange={(v) => mudar({ viagemId: v?.id ?? null, navio: v ? `${v.navio} ${v.viagem}` : "" })}
+      />
+      {campos.navio && campos.viagemId === null && (
+        <p className="texto-secundario">
+          Embarque de <strong>{campos.navio}</strong>
+        </p>
+      )}
+      <BotoesDe1a9 rotulo="Linha" valor={campos.linha} mudar={(linha) => mudar({ linha })} />
+      <BotoesDe1a9 rotulo="Fase" valor={campos.fase} mudar={(fase) => mudar({ fase })} />
     </div>
   );
 }
 
 function Registrar({ aoGravar }: { aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ navio: "", linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
+  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
   const g = useGravacao("/analises/embarque/registrar", () => (setCampos({ ...campos, amostras: "" }), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   return (
@@ -274,7 +295,9 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
         e.preventDefault();
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
         const varios = (t: string) => t.trim().replace(/\s*[,;/\s]\s*/g, "/");
-        void g.ver({ ...campos, load: varios(campos.load), item: varios(campos.item), linha: Number(campos.linha), fase: Number(campos.fase) });
+        if (!campos.navio || !campos.linha || !campos.fase) return;
+        const { viagemId: _v, ...resto } = campos;
+        void g.ver({ ...resto, load: varios(campos.load), item: varios(campos.item), linha: Number(campos.linha), fase: Number(campos.fase) });
       }}
     >
       <h2>Registrar amostras do embarque</h2>
@@ -382,13 +405,25 @@ function semComposta(amostras: Amostra[] | null): SemComposta[] {
 }
 
 function Compostas({ aoGravar }: { aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ navio: "", linha: "", fase: "", grupos: "" });
+  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", grupos: "" });
   const [marcas, setMarcas] = useState<Marcas>({ tab: false, coliformes: true, howard: false });
   const recentes = useLista<TestesDaComposta[]>("/analises/embarque/compostas-recentes");
   const amostras = useLista<Amostra[]>("/analises/embarque/amostras");
   const pendentes = semComposta(amostras.dados);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
+  const [aviso, setAviso] = useState("");
+  /** N10: grupos de 5 na ordem das amostras que faltam (a pessoa ajusta o texto e confirma); falhou, fica o que já havia. */
+  async function sugerir(navio: string, linha: string, fase: string): Promise<string | null> {
+    try {
+      const q = new URLSearchParams({ navio, linha, fase }).toString();
+      const r = await lerJson<{ grupos: string[]; texto: string }>(`/analises/embarque/compostas-sugeridas?${q}`);
+      setAviso(r.grupos.length > 1 ? `Sugeridos ${r.grupos.length} grupos de 5 (a última pode ter menos). Ajuste se precisar.` : "");
+      return r.texto || null;
+    } catch {
+      return null;
+    }
+  }
   return (
     <>
       <section className="cartao" aria-label="Amostras sem composta">
@@ -409,7 +444,10 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
                   type="button"
                   className="botao-secundario"
                   aria-label={`Fazer as compostas de ${p.embarque}`}
-                  onClick={() => mudar({ navio: p.navio, linha: p.linha, fase: p.fase, grupos: faixas(p.numeros).split(", ").map((f) => `(${f})`).join("") })}
+                  onClick={async () => {
+                    const texto = await sugerir(p.navio, p.linha, p.fase);
+                    mudar({ navio: p.navio, viagemId: null, linha: p.linha, fase: p.fase, grupos: texto ?? faixas(p.numeros).split(", ").map((f) => `(${f})`).join("") });
+                  }}
                 >
                   Fazer compostas
                 </button>
@@ -423,7 +461,9 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         aria-label="Compostas do embarque"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          void g.ver({ ...campos, linha: Number(campos.linha), fase: Number(campos.fase), ...marcas });
+          if (!campos.navio || !campos.linha || !campos.fase) return;
+          const { viagemId: _v, ...resto } = campos;
+          void g.ver({ ...resto, linha: Number(campos.linha), fase: Number(campos.fase), ...marcas });
         }}
       >
         <h2>Compostas do embarque</h2>
@@ -433,6 +473,19 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
           Compostas
           <input required maxLength={300} value={campos.grupos} placeholder="ex.: (1-3)(4-6)" onChange={(e) => mudar({ grupos: e.target.value })} />
         </label>
+        {campos.navio && campos.linha && campos.fase && (
+          <button
+            type="button"
+            className="botao-secundario"
+            onClick={async () => {
+              const texto = await sugerir(campos.navio, campos.linha, campos.fase);
+              if (texto) mudar({ grupos: texto });
+            }}
+          >
+            Sugerir grupos de 5
+          </button>
+        )}
+        {aviso && <p className="texto-secundario">{aviso}</p>}
         <p className="texto-secundario">O que essas compostas vão fazer (ficam esperando no TAB, no Coliformes e no Howard):</p>
         <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />
         {!g.previa && (
