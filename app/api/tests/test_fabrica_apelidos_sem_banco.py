@@ -60,3 +60,16 @@ def test_apelido_com_caractere_de_controle_ou_fora_do_limite_e_descartado():
     assert not apelido_valido("CIDADE\x00TESTE", cad)
     assert not apelido_valido("CIDADE\nTESTE", cad)
     assert not apelido_valido("", cad) and not apelido_valido("X" * 41, cad) and not apelido_valido("FTX", cad)
+
+
+def test_desvios_tambem_usam_o_apelido_aprendido():
+    from types import SimpleNamespace
+
+    from labflow_api import importar_desvios as des
+
+    lido = des.LidoDesvios(validas=[SimpleNamespace(origem_veio="Cidade Teste", fabrica=None, fabrica_veio=None)])
+    des.resolver_fabricas(lido, {"FTX": "FTX"}, None, {"CIDADE TESTE": "FTX"})
+    assert lido.validas[0].fabrica == "FTX" and lido.validas[0].fabrica_veio is None
+    outro = des.LidoDesvios(validas=[SimpleNamespace(origem_veio="Cidade Teste", fabrica=None, fabrica_veio=None)])
+    des.resolver_fabricas(outro, {"FTX": "FTX"})
+    assert outro.validas[0].fabrica is None and outro.validas[0].fabrica_veio == "Cidade Teste"

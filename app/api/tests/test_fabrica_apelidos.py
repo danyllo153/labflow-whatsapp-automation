@@ -148,10 +148,24 @@ def test_migration_140_desfazer_e_reaplicar(conexao):
     assert conexao.execute("SELECT to_regclass('app.fabrica_apelidos')").fetchone()[0] is not None
 
 
-def test_nome_com_caractere_de_controle_grava_o_resto_e_nao_cria_apelido(cliente, logado, conexao):
+def test_nome_com_caractere_de_controle_grava_o_resto_e_nao_cria_apelido(cliente, logado, conexao, monkeypatch):
+    """O openpyxl não deixa pôr NUL numa célula; então o nome sujo entra DEPOIS da leitura da planilha (como se viesse de uma forjada)."""
+    from labflow_api import importar_planilhas_lab as lab
+
+    leitor = lab.ler_nfc_lab
+
+    def sujo(*args, **kw):
+        lido = leitor(*args, **kw)
+        for l in lido.validas:
+            if l.fabrica == "Cidade Suja":
+                l.fabrica = "Cidade\x00Teste"
+        return lido
+
+    monkeypatch.setattr(lab, "ler_nfc_lab", sujo)
     logado()
-    arq = _nfc([[RECENTE, 95951, "Cidade\x00Teste", "FRESH", 1, 120, 10], [RECENTE, 95952, "Outra Cidade", "FRESH", 2, 30, 0]])
+    arq = _nfc([[RECENTE, 95951, "Cidade Suja", "FRESH", 1, 120, 10], [RECENTE, 95952, "Outra Cidade", "FRESH", 2, 30, 0]])
     ajustes = '{"Cidade\u0000Teste": "FTX", "OUTRA CIDADE": "FTY"}'
     r = cliente.post(f"{BASE}/nfc/gravar", params={"ajustes_fabricas": ajustes}, content=arq)
     assert r.status_code == 201, r.text
+    assert r.json()["importadas"] == 2
     assert conexao.execute("SELECT apelido FROM app.fabrica_apelidos").fetchall() == [("OUTRA CIDADE",)]

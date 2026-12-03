@@ -168,9 +168,13 @@ def _chave_da_linha(l: LinhaDesvio) -> str:
 
 
 # ---------------------------------------------------------------- fábrica
-def resolver_fabricas(lido: LidoDesvios, cadastro: dict[str, str], ajustes: dict[str, str | None] | None = None) -> None:
-    """Põe a fábrica do cadastro em cada linha. `ajustes`: texto normalizado como veio -> nome do cadastro ou None (sem fábrica)."""
+def resolver_fabricas(
+    lido: LidoDesvios, cadastro: dict[str, str], ajustes: dict[str, str | None] | None = None, apelidos: dict[str, str] | None = None
+) -> None:
+    """Põe a fábrica do cadastro em cada linha. `ajustes`: texto normalizado como veio -> nome do cadastro ou None (sem fábrica).
+    `apelidos` (140): apelido normalizado -> fábrica do cadastro, aprendido em importações anteriores; vale depois da escolha da pessoa."""
     escolhas = ajustes or {}
+    aprendidos = apelidos or {}
     for l in lido.validas:
         veio = l.origem_veio
         if not veio:
@@ -182,6 +186,10 @@ def resolver_fabricas(lido: LidoDesvios, cadastro: dict[str, str], ajustes: dict
             destino = escolhas[n]
             l.fabrica = destino if destino in cadastro.values() else None
             l.fabrica_veio = None
+        elif aprendidos.get(n) in cadastro.values():
+            l.fabrica, l.fabrica_veio = aprendidos[n], None
+            antes = lido.ajustadas.get(veio, (l.fabrica, 0))[1]
+            lido.ajustadas[veio] = (l.fabrica, antes + 1)
         else:
             l.fabrica, l.fabrica_veio = None, veio
 
