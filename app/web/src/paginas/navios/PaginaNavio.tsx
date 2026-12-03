@@ -79,6 +79,7 @@ export default function PaginaNavio() {
   const [cab, setCab] = useState<Cabecalho | null>(null);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
+  const [aviso, setAviso] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -102,6 +103,22 @@ export default function PaginaNavio() {
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível mudar a situação.");
+    }
+  }
+
+  /** P36: refaz pela revisão atual as linhas da contra amostra do navio na caixa (repetir não duplica). */
+  async function gerarContraAmostra() {
+    setAviso("");
+    try {
+      const r = await enviarJson<{ criadas: number; ajustadas: number; fora: number; linhas: number; caixa: number | null; sem_caixa: boolean }>(
+        `/navios/viagens/${viagemId}/contra-amostra`,
+      );
+      const partes = [`${r.criadas} ${r.criadas === 1 ? "linha criada" : "linhas criadas"}`, `${r.ajustadas} ${r.ajustadas === 1 ? "ajustada" : "ajustadas"}`];
+      if (r.fora > 0) partes.push(`${r.fora} fora da revisão atual`);
+      setAviso(`Contra amostra: ${partes.join(", ")}. ${r.sem_caixa ? "Ainda sem caixa livre para este navio." : `Caixa ${r.caixa}.`}`);
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gerar a contra amostra.");
     }
   }
 
@@ -136,6 +153,17 @@ export default function PaginaNavio() {
           <button type="button" className="botao-secundario" onClick={() => void mudarSituacao(cab.situacao === "em andamento" ? "encerrada" : "em andamento")}>
             {cab.situacao === "em andamento" ? "Encerrar a viagem" : "Reabrir a viagem"}
           </button>
+        )}
+      </p>
+      <p>
+        <button type="button" className="botao-secundario" onClick={() => void gerarContraAmostra()}>
+          Gerar contra amostra
+        </button>
+        {aviso && (
+          <span className="texto-secundario" role="status">
+            {" "}
+            {aviso}
+          </span>
         )}
       </p>
       {erro && (

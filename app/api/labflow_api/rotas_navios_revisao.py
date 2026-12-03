@@ -14,6 +14,7 @@ escrever = `registrar_coleta` (na Lite todos valem como Admin).
 - Nada do arquivo vai para disco; so o nome do arquivo (sem pasta) fica na revisao.
 """
 
+import logging
 import re
 from collections import Counter
 from datetime import date
@@ -648,7 +649,24 @@ def _gravar_revisao_dentro(
         )
     _sincronizar_amostras(con, viagem_id, revisao_id, tanques)
     _ligar_tt(con, viagem_id, revisao_id, pessoa)
+    _gerar_contra_amostra(con, viagem_id, pessoa, tolerante=True)
     return revisao_id
+
+
+def _gerar_contra_amostra(con: psycopg.Connection, viagem_id: int, pessoa: PessoaLogada, tolerante: bool = False) -> dict:
+    """P36: cria/ajusta as linhas da contra amostra do navio (caixa, loads, quantidade e liberação) pela revisão atual.
+
+    Repetir não duplica; o que já foi arquivado ou descartado não muda (função app.navio_contra_amostra_gerar, migration 136).
+    Ao subir a revisão (`tolerante`), um erro aqui não derruba a revisão: a falha vai para o log e o passo "Gerar contra amostra"
+    da página do navio repete (a revisão em si já está gravada, na mesma transação, num ponto de salvamento)."""
+    try:
+        with con.transaction():  # ponto de salvamento: a falha desfaz só este passo
+            return con.execute("SELECT app.navio_contra_amostra_gerar(%s, %s)", (viagem_id, pessoa.usuario_id)).fetchone()[0]
+    except psycopg.Error:
+        if not tolerante:
+            raise
+        logging.getLogger(__name__).exception("Contra amostra da viagem %s não foi gerada pela revisão", viagem_id)
+        return {"ok": False, "motivo": "erro"}
 
 
 def _sincronizar_amostras(con: psycopg.Connection, viagem_id: int, revisao_id: int, tanques: list[dict]) -> int:
@@ -782,6 +800,22 @@ def ligar_tt_da_viagem(
         return {"ligadas": 0}
     with con.transaction():
         return {"ligadas": _ligar_tt(con, viagem_id, atual["id"], pessoa)}
+
+
+@roteador.post("/viagens/{viagem_id}/contra-amostra")
+def gerar_contra_amostra(
+    viagem_id: int,
+    pessoa: PessoaLogada = Depends(exigir("registrar_coleta")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> dict:
+    """Passo "Gerar contra amostra": refaz pela revisão atual as linhas da caixa do navio (idempotente, nada é apagado)."""
+    _viagem(con, viagem_id)
+    with con.transaction():
+        r = _gerar_contra_amostra(con, viagem_id, pessoa)
+    if not r.get("ok"):
+        motivo = {"sem_revisao": "A viagem ainda não tem revisão.", "caixa_descartada": "A caixa do navio já foi descartada."}
+        raise HTTPException(status.HTTP_409_CONFLICT, motivo.get(r.get("motivo"), "Não foi possível gerar a contra amostra."))
+    return {**r, "sem_caixa": r.get("caixa") is None}
 
 
 @roteador.patch("/viagens/{viagem_id}")
