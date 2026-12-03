@@ -203,3 +203,21 @@ def test_descartar_em_lote_limite_e_permissao(cliente, logado):
     assert cliente.post("/arquivo/descartar-lote", json={"caixas": muitas}).status_code == 422
     cliente.cookies.clear()
     assert cliente.post("/arquivo/descartar-lote", json={"caixas": [{"tipo": "recebimento", "numero": 121}]}).status_code == 401  # sem login
+
+
+@pytest.mark.parametrize("cargo", ["Consultor", "Coletor"])
+def test_qualquer_usuario_descarta_individual_e_em_lote(cliente, logado, hoje, cargo):
+    """Migration 142 (app sem níveis): o descarte não exige mais cargo Admin ou Analista, nem na rota nem no banco."""
+    logado()
+    _vencida(cliente, 148, hoje)
+    _vencida(cliente, 149, hoje)
+    _vencida(cliente, 150, hoje)
+    logado(cargo)
+    r = cliente.post("/arquivo/descartar", json={"tipo": "recebimento", "numero": 148, "previa": False})
+    assert r.status_code == 200, r.text
+    r = cliente.post("/arquivo/descartar-lote", json={"caixas": [{"tipo": "recebimento", "numero": 149}, {"tipo": "recebimento", "numero": 150}], "previa": False})
+    assert r.status_code == 200, r.text
+    for n in (148, 149, 150):
+        assert cliente.get(f"/arquivo/recebimento/{n}").json()["caixa"]["situacao"] == "Disponível"
+    r = cliente.post("/arquivo/descartar-manual", json={"tipo": "recebimento", "numero": 148, "previa": True})
+    assert r.status_code == 422 and "já está livre" in r.json()["detail"]  # a recusa é da caixa, não do cargo

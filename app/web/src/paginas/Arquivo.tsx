@@ -277,6 +277,7 @@ export default function ArquivoDeContraAmostras() {
     setEscolhida(c);
   };
   const pode = !!dados?.pode_gravar && !!pessoa?.pode.includes("registrar_analise");
+  const podeDescartar = !!pessoa?.pode.includes("ver_paginas"); // descartar vale para qualquer logado (app sem níveis)
   const vencidasDaAba = daAba.filter((c) => c.situacao === "Vencida");
   const selecao: Selecao = {
     ativa: selecionando,
@@ -335,12 +336,12 @@ export default function ArquivoDeContraAmostras() {
               <LaudoEsterilizacao versao={0} config={LAUDO_CONTRA_EMBARQUE} />
             </>
           )}
-          {escolhida?.tipo === "tanque" && <BagsDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
-          {escolhida && escolhida.tipo !== "tanque" && <ConteudoDaCaixa caixa={escolhida} pode={pode} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida?.tipo === "tanque" && <BagsDaCaixa caixa={escolhida} pode={pode} podeDescartar={podeDescartar} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
+          {escolhida && escolhida.tipo !== "tanque" && <ConteudoDaCaixa caixa={escolhida} pode={pode} podeDescartar={podeDescartar} aoFechar={() => setEscolhida(null)} aoMudar={() => void carregar()} />}
           {aba === "faixas" && <ConfigurarFaixas aoMudar={() => void carregar()} />}
           {aba !== "laudo" && aba !== "faixas" && (
             <>
-              {!!pessoa?.pode.includes("ver_paginas") && (
+              {podeDescartar && (
                 <BarraDeLote
                   vencidas={vencidasDaAba}
                   selecao={selecao}
@@ -366,7 +367,7 @@ export default function ArquivoDeContraAmostras() {
   );
 }
 
-function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pode: boolean; aoFechar: () => void; aoMudar: () => void }) {
+function ConteudoDaCaixa({ caixa, pode, podeDescartar, aoFechar, aoMudar }: { caixa: Caixa; pode: boolean; podeDescartar: boolean; aoFechar: () => void; aoMudar: () => void }) {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [historico, setHistorico] = useState(false);
   const [erro, setErro] = useState("");
@@ -564,7 +565,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
             Marcar tudo como arquivado
           </button>
         )}
-        {pode && caixa.situacao === "Vencida" && !g.previa && (
+        {podeDescartar && caixa.situacao === "Vencida" && !g.previa && (
           <button type="button" className="botao botao-principal" disabled={g.enviando} onClick={() => void g.ver({ tipo: caixa.tipo, numero: caixa.numero })}>
             Descartar o que venceu
           </button>
@@ -591,7 +592,7 @@ function ConteudoDaCaixa({ caixa, pode, aoFechar, aoMudar }: { caixa: Caixa; pod
         </button>
       </div>
       <PreviaDaGravacao g={g} titulo="Descartar" />
-      {caixa.tipo !== "tanque" && <AcoesDeDescarte tipo={caixa.tipo} numero={caixa.numero} ocupada={caixa.situacao !== "Disponível"} pode={pode} aoMudar={recarregarCaixa} />}
+      {caixa.tipo !== "tanque" && <AcoesDeDescarte tipo={caixa.tipo} numero={caixa.numero} ocupada={caixa.situacao !== "Disponível"} pode={pode} podeDescartar={podeDescartar} aoMudar={recarregarCaixa} />}
     </article>
   );
 }
