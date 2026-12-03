@@ -6,6 +6,7 @@ import { nomeDoApp, useMarca } from "../../marca";
 import { useImportarResultados } from "./ImportarResultados";
 import { useSessao } from "../../sessao";
 import { alternarFabrica, fabricasDe } from "./fabricas";
+import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { varDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
 import { classeDaSituacao, formatar } from "./formatos";
@@ -40,8 +41,10 @@ const ATUALIZAR_A_CADA_MS = 60_000;
 function filtrosDoEndereco(busca: URLSearchParams, filtros: Filtro[]): Record<string, string> {
   const valores: Record<string, string> = {};
   for (const f of filtros) {
-    const v = busca.get(f.chave);
-    if (v) valores[f.chave] = v;
+    for (const chave of [f.chave, ...(f.junto ?? [])]) {
+      const v = busca.get(chave);
+      if (v) valores[chave] = v;
+    }
   }
   return valores;
 }
@@ -53,8 +56,10 @@ function consulta(valores: Record<string, string>, extra: Record<string, string 
   return p.toString();
 }
 
-function valorDoFiltro(filtro: Filtro, valor: string): string {
+function valorDoFiltro(filtro: Filtro, valor: string, aplicados: Record<string, string> = {}): string {
   if (filtro.tipo === "data") return formatar(valor, "data");
+  // navio e viagem (N12): o endereço guarda o número para a API e o nome para a etiqueta
+  if (filtro.rotuloDe && aplicados[filtro.rotuloDe]) return aplicados[filtro.rotuloDe];
   return filtro.rotulos?.[valor] ?? valor;
 }
 
@@ -203,7 +208,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
 
   function tirar(chave: string) {
     const resto = { ...aplicados };
-    delete resto[chave];
+    for (const k of [chave, ...(def.filtros.find((f) => f.chave === chave)?.junto ?? [])]) delete resto[k];
     irPara(resto);
   }
 
@@ -274,7 +279,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   const etiquetas = def.filtros.filter((f) => aplicados[f.chave]);
   // a fábrica à vista, em pílulas (26/10): o filtro mais usado no recebimento e no embarque, sem abrir o funil
   const filtroFabrica = def.filtros.find((f) => f.chave === "fabrica" && f.tipo === "opcoes");
-  const descritos = [...(termo ? [`Busca: ${termo}`] : []), ...etiquetas.map((f) => `${f.rotulo}: ${valorDoFiltro(f, aplicados[f.chave])}`)];
+  const descritos = [...(termo ? [`Busca: ${termo}`] : []), ...etiquetas.map((f) => `${f.rotulo}: ${valorDoFiltro(f, aplicados[f.chave], aplicados)}`)];
   const textoDosFiltros = descritos.length ? descritos.join(" · ") : "Sem filtro (todos os registros)";
 
   const acoes = (
@@ -413,7 +418,21 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         {filtrosAbertos && (
           <form className="cartao formulario-filtros" onSubmit={aplicar} aria-label="Filtros">
             <div className="grade-filtros">
-              {def.filtros.filter((f) => f !== filtroFabrica).map((f) => (
+              {def.filtros.filter((f) => f !== filtroFabrica && f.tipo !== "oculto").map((f) =>
+                f.tipo === "navio" ? (
+                  <div key={f.chave} className="campo-navio-viagem">
+                    <SeletorNavioViagem
+                      valor={rascunho.viagem_id ? Number(rascunho.viagem_id) : null}
+                      navioInicial={rascunho.navio_id ? Number(rascunho.navio_id) : null}
+                      soEmAndamento={false}
+                      todasAsViagens
+                      onNavio={(navio) =>
+                        setRascunho((r) => ({ ...r, navio_id: navio ? String(navio.id) : "", navio_nome: navio?.nome ?? "", viagem_id: "", viagem_nome: "" }))
+                      }
+                      onChange={(v) => setRascunho((r) => ({ ...r, viagem_id: v ? String(v.id) : "", viagem_nome: v ? v.viagem : "" }))}
+                    />
+                  </div>
+                ) : (
                 <label key={f.chave} className="campo">
                   {f.rotulo}
                   {f.tipo === "opcoes" ? (
@@ -435,7 +454,8 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
                     />
                   )}
                 </label>
-              ))}
+                ),
+              )}
             </div>
             <div className="botoes-lado">
               <button type="submit" className="botao botao-principal">
@@ -452,7 +472,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
           <ul className="etiquetas-filtro" aria-label="Filtros usados">
             {etiquetas.map((f) => (
               <li key={f.chave}>
-                {f.rotulo}: <strong>{valorDoFiltro(f, aplicados[f.chave])}</strong>
+                {f.rotulo}: <strong>{valorDoFiltro(f, aplicados[f.chave], aplicados)}</strong>
                 <button type="button" aria-label={`Limpar filtro ${f.rotulo}`} onClick={() => tirar(f.chave)}>
                   x
                 </button>

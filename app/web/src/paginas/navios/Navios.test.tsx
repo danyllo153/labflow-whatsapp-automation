@@ -264,6 +264,25 @@ function abrirPagina(rotas: Parameters<typeof servidorFalso>[0] = {}) {
 }
 
 describe("Página do navio (N07)", () => {
+  it("Gerar contra amostra chama o passo e conta o que foi criado e ajustado (P36)", async () => {
+    const api = abrirPagina({
+      "POST /navios/viagens/7/contra-amostra": () => ({ status: 200, corpo: { ok: true, criadas: 3, ajustadas: 1, fora: 0, linhas: 4, caixa: 931, sem_caixa: false } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar contra amostra" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Contra amostra: 3 linhas criadas, 1 ajustada. Caixa 931.");
+    expect(api.vezes("POST /navios/viagens/7/contra-amostra")).toBe(1);
+  });
+
+  it("Gerar contra amostra mostra o recado do servidor se ele recusar (P36)", async () => {
+    const api = abrirPagina({
+      "POST /navios/viagens/7/contra-amostra": () => ({ status: 409, corpo: { detail: "A caixa do navio já foi descartada." } }),
+    });
+    expect(await screen.findByRole("heading", { name: "NAVIO EXEMPLO · viagem 999" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Gerar contra amostra" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A caixa do navio já foi descartada.");
+    expect(api.vezes("POST /navios/viagens/7/contra-amostra")).toBe(1);
+  });
+
   it("mostra cabeçalho navio + viagem e a aba Amostras com TT coletados × faltando", async () => {
     const api = abrirPagina();
     expect(await screen.findByRole("heading", { name: "NAVIO EXEMPLO · viagem 999" })).toBeInTheDocument();
@@ -278,7 +297,7 @@ describe("Página do navio (N07)", () => {
     const quadro = screen.getByRole("region", { name: "TT da revisão" });
     expect(quadro).toHaveTextContent("TT 36 (prévia, 04/01/2027) enche 2P, 2S");
     expect(quadro).toHaveTextContent("Faltando: TT 11 (9C)");
-    expect(screen.getAllByRole("tab").map((a) => a.textContent)).toEqual(["Amostras", "Revisões", "Histórico", "Planta"]);
+    expect(screen.getAllByRole("tab").map((a) => a.textContent)).toEqual(["Amostras", "Revisões", "Histórico", "Planta", "Anexos"]);
   });
 
   it("aba Revisões: atual e antiga, e a nova revisão mostra entra, sai e muda antes de confirmar", async () => {

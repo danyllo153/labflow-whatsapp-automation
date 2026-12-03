@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
+import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import ImportarAguaFq from "./ImportarAguaFq";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
@@ -220,7 +221,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
       : dados.pontos[escolha][tipo].filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome, semanal: tipo === "mensal" && !!p.semanal }));
   const [dia, setDia] = useState(hojeSP());
   const [hora, setHora] = useState(agoraSP());
-  const [navio, setNavio] = useState("");
+  const [viagemId, setViagemId] = useState<number | null>(null);
   const [coletadoPor, setColetadoPor] = useState("");
   const [fora, setFora] = useState<Set<number>>(new Set());
   const [erro, setErro] = useState("");
@@ -236,7 +237,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
     try {
       aoGravar(
         await enviarJson<AguaDeConsumo>("/aguas/consumo/coletas", {
-          unidade: escolha, tipo, navio, dia, hora, coletado_por: coletadoPor, pontos: marcados.map((p) => p.id),
+          unidade: escolha, tipo, navio_viagem_id: escolha === "Navio" ? viagemId : null, dia, hora, coletado_por: coletadoPor, pontos: marcados.map((p) => p.id),
         }),
       );
       setFeito(`Coleta registrada: ${marcados.length} ${marcados.length === 1 ? "ponto" : "pontos"}. O resultado é lançado na aba Leituras.`);
@@ -252,10 +253,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
       <h2>{escolha === "Navio" ? "Água do navio" : "Nova coleta"}</h2>
       <div className="linha-formulario">
         {escolha === "Navio" && (
-          <label className="campo">
-            Navio e viagem
-            <input required maxLength={40} placeholder="ex.: NAVIO TESTE 1" value={navio} onChange={(e) => setNavio(e.target.value)} />
-          </label>
+          <SeletorNavioViagem valor={viagemId} onChange={(v) => setViagemId(v?.id ?? null)} />
         )}
         <label className="campo campo-hora">
           Data
@@ -311,7 +309,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
         <span className="texto-secundario">
           {marcados.length} de {opcoes.length} {opcoes.length === 1 ? "ponto" : "pontos"}
         </span>
-        <button type="submit" className="botao botao-registrar" disabled={enviando || marcados.length === 0}>
+        <button type="submit" className="botao botao-registrar" disabled={enviando || marcados.length === 0 || (escolha === "Navio" && viagemId === null)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M20 6 9 17l-5-5" />
           </svg>

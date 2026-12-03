@@ -3,12 +3,13 @@ import { Link, useParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
+import Anexos from "./Anexos";
 import NovoNavio from "./NovoNavio";
 import Planta from "./Planta";
 import { corSegura, formatarData, formatarQuando, type QuadroTT } from "./tipos";
 
 /**
- * Página do navio (N07), o rastreio navio + viagem: abas Amostras, Revisões, Histórico e Planta (N15). Anexos fica para a N14.
+ * Página do navio (N07), o rastreio navio + viagem: abas Amostras, Revisões, Histórico, Planta (N15) e Anexos (N14).
  * Ler: todos; escrever (nova revisão, encerrar e reabrir): quem registra coleta. Textos só pelo React (nunca innerHTML).
  */
 interface Cabecalho {
@@ -60,12 +61,13 @@ interface Evento {
   quem: string | null;
 }
 
-type Aba = "amostras" | "revisoes" | "historico" | "planta";
+type Aba = "amostras" | "revisoes" | "historico" | "planta" | "anexos";
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "amostras", rotulo: "Amostras" },
   { id: "revisoes", rotulo: "Revisões" },
   { id: "historico", rotulo: "Histórico" },
   { id: "planta", rotulo: "Planta" },
+  { id: "anexos", rotulo: "Anexos" },
 ];
 
 export default function PaginaNavio() {
@@ -77,6 +79,7 @@ export default function PaginaNavio() {
   const [cab, setCab] = useState<Cabecalho | null>(null);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
+  const [aviso, setAviso] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -100,6 +103,22 @@ export default function PaginaNavio() {
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível mudar a situação.");
+    }
+  }
+
+  /** P36: refaz pela revisão atual as linhas da contra amostra do navio na caixa (repetir não duplica). */
+  async function gerarContraAmostra() {
+    setAviso("");
+    try {
+      const r = await enviarJson<{ criadas: number; ajustadas: number; fora: number; linhas: number; caixa: number | null; sem_caixa: boolean }>(
+        `/navios/viagens/${viagemId}/contra-amostra`,
+      );
+      const partes = [`${r.criadas} ${r.criadas === 1 ? "linha criada" : "linhas criadas"}`, `${r.ajustadas} ${r.ajustadas === 1 ? "ajustada" : "ajustadas"}`];
+      if (r.fora > 0) partes.push(`${r.fora} fora da revisão atual`);
+      setAviso(`Contra amostra: ${partes.join(", ")}. ${r.sem_caixa ? "Ainda sem caixa livre para este navio." : `Caixa ${r.caixa}.`}`);
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gerar a contra amostra.");
     }
   }
 
@@ -136,6 +155,17 @@ export default function PaginaNavio() {
           </button>
         )}
       </p>
+      <p>
+        <button type="button" className="botao-secundario" onClick={() => void gerarContraAmostra()}>
+          Gerar contra amostra
+        </button>
+        {aviso && (
+          <span className="texto-secundario" role="status">
+            {" "}
+            {aviso}
+          </span>
+        )}
+      </p>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
@@ -163,6 +193,7 @@ export default function PaginaNavio() {
         )}
         {aba === "historico" && <AbaHistorico viagemId={viagemId} versao={versao} />}
         {aba === "planta" && <Planta key={versao} viagemId={viagemId} />}
+        {aba === "anexos" && <Anexos viagemId={viagemId} podeEscrever={podeEscrever} />}
       </div>
     </section>
   );

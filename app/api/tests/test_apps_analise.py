@@ -281,3 +281,23 @@ def test_embarque_com_dois_loads_separados_por_virgula(cliente, logado, hoje):
     assert "98742" in previa["texto"]
     amostras = cliente.get("/analises/embarque/amostras", params={"busca": "NAVIO TESTE 904"}).json()
     assert {a["load"] for a in amostras} == {"98741"} and all(a["composta"] is None for a in amostras)  # sem composta ainda
+
+
+def test_embarque_linha_e_fase_so_de_1_a_9(cliente, logado, hoje):
+    logado()
+    base = {"navio": "NAVIO TESTE 905", "linha": 1, "fase": 1, "load": "98751", "item": "99902", "amostras": "1-2", "data": str(hoje)}
+    for campo, valor in (("linha", 0), ("linha", 10), ("fase", 0), ("fase", 10)):
+        assert cliente.post("/analises/embarque/registrar", json={**base, campo: valor}).status_code == 422
+    assert cliente.post("/analises/embarque/registrar", json={**base, "linha": 9, "fase": 9}).status_code == 200
+
+
+def test_compostas_sugeridas_em_grupos_de_5_e_aceita_qualquer_combinacao(cliente, logado, hoje):
+    logado()
+    nav = "NAVIO TESTE 906"
+    embarque = {"navio": nav, "linha": 1, "fase": 1, "load": "98761", "item": "99902", "amostras": "1-12", "data": str(hoje)}
+    _confirmar(cliente, "/analises/embarque/registrar", embarque)
+    r = cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1})
+    assert r.status_code == 200 and r.json() == {"grupos": ["1-5", "6-10", "11-12"], "texto": "(1-5)(6-10)(11-12)"}
+    # a pessoa ajusta: qualquer combinação continua valendo
+    _confirmar(cliente, "/analises/embarque/compostas", {"navio": nav, "linha": 1, "fase": 1, "grupos": "(1-3)(4-12)"})
+    assert cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1}).json()["grupos"] == []

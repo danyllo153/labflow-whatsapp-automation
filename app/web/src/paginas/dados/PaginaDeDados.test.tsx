@@ -252,3 +252,45 @@ describe("Drops lado a lado (02/12)", () => {
   });
 });
 
+
+describe("TAB e Coliformes: filtro por navio e viagem (N12)", () => {
+  const lista = [{ teste_id: 1, teste: "TAB", origem: "Embarque", referencia: "NAVIO EXEMPLO 190 L1 F1", alvo: "Composta #1", status: "Concluído", resultado: "Negativo", situacao: "Concluído", fonte: "App" }];
+  const navios = { "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 3, nome: "NAVIO EXEMPLO", ativo: true }] }) };
+  const viagens = {
+    "GET /navios/viagens?navio_id=3": () => ({ status: 200, corpo: [{ id: 11, navio_id: 3, navio: "NAVIO EXEMPLO", viagem: "190", destino: null }] }),
+  };
+
+  it("escolher navio e viagem manda os números para a API, mostra os nomes na etiqueta e tira os dois juntos", async () => {
+    const { urls } = abrir("/paginas/tab", { ...navios, ...viagens, "GET /paginas/testes": (url: string) => paginaDe(lista, url) });
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { level: 1, name: "TAB" });
+    await u.click(screen.getByRole("button", { name: "Filtros" }));
+    const form = screen.getByRole("form", { name: "Filtros" });
+    await u.selectOptions(await within(form).findByLabelText("Navio"), "NAVIO EXEMPLO");
+    await u.selectOptions(await within(form).findByRole("combobox", { name: "Viagem" }), "190");
+    await u.click(within(form).getByRole("button", { name: "Filtrar" }));
+    expect(endereco).toContain("navio_id=3");
+    expect(endereco).toContain("viagem_id=11");
+    expect(urls.filter((x) => x.startsWith("/paginas/testes?") && x.includes("viagem_id=11"))[0]).toContain("navio_id=3");
+    const etiquetas = await screen.findByRole("list", { name: "Filtros usados" });
+    expect(within(etiquetas).getByText("NAVIO EXEMPLO")).toBeInTheDocument();
+    expect(within(etiquetas).getByText("190")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Limpar filtro Viagem" }));
+    expect(endereco).toContain("navio_id=3");
+    expect(endereco).not.toContain("viagem_id");
+    await u.click(screen.getByRole("button", { name: "Limpar filtro Navio" }));
+    expect(endereco).not.toContain("navio");
+  });
+
+  it("só o navio (sem viagem) também filtra", async () => {
+    const { urls } = abrir("/paginas/coliformes", { ...navios, ...viagens, "GET /paginas/testes": (url: string) => paginaDe(lista, url) });
+    const u = userEvent.setup();
+    await screen.findByRole("heading", { level: 1, name: "Coliformes" });
+    await u.click(screen.getByRole("button", { name: "Filtros" }));
+    const form = screen.getByRole("form", { name: "Filtros" });
+    await u.selectOptions(await within(form).findByLabelText("Navio"), "NAVIO EXEMPLO");
+    await u.click(within(form).getByRole("button", { name: "Filtrar" }));
+    expect(endereco).toContain("navio_id=3");
+    expect(urls.some((x) => x.startsWith("/paginas/testes?") && x.includes("navio_id=3") && !x.includes("viagem_id"))).toBe(true);
+  });
+});

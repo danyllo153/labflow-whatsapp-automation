@@ -439,9 +439,11 @@ def _gerar_ca_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | 
         d = dados.get(ref)
         if not d:
             continue
-        # o pote de NFC do navio não tem load: vai só o tanque ("2P", 27/10), com quantidade 1; o FCOJ, as amostras da linha
+        # o NFC do navio (pote) leva o(s) load(s) do tanque na revisão (P36, 02/12) e quantidade 1; só sem revisão ligada
+        # (linha antiga) vai o código do tanque ("2P", 27/10). O FCOJ leva os loads e as amostras da linha.
+        e_pote = str(d[0]).startswith("pote:")
         loads = d[5] or str(d[7] or "")
-        quantidade = str(d[8] or "") if d[5] else "1"
+        quantidade = "1" if e_pote or not d[5] else str(d[8] or "")
         celulas += [laudos.TABELA_CELULA(tabela, t, n, i) for i, t in enumerate([str(d[2]), loads, quantidade, _br4(d[10])])]
     if linhas and (d := dados.get(linhas[0][0])):  # Observação: o navio, em letra grande, como no papel
         celulas.append(laudos.Celula(f"{d[3]} {d[4]}", 46.0, 556.0, tabela.base + 23.0, tabela.base + 71.0, tamanho=28, fonte="Times-Bold", fixo=True))

@@ -71,14 +71,78 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     abrir("/analises/embarque-fcoj?aba=compostas", {
       "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [am(1, 1, null), am(2, 2, null), am(3, 3, null), am(4, 5, null), am(5, 6, 9)] }),
       "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=1&fase=1": () => ({ status: 200, corpo: { grupos: ["1-3, 5"], texto: "(1-3, 5)" } }),
     });
     const pendentes = await screen.findByRole("region", { name: "Amostras sem composta" });
     expect(await within(pendentes).findByText(/A1 a A3, A5/)).toBeInTheDocument();
     await userEvent.click(within(pendentes).getByRole("button", { name: "Fazer as compostas de NAVIO TESTE 1 L1 F1" }));
     const form = screen.getByRole("form", { name: "Compostas do embarque" });
-    expect(within(form).getByLabelText("Navio e viagem")).toHaveValue("NAVIO TESTE 1");
-    expect(within(form).getByLabelText("Linha")).toHaveValue("1");
-    expect(within(form).getByLabelText("Compostas")).toHaveValue("(1-3)(5)");
+    expect(within(form).getByText("NAVIO TESTE 1")).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Linha 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByRole("button", { name: "Fase 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(await within(form).findByDisplayValue("(1-3, 5)")).toBeInTheDocument();
+  });
+
+  it("Embarque: navio e viagem pelo seletor, Linha e Fase de 1 a 9 por botões, e a API recebe o texto de sempre (N09)", async () => {
+    const { posts } = abrir("/analises/embarque-fcoj?aba=registrar", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({
+        status: 200, corpo: [{ id: 7, navio_id: 1, navio: "NAVIO TESTE", navio_ativo: true, viagem: "1", destino: null, situacao: "em andamento", revisao: 1,
+          data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
+      }),
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
+      "POST /analises/embarque/registrar": (c) => gravacao("4 amostras.", c.previa),
+    });
+    const form = await screen.findByRole("form", { name: "Registrar embarque" });
+    expect(within(form).queryByRole("button", { name: "Linha 10" })).toBeNull();
+    expect(within(form).queryByRole("button", { name: "Fase 0" })).toBeNull();
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 3" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 9" }));
+    expect(within(form).getByRole("button", { name: "Fase 9" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(within(form).getByLabelText("Load"), "43783");
+    await userEvent.type(within(form).getByLabelText("Item"), "99902");
+    await userEvent.type(within(form).getByLabelText("Amostras"), "1-4");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    const [primeiro] = posts("POST /analises/embarque/registrar");
+    expect(primeiro).toMatchObject({ navio: "NAVIO TESTE 1", linha: 3, fase: 9, load: "43783", item: "99902", amostras: "1-4", previa: true });
+    expect(primeiro).not.toHaveProperty("viagemId");
+  });
+
+  it("Embarque: sugerir grupos de 5 preenche as compostas e a pessoa ainda pode digitar o que quiser (N10)", async () => {
+    const am = (id: number, n: number) => ({
+      id, embarque: "NAVIO TESTE 1 L2 F4", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta: null,
+    });
+    abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: Array.from({ length: 12 }, (_, i) => am(i + 1, i + 1)) }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=4": () => ({
+        status: 200, corpo: { grupos: ["1-5", "6-10", "11-12"], texto: "(1-5)(6-10)(11-12)" },
+      }),
+    });
+    const pendentes = await screen.findByRole("region", { name: "Amostras sem composta" });
+    await userEvent.click(await within(pendentes).findByRole("button", { name: "Fazer as compostas de NAVIO TESTE 1 L2 F4" }));
+    const form = screen.getByRole("form", { name: "Compostas do embarque" });
+    const campo = within(form).getByLabelText("Compostas");
+    await within(form).findByDisplayValue("(1-5)(6-10)(11-12)");
+    expect(within(form).getByText(/Sugeridos 3 grupos de 5/)).toBeInTheDocument();
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "(1-3)(4-12)");
+    expect(campo).toHaveValue("(1-3)(4-12)");
+  });
+
+  it("Embarque: registro antigo com linha fora de 1–9 abre e mostra o valor (N09)", async () => {
+    const am = { id: 1, embarque: "NAVIO ANTIGO L12 F1", amostra: "A1", load: "1", data: "2026-10-01", ct: null, bl72: null, bl120: null, composta: null };
+    abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [am] }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+ANTIGO&linha=12&fase=1": () => ({ status: 200, corpo: { grupos: ["1"], texto: "(1)" } }),
+    });
+    const pendentes = await screen.findByRole("region", { name: "Amostras sem composta" });
+    await userEvent.click(await within(pendentes).findByRole("button", { name: "Fazer as compostas de NAVIO ANTIGO L12 F1" }));
+    const form = screen.getByRole("form", { name: "Compostas do embarque" });
+    expect(within(form).getByRole("button", { name: "Linha 12" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("Leituras do Embarque: de início só atrasados, para hoje e não ok, com a situação (01/11)", async () => {
