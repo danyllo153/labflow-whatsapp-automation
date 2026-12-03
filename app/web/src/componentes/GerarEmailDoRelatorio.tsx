@@ -7,10 +7,12 @@ import { useState } from "react";
  */
 export default function GerarEmailDoRelatorio({ dia }: { dia: string }) {
   const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
   const [gerando, setGerando] = useState(false);
 
   async function gerar() {
     setErro("");
+    setAviso("");
     setGerando(true);
     try {
       const r = await fetch(`/relatorio-diario/email?dia=${encodeURIComponent(dia)}`, { credentials: "same-origin" });
@@ -33,6 +35,7 @@ export default function GerarEmailDoRelatorio({ dia }: { dia: string }) {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      setAviso("E-mail gerado — abra o arquivo baixado para abrir no Outlook.");
     } catch {
       setErro("Sem conexão com o servidor. Confira a internet e tente de novo.");
     } finally {
@@ -45,6 +48,11 @@ export default function GerarEmailDoRelatorio({ dia }: { dia: string }) {
       <button type="button" className="botao-secundario" onClick={() => void gerar()} disabled={gerando} aria-label="Gerar o e-mail do relatório do dia (rascunho para o Outlook)">
         {gerando ? "Gerando..." : "Gerar e-mail"}
       </button>
+      {aviso && (
+        <p className="mensagem-ok" role="status">
+          {aviso}
+        </p>
+      )}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}

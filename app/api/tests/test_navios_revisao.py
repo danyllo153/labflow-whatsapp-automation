@@ -552,3 +552,72 @@ def test_gravacao_concorrente_da_mesma_revisao_vira_409_e_nao_500(cliente, logad
     assert r.status_code == 409 and "já existe" in r.json()["detail"]
     assert _contagem(conexao) == antes  # nada ficou gravado, e a revisão 1 continua a atual
     assert cliente.get(f"/navios/viagens/{vid}/revisoes").json()[0]["atual"] is True
+
+
+# ---------------------------------------------------------------------------------------------- final14: migration 138 (nome do arquivo)
+def _docx_simples(texto: str) -> bytes:
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    paras = "".join(f'<w:p><w:r><w:t xml:space="preserve">{escape(l)}</w:t></w:r></w:p>' for l in texto.splitlines())
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{paras}</w:body></w:document>"
+    ).encode()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def test_revisao_enviada_por_pdf_e_docx_grava_com_o_nome_do_arquivo(cliente, logado, destinos, conexao):
+    """O CHECK da 130 (colchetes mal fechados) era inválido no PostgreSQL e dava 500 em todo envio com nome de arquivo (corrigido na 138)."""
+    nid = _navio(cliente)
+    pdf = cliente.post("/navios/revisao/ler-arquivo", content=_pdf(_texto()), headers={"Content-Type": "application/pdf"})
+    assert pdf.status_code == 200
+    r = _pedido_criar(cliente, nid, numero=1, tanques=pdf.json()["tanques"], nome_arquivo="revisao 1 navio exemplo.pdf")
+    assert r.status_code == 201, r.text
+    vid = r.json()["viagem_id"]
+    assert conexao.execute("SELECT nome_arquivo FROM app.navio_revisoes WHERE viagem_id = %s", (vid,)).fetchone()[0] == "revisao 1 navio exemplo.pdf"
+    docx = cliente.post(
+        "/navios/revisao/ler-arquivo", content=_docx_simples(_texto()),
+        headers={"Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+    )
+    assert docx.status_code == 200, docx.text
+    nova = cliente.post(
+        f"/navios/viagens/{vid}/revisoes",
+        json={"numero": 2, "data": "2027-01-06", "tanques": docx.json()["tanques"], "nome_arquivo": "revisão 2 – navio.docx"},
+    )
+    assert nova.status_code == 201, nova.text
+    nomes = [n for (n,) in conexao.execute("SELECT nome_arquivo FROM app.navio_revisoes WHERE viagem_id = %s ORDER BY numero", (vid,))]
+    assert nomes == ["revisao 1 navio exemplo.pdf", "revisão 2 – navio.docx"]
+
+
+BARRA = chr(92)
+
+
+@pytest.mark.parametrize("ruim", ["../revisao.pdf", "a/b.pdf", "a" + BARRA + "b.pdf", "C:" + BARRA + "x" + BARRA + "rev.pdf", "rev" + chr(7) + ".pdf"])
+def test_nome_de_arquivo_com_barra_ou_controle_e_recusado_na_api(cliente, logado, destinos, conexao, ruim):
+    nid = _navio(cliente)
+    antes = _contagem(conexao)
+    assert _pedido_criar(cliente, nid, nome_arquivo=ruim).status_code == 422
+    assert _contagem(conexao) == antes
+    vid = _pedido_criar(cliente, nid, numero=1, nome_arquivo="ok.pdf").json()["viagem_id"]
+    lido = cliente.post("/navios/revisao/ler", json={"texto": _texto()}).json()
+    r = cliente.post(f"/navios/viagens/{vid}/revisoes", json={"numero": 2, "data": "2027-01-06", "tanques": lido["tanques"], "nome_arquivo": ruim})
+    assert r.status_code == 422
+
+
+def test_banco_tambem_recusa_nome_de_arquivo_ruim_e_aceita_bom(cliente, logado, destinos, conexao):
+    import psycopg
+
+    vid = _pedido_criar(cliente, _navio(cliente), numero=1).json()["viagem_id"]
+    uid = conexao.execute("SELECT id FROM usuarios ORDER BY id LIMIT 1").fetchone()[0]
+    sql = "INSERT INTO app.navio_revisoes (viagem_id, numero, data_revisao, atual, cadastrada_por, nome_arquivo) VALUES (%s, %s, '2027-01-07', false, %s, %s)"
+    for i, ruim in enumerate(["a/b.pdf", "a" + BARRA + "b.pdf", "x" + chr(10) + "y.pdf", "z" * 256], start=10):
+        conexao.execute("SAVEPOINT s")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conexao.execute(sql, (vid, i, uid, ruim))
+        conexao.execute("ROLLBACK TO SAVEPOINT s")
+    conexao.execute(sql, (vid, 20, uid, "z" * 255))

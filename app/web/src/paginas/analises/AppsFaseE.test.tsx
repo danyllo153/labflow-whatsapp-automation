@@ -132,6 +132,26 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(campo).toHaveValue("(1-3)(4-12)");
   });
 
+  it("Embarque: sugerir grupos sem amostras na linha/fase avisa na tela (final14)", async () => {
+    abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({
+        status: 200, corpo: [{ id: 7, navio_id: 1, navio: "NAVIO TESTE", navio_ativo: true, viagem: "1", destino: null, situacao: "em andamento", revisao: 1,
+          data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
+      }),
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=3&fase=2": () => ({ status: 200, corpo: { grupos: [], texto: "" } }),
+    });
+    const form = await screen.findByRole("form", { name: "Compostas do embarque" });
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 3" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Sugerir grupos de 5" }));
+    expect(await within(form).findByText("Este navio ainda não tem amostras nesta linha/fase.")).toBeInTheDocument();
+  });
+
   it("Embarque: registro antigo com linha fora de 1–9 abre e mostra o valor (N09)", async () => {
     const am = { id: 1, embarque: "NAVIO ANTIGO L12 F1", amostra: "A1", load: "1", data: "2026-10-01", ct: null, bl72: null, bl120: null, composta: null };
     abrir("/analises/embarque-fcoj?aba=compostas", {

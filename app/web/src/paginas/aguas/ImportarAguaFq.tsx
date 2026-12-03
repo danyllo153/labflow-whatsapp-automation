@@ -226,10 +226,10 @@ export default function ImportarAguaFq({ aoMudar }: { aoMudar: () => void }) {
             Arquivo: <strong>{arquivo?.name}</strong>
           </p>
           <div className="linha-formulario" role="group" aria-label="Período a importar">
-            <label>
+            <label className="campo">
               Importar de <CampoData value={de} aria-label="Importar a partir de" disabled={ocupado} onChange={(e) => mudarData(e.target.value, ate)} />
             </label>
-            <label>
+            <label className="campo">
               até <CampoData value={ate} aria-label="Importar até" disabled={ocupado} onChange={(e) => mudarData(de, e.target.value)} />
             </label>
             <span className="texto-secundario">(deixe vazio para trazer tudo)</span>

@@ -245,7 +245,7 @@ function BotoesDe1a9({ rotulo, valor, mudar }: { rotulo: string; valor: string; 
   const opcoes = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
   const antigo = valor !== "" && !opcoes.includes(valor);
   return (
-    <div className="campo" role="group" aria-label={rotulo}>
+    <div className="campo campo-escolha" role="group" aria-label={rotulo}>
       {rotulo}
       <div className="botoes-de-escolha">
         {(antigo ? [valor, ...opcoes] : opcoes).map((n) => (
@@ -418,9 +418,16 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
     try {
       const q = new URLSearchParams({ navio, linha, fase }).toString();
       const r = await lerJson<{ grupos: string[]; texto: string }>(`/analises/embarque/compostas-sugeridas?${q}`);
-      setAviso(r.grupos.length > 1 ? `Sugeridos ${r.grupos.length} grupos de 5 (a última pode ter menos). Ajuste se precisar.` : "");
+      setAviso(
+        r.grupos.length === 0
+          ? "Este navio ainda não tem amostras nesta linha/fase."
+          : r.grupos.length > 1
+            ? `Sugeridos ${r.grupos.length} grupos de 5 (a última pode ter menos). Ajuste se precisar.`
+            : "",
+      );
       return r.texto || null;
     } catch {
+      setAviso("Não foi possível sugerir os grupos agora. Tente de novo.");
       return null;
     }
   }

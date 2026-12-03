@@ -48,7 +48,8 @@ roteador = APIRouter(prefix="/navios", tags=["navios-viagens"])
 _PROIBIDO = re.compile(r"[\x00-\x1f\x7f<>]")
 _VIAGEM = re.compile(r"[0-9A-Za-z]{1,12}")
 _CODIGO = re.compile(r"[0-9A-Za-z]{1,6}(?:/[0-9A-Za-z]{1,6}){0,5}")
-PALETA_LOTES = ["#2f6fd0", "#e07b28", "#2e9e5b", "#8e5bd0", "#d9534f", "#2aa7a7", "#e0b100", "#e8739a"]
+# tons claros e diferentes da paleta de destinos (que são cores cheias e viram o CONTORNO da caixa): o preenchimento do lote nunca se confunde com o destino
+PALETA_LOTES = ["#b6c9e2", "#e8cdb0", "#c4dbb0", "#d3bfdc", "#ecc3c3", "#b0d6d4", "#eadf9c", "#c9b8a6"]
 _FUSO = "America/Sao_Paulo"
 
 
@@ -127,6 +128,14 @@ class CorpoMontar(BaseModel):
     novos_destinos: list[DadosDestino] = Field(default_factory=list, max_length=20)
 
 
+def _nome_arquivo(v: object) -> str | None:
+    """Só o nome do arquivo: sem barra nem barra invertida (caminho) e sem caractere de controle. O banco confere de novo (migration 138)."""
+    t = _limpo(v, 255, "Arquivo")
+    if t and (re.search(r"[\\/]", t) or any(ord(c) < 32 or ord(c) == 127 for c in t)):
+        raise ValueError("Arquivo: informe só o nome, sem / nem \\ nem caracteres de controle.")
+    return t
+
+
 class CorpoCriar(CorpoMontar):
     navio_id: int | None = None
     navio_nome: str | None = None
@@ -152,8 +161,7 @@ class CorpoCriar(CorpoMontar):
     @field_validator("nome_arquivo", mode="before")
     @classmethod
     def _arquivo(cls, v: object) -> str | None:
-        t = _limpo(v, 255, "Arquivo")
-        return re.split(r"[\\/]", t)[-1] if t else None
+        return _nome_arquivo(v)
 
 
 class CorpoNovaRevisao(CorpoMontar):
@@ -164,8 +172,7 @@ class CorpoNovaRevisao(CorpoMontar):
     @field_validator("nome_arquivo", mode="before")
     @classmethod
     def _arquivo(cls, v: object) -> str | None:
-        t = _limpo(v, 255, "Arquivo")
-        return re.split(r"[\\/]", t)[-1] if t else None
+        return _nome_arquivo(v)
 
 
 class CorpoSituacao(BaseModel):

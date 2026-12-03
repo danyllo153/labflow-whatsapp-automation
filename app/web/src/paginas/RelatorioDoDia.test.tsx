@@ -91,6 +91,29 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
     expect(screen.queryByRole("button", { name: /Gerar o e-mail/ })).toBeNull(); // ANA não exporta
   });
 
+  it("Gerar e-mail com sucesso baixa o .eml e avisa na tela para abrir o arquivo no Outlook (final14)", async () => {
+    const criar = vi.fn(() => "blob:rascunho");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() }));
+    servidorFalso({
+      "GET /me": () => ({ status: 200, corpo: { ...ANA, pode: ["ver_paginas", "imprimir_exportar"] } }),
+      "GET /ambiente": () => ({ status: 200, corpo: { demonstracao: false, lite: true } }),
+      "GET /relatorio-do-dia": () => ({ status: 200, corpo: REL }),
+      "GET /pendencias-hoje": () => ({ status: 200, corpo: { itens: [], vence_hoje: 0, atrasados: 0 } }),
+      "GET /analises/desvios": () => ({ status: 200, corpo: { para_abrir: [], abertos: [], dia_finalizado: false } }),
+      "GET /relatorio-diario/email?dia=2026-10-25": () => ({ status: 200, corpo: {} }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/relatorio-do-dia"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ProvedorDeSessao>
+          <App />
+        </ProvedorDeSessao>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /Gerar o e-mail/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent("E-mail gerado — abra o arquivo baixado para abrir no Outlook");
+    expect(criar).toHaveBeenCalledTimes(1);
+  });
+
   it("Gerar e-mail avisa na tela quando não há destinatário (nada é baixado)", async () => {
     const api = servidorFalso({
       "GET /me": () => ({ status: 200, corpo: { ...ANA, pode: ["ver_paginas", "imprimir_exportar"] } }),
@@ -180,6 +203,8 @@ describe("Leituras com uma aba por análise (27/10)", () => {
     await userEvent.click(within(cartao).getByRole("button", { name: "Prévia positiva: D5 tanque 41" }));
     expect(api.chamadas.find((c) => c.rota === "POST /leituras/drops/9/previa")?.corpo).toEqual({ resultado: "Positivo" });
     expect(await within(cartao).findByText("Prévia: Positivo")).toBeInTheDocument();
+    // final14: a tela confirma com uma mensagem (o drop marcado já aparece na lista)
+    expect(within(cartao).getByRole("status")).toHaveTextContent("Prévia positiva anotada em D5 do tanque 41");
   });
 
   it("toda aba de leitura mostra o número quando chega o dia de ler, não só os atrasados (01/11)", async () => {
