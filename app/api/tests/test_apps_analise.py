@@ -62,8 +62,9 @@ def test_tanques_coleta_analise_leituras_e_placas(cliente, logado, hoje):
     assert r.status_code == 422 and "3 placas" in r.json()["detail"]
 
 
-def test_coletor_registra_coleta_mas_nao_analise(cliente, logado, hoje):
+def test_coletor_registra_coleta_mas_nao_analise(cliente, logado, hoje, com_revisao):
     logado("Coletor")
+    com_revisao("NAVIO TESTE", "901")
     coleta = {"origem": "navio", "navio": "NAVIO TESTE 901", "tanques": "1C, 2P", "data": str(hoje)}
     assert cliente.post("/analises/tanques/coleta", json=coleta).status_code == 200
     assert cliente.post("/analises/tanques/analise", json={**coleta, "frasco": "Normal"}).status_code == 403

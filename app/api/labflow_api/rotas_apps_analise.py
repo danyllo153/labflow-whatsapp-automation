@@ -79,9 +79,11 @@ class Coleta(BaseModel):
 def registrar_coleta(
     pedido: Coleta, pessoa: PessoaLogada = Depends(exigir("registrar_coleta")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
-    from labflow_api.rotas_tanques_navio import definir_tipo_da_coleta_terra, gravar_tipo_da_coleta_terra
+    from labflow_api.rotas_tanques_navio import definir_tipo_da_coleta_terra, exigir_revisao_do_navio, gravar_tipo_da_coleta_terra
 
     tanques = _tanques(pedido.tanques)
+    if pedido.origem == "navio":
+        exigir_revisao_do_navio(con, pedido.navio)
     destino = definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id) if pedido.origem == "terra" else None
     valores = (pessoa.usuario_id, pedido.origem, pedido.navio, tanques, pedido.data, pedido.coletado_por or None, pedido.previa)
     if pedido.origem == "terra" and not pedido.previa:

@@ -13,6 +13,8 @@ Tudo liberado para todos (ler = `ver_paginas`, gravar = `registrar_coleta`).
 
 from datetime import date, timedelta
 
+import re
+
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.rows import dict_row
@@ -40,11 +42,11 @@ SEM_REVISAO = "Esta viagem ainda não tem revisão: cadastre a revisão em Navio
 
 
 def _nome_para_a_funcao(viagem: dict) -> str:
-    """O texto "NOME VIAGEM" que a função do banco (042) separa de novo em nome e viagem. Só viagem com números."""
-    if not str(viagem["viagem"]).isdigit():
+    """O texto "NOME VIAGEM" que a função do banco (042/137) separa de novo em nome e viagem (viagem com pelo menos um número)."""
+    if not any(ch.isdigit() for ch in str(viagem["viagem"])):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"A viagem {viagem['viagem']} tem letras: a coleta de tanque só aceita viagem com números (pedido para o banco).",
+            f"A viagem {viagem['viagem']} não tem número: a coleta de tanque precisa de pelo menos um número na viagem.",
         )
     return f"{viagem['navio']} {viagem['viagem']}"
 
@@ -156,6 +158,26 @@ def _ligar_coleta_a_viagem(con: psycopg.Connection, pedido: ColetaNavio, v: dict
                WHERE viagem_id = %s AND tq_navio = %s AND coleta_id IS NULL AND NOT fora_da_revisao_atual""",
             (cid, pedido.viagem_id, tq),
         )
+
+
+def exigir_revisao_do_navio(con: psycopg.Connection, texto: str) -> None:
+    """Rota antiga (navio digitado como "NOME VIAGEM"): coleta de tanque do navio só com a revisão da viagem cadastrada."""
+    t = re.sub(r"\s+", " ", (texto or "").strip().upper())
+    achou = re.search(r"\s([0-9A-Z]*\d[0-9A-Z]*)$", t)
+    if achou and len(achou.group(1)) <= 12:
+        nome, viagem = t[: achou.start()].strip(), achou.group(1)
+    else:
+        achou = re.search(r"\s*(\d+)$", t)
+        nome, viagem = (t[: achou.start()].strip(), achou.group(1)) if achou else (t, "")
+    tem = con.execute(
+        """SELECT 1 FROM app.navio_viagens v JOIN app.navios_nossos n ON n.id = v.navio_id
+           WHERE regexp_replace(v.viagem, '^0+(?=.)', '') = regexp_replace(%s, '^0+(?=.)', '')
+             AND (n.nome = %s OR EXISTS (SELECT 1 FROM app.navio_nomes o WHERE o.navio_id = n.id AND o.nome = %s))
+             AND EXISTS (SELECT 1 FROM app.navio_revisoes r WHERE r.viagem_id = v.id AND r.atual)""",
+        (viagem, nome, nome),
+    ).fetchone()
+    if tem is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, SEM_REVISAO)
 
 
 # ------------------------------------------------------------------------------------------------ N08: recomendado

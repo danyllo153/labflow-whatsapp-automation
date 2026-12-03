@@ -115,3 +115,30 @@ def registro_inicial(conexao):
     ).fetchone()[0]
     conexao.execute("INSERT INTO app.credenciais (usuario_id, usuario, trocar_senha) VALUES (%s, 'admin', false)", (uid,))
     return uid
+
+
+def cadastrar_revisao(conexao, nome: str, viagem: str) -> int:
+    """Cadastra (direto no banco de teste) o navio e a viagem com uma revisão atual: a coleta de tanque do navio exige isso."""
+    nid = conexao.execute("SELECT id FROM app.navios_nossos WHERE nome = %s", (nome,)).fetchone()
+    nid = nid[0] if nid else conexao.execute("INSERT INTO app.navios_nossos (nome) VALUES (%s) RETURNING id", (nome,)).fetchone()[0]
+    vid = conexao.execute(
+        "INSERT INTO app.navio_viagens (navio_id, viagem) VALUES (%s, %s) ON CONFLICT (navio_id, viagem) DO UPDATE SET viagem = EXCLUDED.viagem RETURNING id",
+        (nid, viagem),
+    ).fetchone()[0]
+    quem = conexao.execute("SELECT id FROM usuarios ORDER BY id LIMIT 1").fetchone()[0]
+    conexao.execute(
+        "INSERT INTO app.navio_revisoes (viagem_id, numero, data_revisao, cadastrada_por) VALUES (%s, 1, current_date, %s) ON CONFLICT DO NOTHING",
+        (vid, quem),
+    )
+    return vid
+
+
+def cadastrar_revisao_do_texto(conexao, texto: str) -> int:
+    """"NOME VIAGEM" (a viagem é o último número) -> cadastra o navio e a revisão."""
+    nome, viagem = texto.rsplit(" ", 1)
+    return cadastrar_revisao(conexao, nome.strip().upper(), viagem)
+
+
+@pytest.fixture
+def com_revisao(conexao):
+    return lambda nome, viagem: cadastrar_revisao(conexao, nome, viagem)

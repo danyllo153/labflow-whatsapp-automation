@@ -5,6 +5,8 @@ Os totais são conferidos contra as próprias views bi.* (as mesmas do Power BI)
 
 import pytest
 
+from tests.conftest import cadastrar_revisao_do_texto
+
 SENHA = "Senha-de-teste-1"
 VIEWS = ["bi.contagens", "bi.testes", "bi.drops", "bi.leituras_nfc", "bi.recebimento_nfc", "bi.desvios"]
 
@@ -167,6 +169,7 @@ def test_tanque_terra_coletado_hoje_aparece_em_para_analisar(cliente, logado, co
 def test_tanque_de_navio_coletado_ontem_aparece_atrasado(cliente, logado, conexao):
     logado()
     hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    cadastrar_revisao_do_texto(conexao, "NAVIO TESTE 1")
     _coletar(cliente, "navio", "1C, 2P", hoje - __import__("datetime").timedelta(days=1), navio="NAVIO TESTE 1")
     achados = _do_tanque(cliente, "1c", "Análise Normal")
     assert len(achados) == 1 and achados[0]["bloco"] == "NFC Navio" and achados[0]["situacao"] == "Atrasado"

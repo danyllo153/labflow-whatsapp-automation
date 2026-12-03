@@ -115,7 +115,8 @@ def test_registrar_todos_menos_dois_grava_o_resto_e_duplicada_e_recusada(cliente
     assert _um(conexao, "SELECT count(*) FROM coletas WHERE navio_viagem_id = %s", viagem) == len(resto)  # nada a mais
 
 
-def test_coleta_antiga_sem_ligacao_continua_aparecendo_na_lista_de_coletas(cliente, viagem, hoje, conexao):
+def test_coleta_antiga_sem_ligacao_continua_aparecendo_na_lista_de_coletas(cliente, viagem, hoje, conexao, com_revisao):
+    com_revisao("NAVIO ANTIGO", "5")
     # coleta de navio pelo texto (jeito antigo): sem navio_viagem_id; a lista de coletas ainda a mostra
     r = cliente.post("/analises/tanques/coleta", json={"origem": "navio", "navio": "NAVIO ANTIGO 5", "tanques": "1C", "data": str(hoje), "previa": False})
     assert r.status_code == 200, r.text
@@ -226,3 +227,41 @@ def test_previa_vira_definitiva_e_liga_na_hora(cliente, viagem, hoje, conexao):
     cid = _um(conexao, "SELECT id FROM coletas WHERE tanque = '35' AND tipo_tt = 'previa'")
     assert cliente.post(f"/coletas/{cid}/definitiva", json={"viagem_id": viagem}).json()["ligadas"] == 2  # 3P e 3S
     assert _um(conexao, "SELECT count(*) FROM app.navio_tt_ligacoes WHERE coleta_id = %s", cid) == 2
+
+
+# ---------------------------------------------------------------------------------------------- migration 137 e rota antiga
+def test_migration_137_aceita_tanque_do_modelo_wave_e_viagem_com_letra(cliente, logado, hoje, conexao):
+    logado()
+    nid = cliente.post("/navios", json={"nome": "NAVIO WAVE"}).json()["id"]
+    tanques = [{"tq_navio": c, "ton": 500, "item": "129", "tts": [], "destino": None} for c in ("1CF", "2PF/2PA", "OC/OP/OS", "1C")]
+    r = cliente.post("/navios/viagens", json={"navio_id": nid, "viagem": "99A", "numero": 1, "data": "2027-01-05", "tanques": tanques})
+    assert r.status_code == 201, r.text
+    vid = r.json()["viagem_id"]
+    r = _coletar(cliente, vid, ["1CF", "2PF/2PA", "OC/OP/OS", "1C"], hoje)
+    assert r.status_code == 200, r.text
+    achadas = conexao.execute(
+        "SELECT tanque FROM coletas WHERE navio_viagem_id = %s ORDER BY tanque", (vid,)
+    ).fetchall()
+    assert [a[0] for a in achadas] == ["1C", "1CF", "2PF/2PA", "OC/OP/OS"]
+    assert conexao.execute("SELECT viagem FROM navios WHERE nome = 'NAVIO WAVE'").fetchone()[0] == "99A"
+    assert _um(conexao, "SELECT count(*) FROM app.navio_amostras WHERE viagem_id = %s AND coleta_id IS NOT NULL", vid) == 8  # Normal + Stress de 4 tanques
+
+
+def test_funcao_do_banco_continua_recusando_tanque_invalido(cliente, logado, hoje, com_revisao):
+    logado()
+    com_revisao("NAVIO ROTA", "5")
+    for ruim in ("1C$X", "ABCDEFGHI", "2P//2S", "1C-2"):
+        r = cliente.post("/analises/tanques/coleta", json={"origem": "navio", "navio": "NAVIO ROTA 5", "tanques": ruim, "data": str(hoje), "previa": False})
+        assert r.status_code == 422, (ruim, r.text)
+
+
+def test_rota_antiga_recusa_tanque_do_navio_sem_revisao_mas_terra_continua_livre(cliente, logado, hoje, viagem_sem_revisao, com_revisao, conexao):
+    logado()
+    corpo = {"origem": "navio", "navio": "NAVIO SEM REVISAO 7", "tanques": "1C", "data": str(hoje), "previa": False}
+    r = cliente.post("/analises/tanques/coleta", json=corpo)
+    assert r.status_code == 422 and "cadastre a revisão em Navios" in r.json()["detail"]
+    assert cliente.post("/analises/tanques/coleta", json={**corpo, "navio": "NAVIO NUNCA CADASTRADO 3"}).status_code == 422
+    assert cliente.post("/analises/tanques/coleta", json={**corpo, "previa": True}).status_code == 422  # nem a prévia
+    com_revisao("NAVIO SEM REVISAO", "7")
+    assert cliente.post("/analises/tanques/coleta", json=corpo).status_code == 200
+    assert _terra(cliente, "9990", hoje, tipo_tt="previa").status_code == 200  # terra continua livre
