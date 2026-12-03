@@ -6,7 +6,7 @@
   * POST /paginas/desvios-analise/{id}/finalizar   confere Conclusão e Fim, vira laudo e entra no Histórico de desvios (126)
   * GET  /paginas/desvios-analise/{id}/pdf     o laudo no layout da folha, sobre o modelo PDF enviado pelo laboratório
 
-Permissões: ler = ver_paginas; gravar e gerar o PDF = registrar_analise (Admin e Analista: ninguém precisa ser Admin). Quem criou e quem
+Permissões: tudo vale para qualquer pessoa logada (ver_paginas: Admin, Analista, Consultor e Coletor; decisão do Danyllo). Quem criou e quem
 finalizou vêm da sessão; o Analista (nome que sai no laudo) é uma pessoa ativa do app, já escolhida como quem está logado. Tamanhos
 validados aqui (Pydantic) e de novo no banco (CHECK); todo SQL vai por parâmetro.
 """
@@ -151,7 +151,7 @@ def listar(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.C
 
 @roteador.post("", response_model=Desvio, status_code=status.HTTP_201_CREATED)
 def criar(
-    dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Desvio:
     """Guarda um rascunho: o desvio fica "em análise" até alguém finalizar."""
     _datas_em_ordem(dados)
@@ -193,7 +193,7 @@ def _nao_editavel(con: psycopg.Connection, id_: int) -> HTTPException:
 
 @roteador.put("/{id_}", response_model=Desvio)
 def editar(
-    id_: int, dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    id_: int, dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Desvio:
     _datas_em_ordem(dados)
     if not _gravar_campos(con, id_, dados, _analista(con, pessoa, dados.analista_id)):
@@ -235,7 +235,7 @@ def _para_o_historico(con: psycopg.Connection, pessoa: PessoaLogada, id_: int, d
 
 @roteador.post("/{id_}/finalizar", response_model=Desvio)
 def finalizar(
-    id_: int, dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    id_: int, dados: DesvioIn, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Desvio:
     """Guarda os campos que vieram, exige Conclusão e Fim e, numa transação só, fecha o desvio e o põe no Histórico."""
     _datas_em_ordem(dados)
@@ -262,7 +262,7 @@ def _dia(d: date | None) -> str:
 
 @roteador.get("/{id_}/pdf")
 def laudo(
-    id_: int, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    id_: int, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Response:
     """O PDF do desvio (rascunho ou finalizado), escrito sobre o modelo enviado em Desvios > Histórico (ou o de demonstração)."""
     d = _desvio(_um(con, id_))

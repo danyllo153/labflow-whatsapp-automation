@@ -75,7 +75,7 @@ const resumo = (d: DesvioDaFolha) => [d.local_ocorrencia, d.load_batch && `Load 
 
 export default function DesvioEmAnalise() {
   const { pessoa } = useSessao();
-  const pode = !!pessoa?.pode.includes("registrar_analise");
+  const pode = !!pessoa?.pode.includes("ver_paginas");
   const lista = useLista<ListaDeDesvios>(BASE_ANALISE);
   const { pessoas, eu } = usePessoasAtivas();
   const [folha, setFolha] = useState<Folha>(VAZIA);
@@ -252,7 +252,7 @@ export default function DesvioEmAnalise() {
           <Recados erro={erro} feito={feito} />
         </form>
       ) : (
-        <p className="texto-secundario">Só quem registra análises cria ou edita um desvio em análise.</p>
+        <p className="texto-secundario">Entre no app para criar ou editar um desvio em análise.</p>
       )}
       {lista.erro && <p className="mensagem-erro">{lista.erro}</p>}
       {!d && !lista.erro && <p className="carregando">Carregando...</p>}
@@ -301,7 +301,7 @@ export default function DesvioEmAnalise() {
 /** Aba Laudo de Desvios: os desvios em análise já finalizados, cada um com o PDF no layout da folha (sobre o modelo enviado pelo laboratório). */
 export function LaudosDeDesvioEmAnalise() {
   const { pessoa } = useSessao();
-  const pode = !!pessoa?.pode.includes("registrar_analise");
+  const pode = !!pessoa?.pode.includes("ver_paginas");
   const lista = useLista<ListaDeDesvios>(BASE_ANALISE);
   const d = lista.dados;
   return (

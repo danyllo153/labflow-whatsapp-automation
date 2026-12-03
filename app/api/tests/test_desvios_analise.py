@@ -62,15 +62,18 @@ def test_precisa_estar_logado(cliente):
     assert cliente.get(f"{BASE}/1/pdf").status_code == 401
 
 
-def test_permissoes_consultor_ve_mas_nao_grava(cliente, logado):
-    logado("Analista")
-    id_ = cliente.post(BASE, json=FOLHA).json()["id"]
-    logado("Consultor", usuario="consultor.analise")
+@pytest.mark.parametrize("cargo", ["Admin", "Analista", "Consultor", "Coletor"])
+def test_liberado_para_qualquer_pessoa_logada(cliente, logado, cargo):
+    """Decisão do Danyllo: neste app tudo é liberado para todos, sem nível; só é preciso estar logado."""
+    uid = logado(cargo, usuario=f"{cargo.lower()}.libera")
+    d = cliente.post(BASE, json=FOLHA)
+    assert d.status_code == 201 and d.json()["analista_id"] == uid
+    id_ = d.json()["id"]
+    assert cliente.put(f"{BASE}/{id_}", json=FOLHA).status_code == 200
     assert cliente.get(BASE).status_code == 200
-    assert cliente.post(BASE, json=FOLHA).status_code == 403
-    assert cliente.put(f"{BASE}/{id_}", json=FOLHA).status_code == 403
-    assert cliente.post(f"{BASE}/{id_}/finalizar", json=FOLHA).status_code == 403
-    assert cliente.get(f"{BASE}/{id_}/pdf").status_code == 403
+    assert cliente.get(f"{BASE}/{id_}/pdf").status_code == 200
+    assert cliente.get("/turno/pessoas-ativas").status_code == 200  # a lista do campo Analista
+    assert cliente.post(f"{BASE}/{id_}/finalizar", json=FOLHA).status_code == 200
 
 
 def test_rascunho_sem_nada_e_o_analista_e_quem_esta_logado(cliente, logado):

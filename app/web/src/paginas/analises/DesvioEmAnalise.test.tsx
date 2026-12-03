@@ -128,10 +128,10 @@ describe("Desvios: aba Desvio em análise", () => {
     expect(link).toHaveAttribute("href", expect.stringMatching(/^\/paginas\/desvios-analise\/\d+\/pdf$/));
   });
 
-  it("sem permissão de registrar não aparece o formulário", async () => {
+  it("liberado para todos: até o Consultor vê o formulário e o botão Finalizar", async () => {
     abrir(CONSULTOR);
-    expect(await screen.findByText(/Só quem registra análises/)).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Desvio em análise" })).toBeNull();
+    const form = await screen.findByRole("form", { name: "Desvio em análise" });
+    expect(within(form).getByRole("button", { name: "Finalizar" })).toBeInTheDocument();
   });
 });
 
