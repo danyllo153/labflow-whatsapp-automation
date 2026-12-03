@@ -142,3 +142,19 @@ def test_excluir_unica_inexistente_e_sem_login(cliente, logado, destinos, conexa
     cliente.cookies.clear()
     assert cliente.delete(f"/navios/viagens/{vid}/revisoes/1").status_code == 401
     assert cliente.post(f"/navios/viagens/{vid}/revisoes/1/sobrescrever-previa", json={"tanques": NOVA}).status_code == 401
+
+
+def test_banco_nao_deixa_o_papel_do_app_apagar_amostra_coletada(cliente, logado, destinos, conexao):
+    vid = _viagem(cliente)
+    _coleta_navio(conexao, vid, "2P")
+    conexao.execute("SET ROLE labflow_app_web")
+    try:
+        # coletada: a política RESTRICTIVE esconde a linha do DELETE (0 linhas apagadas, sem erro)
+        r = conexao.execute("DELETE FROM app.navio_amostras WHERE viagem_id = %s AND tq_navio = '2P'", (vid,))
+        assert r.rowcount == 0
+        # sem coleta: passa
+        r = conexao.execute("DELETE FROM app.navio_amostras WHERE viagem_id = %s AND tq_navio = '2S'", (vid,))
+        assert r.rowcount == 2
+    finally:
+        conexao.execute("RESET ROLE")
+    assert conexao.execute("SELECT count(*) FROM app.navio_amostras WHERE viagem_id = %s AND tq_navio = '2P'", (vid,)).fetchone()[0] == 2
