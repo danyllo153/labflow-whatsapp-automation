@@ -24,7 +24,7 @@ from typing import Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr
 
 from labflow_api import laudo_esterilizacao, laudos, nomes_laudo
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -48,6 +48,7 @@ LOTES = ("B Ø", "B I", "B II", "B III", "B IV", "B V")  # Bomba 0 a 5 na coluna
 MAX_LINHAS = 40  # coletas mostradas na tela (as mais novas)
 MAX_VALOR = 9_999_999_999  # numeric(12, 2)
 DIAS_PARA_TRAS = 400
+MAX_TEXTO = 20  # tamanho máximo do que se digita num resultado
 
 # a ordem de gravidade: o resumo da linha é o pior dos parâmetros
 GRAVIDADE = {"pendente": -1, "sem_limite": 0, "ok": 1, "alerta": 2, "acao": 3}
@@ -157,18 +158,24 @@ class NovaColeta(BaseModel):
     previa: bool = True  # true só mostra o que vai para o banco; false grava
 
 
+# sem booleano (true virava 1.0); o tamanho do texto é conferido em _ler, para a mensagem de erro nunca ecoar texto enorme
+ValorLido = StrictStr | StrictFloat | StrictInt | None
+
+
 class Resultados(BaseModel):
     """Cada campo: número ("12", "1,5") ou com sinal ("<10", "> 300"). Texto com sinal vem da mesma regra do resto do app."""
 
-    ct48: str | float | None = None
-    bl72: str | float | None = None
-    bl120: str | float | None = None
+    ct48: ValorLido = None
+    bl72: ValorLido = None
+    bl120: ValorLido = None
 
 
 def _ler(valor: str | float | None) -> tuple[str | None, Decimal | None]:
     """(sinal, valor) pela regra comum `_resultado` (<N, >N, =N ou só N); None se o campo veio vazio. Recusa texto e negativo."""
     if valor is None or (isinstance(valor, str) and not valor.strip()):
         return None, None
+    if len(str(valor)) > MAX_TEXTO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado inválido. Use <1, um número ou >300.")
     sinal, numero = _resultado(str(valor))
     if numero > MAX_VALOR:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado grande demais.")

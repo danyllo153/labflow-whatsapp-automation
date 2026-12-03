@@ -285,3 +285,13 @@ def test_laudo_imprime_menor_que_como_digitado(cliente, logado):
     celulas = texto.splitlines()
     celulas = celulas[celulas.index("B Ø"):]
     assert celulas[:5] == ["B Ø", "01.12.26", "<10", ">300", "4"]
+
+
+def test_texto_enorme_e_booleano_sao_recusados_com_erro_curto(cliente, logado):
+    logado()
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    r = _resultados(cliente, bid, ct48="<" + "9" * 1000)
+    assert r.status_code == 422 and "9" * 50 not in r.text
+    assert _resultados(cliente, bid, bl72=True).status_code == 422
+    assert _resultados(cliente, bid, bl120=False).status_code == 422
+    assert _resultados(cliente, bid, ct48=7).status_code == 200  # número JSON continua valendo
