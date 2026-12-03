@@ -1,0 +1,83 @@
+import { useEffect, useState } from "react";
+
+import { lerJson } from "../api";
+import type { NavioLista, ViagemResumo } from "../paginas/navios/tipos";
+
+/**
+ * Seletor navio + viagem (N06), o mesmo em todas as telas que escolhem um navio (coletas, embarque, laudos...). Navio da lista de
+ * "Nossos navios" (só os ativos), depois a viagem dele; ninguém digita nome de navio. `onChange` devolve a viagem escolhida (ou null).
+ * A tela que usa só guarda o `viagem.id`.
+ */
+interface Props {
+  valor: number | null;
+  onChange: (viagem: ViagemResumo | null) => void;
+  /** só viagens em andamento (o padrão das telas de coleta); false mostra as encerradas também */
+  soEmAndamento?: boolean;
+  rotuloNavio?: string;
+  rotuloViagem?: string;
+}
+
+export default function SeletorNavioViagem({ valor, onChange, soEmAndamento = true, rotuloNavio = "Navio", rotuloViagem = "Viagem" }: Props) {
+  const [navios, setNavios] = useState<NavioLista[]>([]);
+  const [viagens, setViagens] = useState<ViagemResumo[]>([]);
+  const [navioId, setNavioId] = useState<number | null>(null);
+  const [erro, setErro] = useState("");
+
+  useEffect(() => {
+    lerJson<NavioLista[]>("/navios?so_ativos=true")
+      .then(setNavios)
+      .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar os navios."));
+  }, []);
+
+  useEffect(() => {
+    if (navioId === null) {
+      setViagens([]);
+      return;
+    }
+    lerJson<ViagemResumo[]>(`/navios/viagens?navio_id=${navioId}${soEmAndamento ? "&so_andamento=true" : ""}`)
+      .then(setViagens)
+      .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar as viagens."));
+  }, [navioId, soEmAndamento]);
+
+  function escolherNavio(texto: string) {
+    setNavioId(texto ? Number(texto) : null);
+    onChange(null);
+  }
+
+  return (
+    <div className="seletor-navio-viagem">
+      {erro && (
+        <p className="mensagem-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      <label className="campo">
+        {rotuloNavio}
+        <select value={navioId ?? ""} onChange={(e) => escolherNavio(e.target.value)}>
+          <option value="">Escolha o navio</option>
+          {navios.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="campo">
+        {rotuloViagem}
+        <select
+          value={valor !== null && viagens.some((v) => v.id === valor) ? valor : ""}
+          disabled={navioId === null}
+          onChange={(e) => onChange(viagens.find((v) => v.id === Number(e.target.value)) ?? null)}
+        >
+          <option value="">{navioId === null ? "Escolha o navio antes" : viagens.length ? "Escolha a viagem" : "Nenhuma viagem"}</option>
+          {viagens.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.viagem}
+              {v.destino ? ` (${v.destino})` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
