@@ -83,3 +83,20 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 .barra-voltar { margin: 0 0 8px; }
 .botao-voltar { padding: 4px 12px; min-height: 0; font-size: 0.9rem; }
 @media (max-width: 800px) { .barra-voltar { display: none; } }
+
+/* Alinhamento (03/12): regra única para formulários com seletor de navio. O navio e a viagem viram células da própria grade
+   (antes o seletor era uma caixa de duas linhas, e Data/Hora ficavam mais baixas que a Viagem). Campo curto (data, hora) tem largura
+   fixa igual; rótulo em cima; base dos campos alinhada; botão de ação no fim da linha. */
+:root .conteudo .linha-formulario.linha-formulario > .seletor-navio-viagem { display: contents; }
+:root .conteudo .linha-formulario.linha-formulario > .seletor-navio-viagem > .mensagem-erro { grid-column: 1 / -1; }
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) {
+  grid-template-columns: minmax(200px, 1.5fr) minmax(170px, 1fr) 150px 130px;
+  align-items: end;
+  max-width: 880px;
+}
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) > .campo-hora { width: auto; }
+:root .conteudo .linha-formulario.linha-formulario:has(> .seletor-navio-viagem) > .campo:not(.campo-hora):not(.campo-escolha) { grid-column: span 2; }
+:root .conteudo .linha-formulario.linha-formulario > .campo-hora input { max-width: none; width: 100%; }
+:root .conteudo .linha-formulario.linha-formulario > .campo { display: flex; flex-direction: column; justify-content: flex-end; }
+:root .conteudo .linha-formulario.linha-formulario > .botao,
+:root .conteudo .linha-formulario.linha-formulario > .botao-secundario { align-self: end; }
