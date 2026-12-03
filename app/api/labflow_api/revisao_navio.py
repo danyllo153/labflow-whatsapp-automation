@@ -6,6 +6,7 @@ Nada é gravado em disco; o tipo do arquivo vem da assinatura, não da extensão
 """
 from __future__ import annotations
 
+import bisect
 import io
 import math
 import re
@@ -18,6 +19,7 @@ LIMITE_ARQUIVO = 5 * 1024 * 1024
 LIMITE_TEXTO = 100 * 1024
 LIMITE_DESCOMPACTADO = 20 * 1024 * 1024
 LIMITE_PAGINAS = 20
+LIMITE_TANQUES = 200
 ITEM_NFC = "129"
 
 
@@ -228,6 +230,8 @@ def ler_texto(texto: str) -> Revisao:
         if k not in ("T", "LIN"):
             viu_campo = True
     _grupo(grupo, rev)
+    if len(rev.tanques) > LIMITE_TANQUES:
+        raise RevisaoInvalida("Tanques demais na revisão.")
     if not rev.tanques:
         rev.avisos.append("Nenhum tanque encontrado no texto.")
     vistos: set[str] = set()
@@ -265,21 +269,41 @@ def _texto_pdf(dados: bytes) -> tuple[str, list[tuple[int, str, float, float, fl
         raise RevisaoInvalida("Não consegui abrir o PDF.") from None
 
 
+_TOKEN_NOME = re.compile(r"(?<![A-Z0-9])(\d{0,2}[A-Z]{1,2})(?![A-Z0-9])")
+
+
 def _posicionar(rev: Revisao, trechos: list[tuple[int, str, float, float, float]]) -> None:
-    """Liga cada tanque ao trecho do PDF onde o código aparece (posição aproximada, em pontos)."""
+    """Liga cada tanque ao trecho do PDF onde o código aparece (posição aproximada, em pontos).
+
+    Monta um índice nome -> trechos uma única vez; cada tanque consulta o índice (custo linear).
+    """
+    indice: dict[str, list[int]] = {}
     normal = ["".join(t[1].split()).upper() for t in trechos]
-    i = 0
+    for j, n in enumerate(normal):
+        for nome in set(_TOKEN_NOME.findall(n)):
+            indice.setdefault(nome, []).append(j)
+    pares: dict[str, list[int]] | None = None  # código partido em dois trechos ("1" e "C"): índice só se precisar
+    cursor = 0
     for tq in rev.tanques:
         if not tq.nomes:
             continue
-        alvo = re.compile(r"(?<![A-Z0-9])" + re.escape(tq.nomes[0]) + r"(?![A-Z0-9])")
-        for j in range(i, len(trechos)):
-            if alvo.search(normal[j]):
-                pg, texto, x, y, tam = trechos[j]
-                tq.posicao = {"pagina": pg, "x": round(x, 1), "y": round(y, 1),
-                              "largura": round(len(texto.strip()) * tam * 0.5, 1), "altura": round(tam, 1)}
-                i = j
-                break
+        achados = indice.get(tq.nomes[0])
+        if not achados:
+            if pares is None:
+                pares = {}
+                for j in range(len(normal) - 1):
+                    if len(normal[j]) <= 3 and len(normal[j + 1]) <= 3:
+                        for nome in set(_TOKEN_NOME.findall(normal[j] + normal[j + 1])):
+                            pares.setdefault(nome, []).append(j)
+            achados = pares.get(tq.nomes[0])
+        if not achados:
+            continue
+        k = bisect.bisect_left(achados, cursor)
+        j = achados[k] if k < len(achados) else achados[0]  # fora de ordem: usa a primeira ocorrência
+        pg, texto, x, y, tam = trechos[j]
+        tq.posicao = {"pagina": pg, "x": round(x, 1), "y": round(y, 1),
+                      "largura": round(len(texto.strip()) * tam * 0.5, 1), "altura": round(tam, 1)}
+        cursor = max(cursor, j)
 
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"

@@ -216,9 +216,9 @@ def test_modelo_wave_combinados_empty_dois_caracteres():
     assert vazio.vazio and vazio.nomes == ["OC", "OP", "OS"] and vazio.loads == []
     assert comb.nomes == ["2PF", "2PA"] and comb.ton == 1000 and comb.linha == "L02"
     assert comb.loads == ["93.001", "93.002", "93.003"]
-    assert (comb.itens, comb.sufixos) == (["2033", "2202"], [None, None])
-    assert (comb.origens, comb.tts) == (["AQA", "AQA", "COM"], ["7"])
-    assert cf.itens == ["2440", "2540"] and cf.ton == 500
+    assert (comb.itens, comb.sufixos) == (["2001", "2002"], [None, None])
+    assert (comb.origens, comb.tts) == (["AAA", "AAA", "BBB"], ["7"])
+    assert cf.itens == ["2003", "2004"] and cf.ton == 500
     assert sf.nfc and sf.nomes == ["1SF", "1SA"]
 
 
@@ -251,4 +251,18 @@ def test_regex_linear_em_100kb(ruim):
     import time
     t0 = time.perf_counter()
     rn.ler_texto("NAVIO EXEMPLO 1\n" + ruim[:100_000])
+    assert time.perf_counter() - t0 < 1
+
+
+def test_tanques_demais_recusados():
+    with pytest.raises(rn.RevisaoInvalida):
+        rn.ler_texto("NAVIO EXEMPLO 1\n" + "1C 1 ton\n" * 201)
+
+
+def test_posicao_linear_com_muitos_trechos():
+    import time
+    trechos = [(0, "1C 1 ton", 10.0, float(i), 10.0) for i in range(11_000)]
+    rev = rn.Revisao(tanques=[rn.Tanque(tq_navio=f"{i}X", nomes=[f"{i}X"]) for i in range(200)])
+    t0 = time.perf_counter()
+    rn._posicionar(rev, trechos)
     assert time.perf_counter() - t0 < 1
