@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,19 @@ describe("Navios › Nossos navios (N03)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     expect(api.chamadas.find((c) => c.rota === "PATCH /navios/1")?.corpo).toEqual({ ativo: false });
     expect(await screen.findByText("NAVIO EXEMPLO desativado.")).toBeInTheDocument();
+  });
+
+  it("Excluir revisão junto do Desativar: escolhe a viagem e confirma", async () => {
+    const api = abrir([navio()], {
+      "GET /navios/viagens?navio_id=1": () => ({ status: 200, corpo: [{ id: 7, viagem: "999" }] }),
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: [{ numero: 2, atual: true, data_revisao: "2027-01-05", coletas: 0 }, { numero: 1, atual: false, data_revisao: "2027-01-02", coletas: 0 }] }),
+      "DELETE /navios/viagens/7/revisoes/1": () => ({ status: 200, corpo: {} }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Viagem"), "7");
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, excluir" }));
+    await waitFor(() => expect(api.chamadas.some((c) => c.rota === "DELETE /navios/viagens/7/revisoes/1")).toBe(true));
   });
 
   it("não deixa cadastrar nome vazio e escreve o texto sem interpretar HTML", async () => {
