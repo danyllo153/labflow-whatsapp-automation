@@ -327,10 +327,10 @@ export function LaudosDeDesvioEmAnalise() {
                 <tr>
                   <th>Finalizado em</th>
                   <th>Local</th>
-                  <th>Load / Lote</th>
+                  <th className="celula-data">Load / Lote</th>
                   <th>Analista</th>
-                  <th>Início</th>
-                  <th>Fim</th>
+                  <th className="celula-data">Início</th>
+                  <th className="celula-data">Fim</th>
                   <th>Conclusão</th>
                   {pode && <th className="celula-laudo">PDF</th>}
                 </tr>
@@ -340,10 +340,10 @@ export function LaudosDeDesvioEmAnalise() {
                   <tr key={x.id}>
                     <td className="celula-data">{x.finalizado_em ?? "—"}</td>
                     <td>{x.local_ocorrencia || "—"}</td>
-                    <td>{[x.load_batch, x.lote].filter(Boolean).join(" / ") || "—"}</td>
+                    <td className="celula-data">{[x.load_batch, x.lote].filter(Boolean).join(" / ") || "—"}</td>
                     <td>{x.analista || "—"}</td>
-                    <td>{diaBr(x.inicio)}</td>
-                    <td>{diaBr(x.fim)}</td>
+                    <td className="celula-data">{diaBr(x.inicio)}</td>
+                    <td className="celula-data">{diaBr(x.fim)}</td>
                     <td>{x.conclusao}</td>
                     {pode && (
                       <td className="celula-laudo">
