@@ -2,7 +2,7 @@
 
 Aprendidos pela escolha da pessoa no quadro "Fábricas fora do padrão do sistema" ao confirmar uma importação; nas próximas
 importações o nome já entra resolvido. Esta tela deixa ver, trocar a fábrica e remover. Nenhum apelido vem do código: só do banco.
-Qualquer pessoa que importa resultados (`registrar_analise`) mexe; o apelido é sempre guardado normalizado (maiúsculas, sem acento).
+qualquer pessoa logada (`ver_paginas`, app sem níveis) mexe; o apelido é sempre guardado normalizado (maiúsculas, sem acento).
 """
 
 import psycopg
@@ -79,7 +79,7 @@ def _tudo(con: psycopg.Connection) -> ApelidosEFabricas:
 
 
 @roteador.get("", response_model=ApelidosEFabricas)
-def listar(pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)) -> ApelidosEFabricas:
+def listar(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> ApelidosEFabricas:
     return _tudo(con)
 
 
@@ -87,7 +87,7 @@ def listar(pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psy
 def trocar_fabrica(
     apelido_id: int,
     corpo: TrocaDeFabrica,
-    pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> ApelidosEFabricas:
     """Corrige para qual fábrica do cadastro o apelido aponta (o texto do apelido não muda)."""
@@ -105,7 +105,7 @@ def trocar_fabrica(
 
 @roteador.delete("/{apelido_id}", response_model=ApelidosEFabricas)
 def remover(
-    apelido_id: int, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+    apelido_id: int, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> ApelidosEFabricas:
     """Tira o apelido: na próxima importação esse nome volta a ser perguntado. Os resultados já importados não mudam."""
     if con.execute("DELETE FROM app.fabrica_apelidos WHERE id = %s RETURNING id", (apelido_id,)).fetchone() is None:

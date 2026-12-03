@@ -7,7 +7,7 @@ import App from "../../App";
 import { ProvedorDeSessao } from "../../sessao";
 import { ANA, servidorFalso } from "../../testes-servidor";
 
-const ANALISTA = { ...ANA, cargo: "Analista", pode: ["ver_paginas", "registrar_analise"] };
+const ANALISTA = { ...ANA, cargo: "Analista", pode: ["ver_paginas"] };
 const FABRICAS = ["FTX", "FTY"];
 const um = { id: 1, apelido: "CIDADE TESTE", fabrica: "FTX", criado_por: "Ana Teste", criado_em: "03/12/2026 10:00" };
 

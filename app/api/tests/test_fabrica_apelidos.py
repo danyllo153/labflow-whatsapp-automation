@@ -98,10 +98,11 @@ def test_tela_lista_troca_e_remove(cliente, logado, conexao):
     assert cliente.delete(f"/admin/fabrica-apelidos/{i}").status_code == 404
 
 
-def test_tela_exige_login_e_cargo_de_analise(cliente, logado):
+def test_tela_exige_login_mas_qualquer_cargo_logado_mexe(cliente, logado):
     assert cliente.get("/admin/fabrica-apelidos").status_code == 401
-    logado("Coletor")
-    assert cliente.get("/admin/fabrica-apelidos").status_code == 403
+    for cargo in ("Coletor", "Consultor"):
+        logado(cargo)
+        assert cliente.get("/admin/fabrica-apelidos").status_code == 200
 
 
 def test_ajuste_dos_ja_importados_sugere_pelo_apelido_e_ensina(cliente, logado, conexao):
