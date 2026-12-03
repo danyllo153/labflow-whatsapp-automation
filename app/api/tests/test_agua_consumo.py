@@ -173,6 +173,13 @@ def test_agua_do_navio_recusa_viagem_inexistente_navio_inativo_e_texto_livre(cli
     assert "NAVIO ANTIGO - 7" in ver["navios"] and any(c["navio"] == "NAVIO ANTIGO - 7" for c in ver["coletas"])
 
 
+def test_agua_do_navio_com_nome_de_40_e_viagem_de_12_cabe_na_coluna(cliente, logado, agora, conexao):
+    logado()
+    vid = _viagem(conexao, nome="N" * 40, viagem="ABC123456789")
+    c = _coleta(cliente, unidade="Navio", navio_viagem_id=vid)
+    assert len(c["navio"]) <= 40 and c["navio"].endswith(" - ABC123456789")
+
+
 def test_laudos_mensal_por_unidade_navio_por_navio_e_semanal_em_blocos(cliente, logado, agora, conexao):
     logado()
     _coleta(cliente)  # TMG: 8 pontos

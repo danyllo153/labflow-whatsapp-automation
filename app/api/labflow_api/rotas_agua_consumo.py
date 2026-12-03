@@ -323,7 +323,9 @@ def coletar(
         ).fetchone()
         if achou is None or not achou[2]:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Navio ou viagem não encontrado (ou navio inativo).")
-        navio = f"{achou[0]} - {achou[1]}"  # o mesmo texto de antes ("NAVIO TESTE 3 II - 123"): o laudo e o histórico seguem iguais
+        sufixo = f" - {achou[1]}"
+        navio = f"{achou[0][: max(1, 40 - len(sufixo))].rstrip()}{sufixo}"  # cabe nos 40 da coluna; o id é a chave
+        # o mesmo texto de antes ("NAVIO TESTE 3 II - 123"): o laudo e o histórico seguem iguais
         codigos = list(PONTOS_DO_NAVIO)
         escolhidos = [(i + 1, c, False) for i, c in enumerate(codigos) if not pedido.pontos or (i + 1) in pedido.pontos]
         tipo = "mensal"
