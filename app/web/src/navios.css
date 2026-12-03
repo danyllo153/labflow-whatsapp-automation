@@ -78,3 +78,8 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 .planta-livre { min-height: 0; }
 .planta-posicionada { box-sizing: border-box; }
 .planta-posicionada .planta-caixa { height: 100%; min-height: 0; overflow: hidden; }
+
+/* botão Voltar no topo do conteúdo (só no computador) */
+.barra-voltar { margin: 0 0 8px; }
+.botao-voltar { padding: 4px 12px; min-height: 0; font-size: 0.9rem; }
+@media (max-width: 800px) { .barra-voltar { display: none; } }

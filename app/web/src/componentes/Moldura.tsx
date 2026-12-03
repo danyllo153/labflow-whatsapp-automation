@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { nomeDoApp, useMarca } from "../marca";
 import { MENU, TELAS_DO_COLETOR } from "../menu";
 import { useSessao } from "../sessao";
+import BotaoVoltar from "./BotaoVoltar";
 import BotaoTema from "./BotaoTema";
 import BuscaRapida from "./BuscaRapida";
 import ChipEquipe from "./ChipEquipe";
@@ -69,6 +70,7 @@ export default function Moldura() {
 
         <main className="conteudo">
           <FaixaDemonstracao ativo={demonstracao} />
+          <BotaoVoltar />
           <Outlet />
         </main>
       </div>
