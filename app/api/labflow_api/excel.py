@@ -28,6 +28,18 @@ def _autor(livro: Workbook) -> None:
         livro.properties.creator = livro.properties.lastModifiedBy = nome
 
 
+def proteger_textos(livro: Workbook) -> None:
+    """Texto que começa com "=" (digitado por gente: pendência, anotação...) sairia como FÓRMULA no Excel. Aqui vira texto puro:
+    a célula fica do tipo texto e com o prefixo de aspas, e o Excel mostra o que foi escrito sem calcular nada. Chamar antes de salvar."""
+    for aba in livro.worksheets:
+        for linha in aba.iter_rows():
+            for c in linha:
+                if isinstance(c.value, str) and c.value[:1] in ("=", "+", "-", "@") and c.data_type != "s":
+                    c.data_type = "s"
+                if isinstance(c.value, str) and c.value[:1] in ("=", "+", "-", "@"):
+                    c.quotePrefix = True
+
+
 def _celula(valor: Any) -> Any:
     if isinstance(valor, datetime):  # Excel não guarda fuso: mostra a hora de São Paulo
         return valor.astimezone(_FUSO).replace(tzinfo=None) if valor.tzinfo else valor
@@ -69,6 +81,7 @@ def planilha(titulo: str, colunas: list[tuple[str, str]], linhas: list[dict[str,
     info.column_dimensions["B"].width = 30
 
     saida = BytesIO()
+    proteger_textos(livro)
     livro.save(saida)
     return saida.getvalue()
 
@@ -101,6 +114,7 @@ def livro_de_abas(titulo: str, abas: list[tuple[str, list[tuple[str, str]], list
         if linhas:
             aba.auto_filter.ref = aba.dimensions
     saida = BytesIO()
+    proteger_textos(livro)
     livro.save(saida)
     return saida.getvalue()
 

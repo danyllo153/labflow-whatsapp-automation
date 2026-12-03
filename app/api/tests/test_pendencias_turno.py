@@ -238,3 +238,27 @@ def test_relatorio_do_dia_excel_traz_o_bloco_de_pendencias(cliente, logado, agor
     # um dia sem pendência sai igual ao molde, sem o bloco
     outro = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-05"}).content))["05.10.26"]
     assert outro["C61"].value is None
+
+
+def test_excel_texto_que_comeca_com_igual_sai_como_texto_e_nao_como_formula(cliente, logado, agora, monkeypatch, tmp_path):
+    monkeypatch.setenv("LABFLOW_MODELOS_DIR", str(tmp_path))
+    agora(em(22, 9))
+    logado(cargo="Admin", usuario="admin.teste")
+    perigosos = ["=1+1", '=HYPERLINK("http://exemplo.invalido","clique")', "+2", "-3", "@SOMA(1)"]
+    _passar(cliente, *[{"tipo": "livre", "texto": t} for t in perigosos])
+    r = cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-22"})
+    aba = load_workbook(io.BytesIO(r.content))["22.10.26"]
+    celulas = {aba[f"D{n}"].value: aba[f"D{n}"] for n in range(63, 63 + len(perigosos))}
+    assert set(celulas) == set(perigosos)
+    for texto, c in celulas.items():
+        assert c.data_type == "s", texto  # texto puro: o Excel não calcula
+        assert c.quotePrefix
+
+
+def test_excel_comum_tambem_protege_textos_livres():
+    from labflow_api import excel
+
+    livro = excel.planilha("T", [("a", "A")], [{"a": "=1+1"}, {"a": "normal"}], [])
+    aba = load_workbook(io.BytesIO(livro)).active
+    assert (aba["A2"].value, aba["A2"].data_type) == ("=1+1", "s")
+    assert aba["A3"].value == "normal"

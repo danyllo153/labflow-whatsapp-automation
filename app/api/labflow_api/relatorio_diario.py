@@ -22,6 +22,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
+from labflow_api.excel import proteger_textos
+
 registro = logging.getLogger("labflow.relatorio_diario")
 NOME_DO_MOLDE = "relatorio-diario.xlsx"
 ABA_DO_MOLDE = "modelo"
@@ -265,6 +267,7 @@ def montar_livro(dias: list[tuple], molde: Path | None = None, marca: str | None
     del livro[base.title]
     if marca:
         livro.properties.creator = livro.properties.lastModifiedBy = marca
+    proteger_textos(livro)
     saida = BytesIO()
     livro.save(saida)
     return saida.getvalue()
