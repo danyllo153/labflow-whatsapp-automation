@@ -228,16 +228,21 @@ function Grupo({ itens, pode, aoGravar }: { itens: Teste[]; pode: boolean; aoGra
   const m = useMarcados<number>();
   const acao = useAcao(() => aoGravar());
   const ids = itens.map((t) => t.teste_id);
-  // a lista vem toda marcada (decisão de 24/10); o analista desmarca o que não fez
-  useEffect(() => m.todos(ids.filter((i) => !m.tem(i))), [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  // P34 (02/12): a leitura do TAB espalhado fica aberta em qualquer dia e a pessoa marca QUAIS ficaram positivos (vão para
+  // "Em confirmação"); os não marcados seguem o fluxo normal (negativos). Nos demais grupos a lista vem toda marcada (24/10).
+  const marcaPositivos = tipo === "TAB" && itens[0].proxima === "ler";
+  useEffect(() => {
+    if (!marcaPositivos) m.todos(ids.filter((i) => !m.tem(i)));
+  }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const marcados = itens.filter((t) => m.tem(t.teste_id));
+  const naoMarcados = itens.filter((t) => !m.tem(t.teste_id));
   const botoes = botoesDo(tipo, itens[0].proxima);
 
-  function perguntar(b: Botao) {
+  function perguntar(b: Botao, alvos: Teste[] = marcados) {
     acao.perguntar(
       "/analises/testes/acao",
-      `${nome} · ${b.rotulo} (${marcados.length}):\n` + marcados.map((t) => t.alvo).join("\n"),
-      { acao: b.acao, tipo, ids: marcados.map((t) => t.teste_id), resultado: b.resultado ?? null },
+      `${nome} · ${b.rotulo} (${alvos.length}):\n` + alvos.map((t) => t.alvo).join("\n"),
+      { acao: b.acao, tipo, ids: alvos.map((t) => t.teste_id), resultado: b.resultado ?? null },
     );
   }
 
@@ -264,7 +269,18 @@ function Grupo({ itens, pode, aoGravar }: { itens: Teste[]; pode: boolean; aoGra
           </li>
         ))}
       </ul>
-      {pode && (
+      {pode && marcaPositivos && <p className="texto-secundario">Marque só os que ficaram positivos; os outros seguem como negativos.</p>}
+      {pode && marcaPositivos ? (
+        <div className="botoes-lado barra-acoes-fixa">
+          <button type="button" className="botao botao-principal" disabled={marcados.length === 0} onClick={() => perguntar({ rotulo: "Positivos: confirmar no PCA", acao: "confirmar" })}>
+            Positivos: confirmar no PCA ({marcados.length})
+          </button>
+          <button type="button" className="botao botao-simples" disabled={naoMarcados.length === 0} onClick={() => perguntar({ rotulo: "Negativos", acao: "negativos" }, naoMarcados)}>
+            Os outros são negativos ({naoMarcados.length})
+          </button>
+        </div>
+      ) : (
+        pode && (
         <div className="botoes-lado barra-acoes-fixa">
           {botoes.map((b) => (
             <button
@@ -278,6 +294,7 @@ function Grupo({ itens, pode, aoGravar }: { itens: Teste[]; pode: boolean; aoGra
             </button>
           ))}
         </div>
+        )
       )}
       <PerguntaDaAcao a={acao} />
     </section>

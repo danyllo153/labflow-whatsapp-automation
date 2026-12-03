@@ -13,6 +13,7 @@ import Destinos from "./paginas/navios/Destinos";
 import LimitesDoAdmin from "./paginas/admin/Limites";
 import Navios from "./paginas/Navios";
 import NossosNavios from "./paginas/NossosNavios";
+import PaginaNavio from "./paginas/navios/PaginaNavio";
 import Pessoas from "./paginas/admin/Pessoas";
 import TurnosEstufas from "./paginas/admin/TurnosEstufas";
 import Conta from "./paginas/Conta";
@@ -100,6 +101,9 @@ export default function App() {
         <Route element={<Moldura />}>
           <Route path="/paginas/coletas" element={<Coletas />} />
           <Route path="/paginas/coletas/:id" element={<DetalheColeta />} />
+          <Route path="/navios" element={<Navios />} />
+          <Route path="/navios/nossos" element={<NossosNavios />} />
+          <Route path="/navios/viagem/:id" element={<PaginaNavio />} />
           <Route path="/navios/destinos" element={<Destinos />} />
           <Route path="/turno" element={<Turno />} />
           <Route path="/conta" element={<Conta />} />
@@ -127,6 +131,7 @@ export default function App() {
         <Route path="/relatorio-do-dia" element={<Navigate to="/leituras" replace />} />  {/* Leituras virou página com abas (27/10) */}
         <Route path="/navios" element={<Navios />} />
         <Route path="/navios/nossos" element={<NossosNavios />} />
+        <Route path="/navios/viagem/:id" element={<PaginaNavio />} />
         <Route path="/arquivo" element={<ArquivoDeContraAmostras />} />
         <Route path="/paginas" element={<ListaDePaginas />} />
         <Route path="/analises/recebimento-fcoj" element={<RecebimentoFcoj />} />
