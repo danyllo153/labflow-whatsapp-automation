@@ -170,6 +170,32 @@ def test_resultado_invalido_e_recusado(cliente, logado, campos):
     assert _resultados(cliente, bid, **campos).status_code == 422
 
 
+@pytest.mark.parametrize("digitado,sinal,valor", [("<10", "<", 10), ("< 10", "<", 10), (">300", ">", 300), ("10", "=", 10), ("1,5", "=", 1.5)])
+def test_aceita_menor_que_e_maior_que_e_guarda_o_sinal(cliente, logado, digitado, sinal, valor):
+    logado()
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    r = _resultados(cliente, bid, ct48=digitado)
+    assert r.status_code == 200
+    b = r.json()["coletas"][0]["bombas"][0]
+    assert b["ct48"] == valor
+    assert b["ct48_sinal"] == (None if sinal == "=" else sinal)
+    assert _resultados(cliente, bid, ct48="<1").status_code == 409  # não troca o que já está gravado
+
+
+@pytest.mark.parametrize("campos", [{"ct48": "abc"}, {"bl72": "<"}, {"bl120": "<-5"}, {"ct48": "<<10"}])
+def test_sinal_mal_escrito_e_recusado(cliente, logado, campos):
+    logado()
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    assert _resultados(cliente, bid, **campos).status_code == 422
+
+
+def test_menor_que_nunca_passa_de_limite_e_maior_que_passa():
+    from decimal import Decimal as D
+    assert classificar(D(10), D(5), D(8), "<") == "ok"
+    assert classificar(D(300), D(100), D(300), ">") == "acao"
+    assert classificar(D(300), D(100), D(300), None) == "alerta"
+
+
 def test_completar_so_preenche_o_que_esta_vazio(cliente, logado):
     logado()
     bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
@@ -249,3 +275,23 @@ def test_nao_ha_fator_de_diluicao_o_valor_digitado_e_o_do_laudo_e_o_comparado_ao
     celulas = texto.splitlines()
     celulas = celulas[celulas.index("B Ø"):]
     assert celulas[:10] == ["B Ø", "01.12.26", "20", "20", "20", "B I", "2", "2", "2", "SWAB"]
+
+
+def test_laudo_imprime_menor_que_como_digitado(cliente, logado):
+    logado()
+    c = _coleta(cliente, [(0, False)]).json()
+    _resultados(cliente, c["bombas"][0]["id"], ct48="< 10", bl72=">300", bl120=4)
+    _, texto = _pdf_do_laudo(cliente)
+    celulas = texto.splitlines()
+    celulas = celulas[celulas.index("B Ø"):]
+    assert celulas[:5] == ["B Ø", "01.12.26", "<10", ">300", "4"]
+
+
+def test_texto_enorme_e_booleano_sao_recusados_com_erro_curto(cliente, logado):
+    logado()
+    bid = _coleta(cliente, [(0, False)]).json()["bombas"][0]["id"]
+    r = _resultados(cliente, bid, ct48="<" + "9" * 1000)
+    assert r.status_code == 422 and "9" * 50 not in r.text
+    assert _resultados(cliente, bid, bl72=True).status_code == 422
+    assert _resultados(cliente, bid, bl120=False).status_code == 422
+    assert _resultados(cliente, bid, ct48=7).status_code == 200  # número JSON continua valendo

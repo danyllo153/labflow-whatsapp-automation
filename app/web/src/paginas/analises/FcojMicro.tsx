@@ -79,12 +79,10 @@ export function classeDoValorMicro(s: Situacao): string | undefined {
   return undefined;
 }
 
-/** "12,5" ou "12.5" -> 12.5; texto ou negativo -> undefined (inválido). */
-function numero(texto: string): number | undefined {
-  const t = texto.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : undefined;
+/** "12,5" -> "12.5"; "<10" ou "< 10" -> "<10"; ">300" -> ">300". Texto, "=" solto ou negativo -> undefined (inválido). Mesma regra do servidor. */
+export function resultadoMicro(texto: string): string | undefined {
+  const m = /^([<>]?)\s*(\d+(?:[.,]\d+)?)$/.exec(texto.trim());
+  return m ? m[1] + m[2].replace(",", ".") : undefined;
 }
 
 const mostrar = (n: number | null, sinal?: string | null) => (n === null ? "—" : `${sinal ?? ""}${String(n).replace(".", ",")}`);
@@ -336,9 +334,9 @@ function Completar({
   const [valor, setValor] = useState("");
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
-    const n = numero(valor);
+    const n = resultadoMicro(valor);
     if (n === undefined) {
-      aoErro("Use só números, sem sinal de menos (ex.: 12 ou 12,5).");
+      aoErro("Use só números (ex.: 12, 12,5, <10 ou >300), sem sinal de menos.");
       return;
     }
     try {

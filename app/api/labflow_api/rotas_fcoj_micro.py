@@ -24,7 +24,7 @@ from typing import Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr
 
 from labflow_api import laudo_esterilizacao, laudos, nomes_laudo
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -35,6 +35,7 @@ from labflow_api.rotas_analise_recebimento import (
     NOME_DO_LAUDO as MODELO_DO_RECEBIMENTO,
     TABELA,
     _demonstracao,
+    _resultado,
     modelo_deitado_valido,
 )
 from labflow_api.rotas_paginas import _barrar_coletor
@@ -47,6 +48,7 @@ LOTES = ("B Ø", "B I", "B II", "B III", "B IV", "B V")  # Bomba 0 a 5 na coluna
 MAX_LINHAS = 40  # coletas mostradas na tela (as mais novas)
 MAX_VALOR = 9_999_999_999  # numeric(12, 2)
 DIAS_PARA_TRAS = 400
+MAX_TEXTO = 20  # tamanho máximo do que se digita num resultado
 
 # a ordem de gravidade: o resumo da linha é o pior dos parâmetros
 GRAVIDADE = {"pendente": -1, "sem_limite": 0, "ok": 1, "alerta": 2, "acao": 3}
@@ -83,6 +85,12 @@ def classificar(valor: Decimal | None, alerta: Decimal | None, acao: Decimal | N
     if alerta is None and acao is None:
         return "sem_limite"
     if sinal == "<":
+        return "ok"
+    if sinal == ">":  # ">N" é maior que N: já passa de um limite que seja N
+        if acao is not None and valor >= acao:
+            return "acao"
+        if alerta is not None and valor >= alerta:
+            return "alerta"
         return "ok"
     if acao is not None and valor > acao:
         return "acao"
@@ -150,13 +158,28 @@ class NovaColeta(BaseModel):
     previa: bool = True  # true só mostra o que vai para o banco; false grava
 
 
-Numero = Field(default=None, ge=0, le=MAX_VALOR, allow_inf_nan=False)
+# sem booleano (true virava 1.0); o tamanho do texto é conferido em _ler, para a mensagem de erro nunca ecoar texto enorme
+ValorLido = StrictStr | StrictFloat | StrictInt | None
 
 
 class Resultados(BaseModel):
-    ct48: float | None = Numero
-    bl72: float | None = Numero
-    bl120: float | None = Numero
+    """Cada campo: número ("12", "1,5") ou com sinal ("<10", "> 300"). Texto com sinal vem da mesma regra do resto do app."""
+
+    ct48: ValorLido = None
+    bl72: ValorLido = None
+    bl120: ValorLido = None
+
+
+def _ler(valor: str | float | None) -> tuple[str | None, Decimal | None]:
+    """(sinal, valor) pela regra comum `_resultado` (<N, >N, =N ou só N); None se o campo veio vazio. Recusa texto e negativo."""
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        return None, None
+    if len(str(valor)) > MAX_TEXTO:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado inválido. Use <1, um número ou >300.")
+    sinal, numero = _resultado(str(valor))
+    if numero > MAX_VALOR:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado grande demais.")
+    return sinal, _decimal(numero)
 
 
 # --- leitura -----------------------------------------------------------------------------------------------------------
@@ -262,18 +285,23 @@ def completar(
 ) -> Lista:
     """Preenche o que ainda está vazio (C.T 48h, B.L 72h ou B.L 120h lido depois). Valor já gravado não se troca por aqui."""
     _barrar_coletor(pessoa)
-    if pedido.ct48 is None and pedido.bl72 is None and pedido.bl120 is None:
+    lidos = [_ler(v) for v in (pedido.ct48, pedido.bl72, pedido.bl120)]
+    if all(n is None for _, n in lidos):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Preencha o resultado que falta.")
     atual = con.execute("SELECT ct48, bl72, bl120 FROM app.tanquinhos_bombas WHERE id = %s FOR UPDATE", (bomba_id,)).fetchone()
     if atual is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bomba não encontrada.")
-    novos = (pedido.ct48, pedido.bl72, pedido.bl120)
+    novos = [n for _, n in lidos]
     if any(n is not None and a is not None for n, a in zip(novos, atual)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Esse resultado já foi registrado. Para trocar, peça a correção ao Admin.")
     con.execute(
-        "UPDATE app.tanquinhos_bombas SET ct48 = coalesce(ct48, %s), bl72 = coalesce(bl72, %s), bl120 = coalesce(bl120, %s), "
+        "UPDATE app.tanquinhos_bombas SET "
+        "ct48_sinal = CASE WHEN ct48 IS NULL AND %s::numeric IS NOT NULL THEN %s ELSE ct48_sinal END, "
+        "bl72_sinal = CASE WHEN bl72 IS NULL AND %s::numeric IS NOT NULL THEN %s ELSE bl72_sinal END, "
+        "bl120_sinal = CASE WHEN bl120 IS NULL AND %s::numeric IS NOT NULL THEN %s ELSE bl120_sinal END, "
+        "ct48 = coalesce(ct48, %s), bl72 = coalesce(bl72, %s), bl120 = coalesce(bl120, %s), "
         "lido_por = %s, lido_em = clock_timestamp() WHERE id = %s",
-        (_decimal(pedido.ct48), _decimal(pedido.bl72), _decimal(pedido.bl120), pessoa.usuario_id, bomba_id),
+        (novos[0], lidos[0][0], novos[1], lidos[1][0], novos[2], lidos[2][0], *novos, pessoa.usuario_id, bomba_id),
     )
     return _lista(con, pessoa)
 
@@ -318,16 +346,19 @@ def distribuir_bombas(con: psycopg.Connection) -> None:
             con.execute("INSERT INTO app.tanquinhos_laudo (bomba_id, pagina_id) VALUES (%s, %s)", (bid, pagina))
 
 
-def _numero(n: Decimal | None) -> str:
+def _numero(n: Decimal | None, sinal: str | None = None) -> str:
+    """O número como o analista digitou: "12", "1,5", "<10" (o sinal "=" não se imprime)."""
     if n is None:
         return ""
-    return str(int(n)) if n == int(n) else str(n.normalize()).replace(".", ",")
+    texto = str(int(n)) if n == int(n) else str(n.normalize()).replace(".", ",")
+    return texto if sinal in (None, "=") else f"{sinal}{texto}"
 
 
 def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
     linhas = con.execute(
         """
-        SELECT t.id, t.coletado_em, b.bomba, b.swab, b.ct48, b.bl72, b.bl120, coalesce(u.nome, cr.usuario)
+        SELECT t.id, t.coletado_em, b.bomba, b.swab, b.ct48, b.bl72, b.bl120, coalesce(u.nome, cr.usuario),
+               b.ct48_sinal, b.bl72_sinal, b.bl120_sinal
         FROM app.tanquinhos_laudo x JOIN app.tanquinhos_bombas b ON b.id = x.bomba_id JOIN app.tanquinhos_fcoj t ON t.id = b.tanquinho_id
         LEFT JOIN usuarios u ON u.id = t.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = t.registrado_por
         WHERE x.pagina_id = %s ORDER BY t.coletado_em, t.id, b.bomba
@@ -335,12 +366,12 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         (pagina_id,),
     ).fetchall()
     celulas, anterior, analistas = [], None, []
-    for n, (tid, dia, bomba, swab, ct48, bl72, bl120, quem) in enumerate(linhas):
+    for n, (tid, dia, bomba, swab, ct48, bl72, bl120, quem, s_ct, s_72, s_120) in enumerate(linhas):
         textos = [
             "", "", "",  # Load, Fábrica e Item ficam em branco
             LOTES[bomba],
             dia.strftime("%d.%m.%y") if tid != anterior else "",  # a data só na primeira linha da coleta
-            _numero(ct48), _numero(bl72), _numero(bl120),
+            _numero(ct48, s_ct), _numero(bl72, s_72), _numero(bl120, s_120),
             "SWAB" if swab else "",
         ]
         for i, texto in enumerate(textos):
