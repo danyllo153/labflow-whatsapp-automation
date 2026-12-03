@@ -75,6 +75,36 @@ def _sem_escape(pdf: bytes) -> bytes:
     return re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m.group(1), 16)]), pdf)
 
 
+_CHAVES_PERIGOSAS = frozenset({"/JS", "/JavaScript", "/Launch", "/EmbeddedFile", "/EmbeddedFiles", "/OpenAction", "/AA", "/RichMedia", "/XFA"})
+MAX_PAGINAS = 500
+MAX_OBJETOS = 20000
+
+
+def _tem_ativo(raiz: object) -> bool:
+    """Percorre os objetos já descompactados (inclusive os de /ObjStm) a partir do /Root: catálogo, páginas, /Annots, /AA e ações.
+    Acha chave ou ação de script/programa/arquivo embutido. Passou do limite de objetos = recusa (não fica lento)."""
+    pilha, vistos = [raiz], set()
+    while pilha:
+        atual = pilha.pop()
+        ref = getattr(atual, "idnum", None)
+        if ref is not None:
+            if ref in vistos:
+                continue
+            vistos.add(ref)
+        if len(vistos) > MAX_OBJETOS:
+            raise ValueError("PDF complexo demais")
+        obj = atual.get_object() if hasattr(atual, "get_object") else atual
+        if isinstance(obj, dict):
+            if _CHAVES_PERIGOSAS & set(obj.keys()):
+                return True
+            if str(obj.get("/S")) in ("/JavaScript", "/Launch", "/SubmitForm", "/ImportData"):
+                return True
+            pilha.extend(v for k, v in obj.items() if k != "/Parent")
+        elif isinstance(obj, (list, tuple)):
+            pilha.extend(obj)
+    return False
+
+
 def conferir_pdf(dados: bytes) -> None:
     """422 se não é PDF de verdade (assinatura), se não abre, é criptografado ou traz script/programa/arquivo embutido."""
     if len(dados) < 5 or dados[:5] != b"%PDF-":
@@ -89,9 +119,9 @@ def conferir_pdf(dados: bytes) -> None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "PDF protegido por senha não é aceito.")
         if len(leitor.pages) < 1:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "PDF sem páginas.")
-        raiz = leitor.trailer["/Root"]
-        nomes = raiz.get("/Names") or {}
-        if "/OpenAction" in raiz or "/AA" in raiz or "/JavaScript" in nomes or "/EmbeddedFiles" in nomes:
+        if len(leitor.pages) > MAX_PAGINAS:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"PDF com mais de {MAX_PAGINAS} páginas não é aceito.")
+        if _tem_ativo(leitor.trailer["/Root"]):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "PDF com script, programa ou arquivo embutido não é aceito.")
     except HTTPException:
         raise
@@ -138,6 +168,8 @@ def _desvio_item(r: dict, origem: str, anexo_id: int | None) -> dict:
     return {
         "chave": f"desvio-{r['desvio_id']}", "origem": origem, "tipo": "desvio", "titulo": f"Desvio {r['desvio_id'] % 1000000}",
         "detalhe": " · ".join(partes), "data": _dia(r["data_abertura"]), "situacao": r["status"], "anexo_id": anexo_id, "baixavel": False,
+        # só o desvio de tanque (id + 1.000.000) tem laudo em PDF; a rota confere a permissão no servidor
+        "link": f"/paginas/desvios-historico/laudo/tanque/{r['desvio_id'] - 1000000}" if r["desvio_id"] >= 1000000 else None,
     }
 
 
@@ -147,7 +179,7 @@ def _laudo_item(r: dict, origem: str, anexo_id: int | None) -> dict:
     return {
         "chave": f"laudo-{r['id']}", "origem": origem, "tipo": "laudo", "titulo": f"Laudo {_titulo_laudo(r['laudo'])} · folha {r['id']}",
         "detalhe": periodo or "", "data": _dia(r["criado_em"]), "situacao": "Finalizado" if r["impresso_em"] else "Aberto",
-        "anexo_id": anexo_id, "baixavel": False,
+        "anexo_id": anexo_id, "baixavel": False, "link": f"/laudos/{r['laudo']}/{r['id']}/pdf",  # a rota confere a permissão
     }
 
 
@@ -222,7 +254,7 @@ def _montar(con: psycopg.Connection, viagem_id: int) -> list[dict]:
             itens.append({
                 "chave": f"arquivo-{m['id']}", "origem": "enviado", "tipo": "arquivo", "titulo": m["nome_arquivo"],
                 "detalhe": f"{max(1, round(m['tamanho'] / 1024))} KB" + (f" · enviado por {m['criado_por']}" if m["criado_por"] else ""),
-                "data": _dia(m["criado_em"]), "situacao": "", "anexo_id": m["id"], "baixavel": True,
+                "data": _dia(m["criado_em"]), "situacao": "", "anexo_id": m["id"], "baixavel": True, "link": None,
             })
     return itens
 

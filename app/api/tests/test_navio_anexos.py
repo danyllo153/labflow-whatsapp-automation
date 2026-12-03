@@ -88,6 +88,8 @@ def test_laudo_e_desvio_da_viagem_aparecem_sozinhos(cliente, logado, conexao):
     assert set(chaves) == {f"desvio-{desvio}", f"laudo-{pagina}"} and f"laudo-{outra}" not in chaves
     assert all(i["origem"] == "automatico" and i["anexo_id"] is None for i in itens)
     assert chaves[f"laudo-{pagina}"]["detalhe"] == "06/01/2027"
+    assert chaves[f"laudo-{pagina}"]["link"] == f"/laudos/nfc-tanques/{pagina}/pdf"
+    assert chaves[f"desvio-{desvio}"]["link"] == f"/paginas/desvios-historico/laudo/tanque/{desvio - 1000000}"
     # o que já aparece sozinho não liga de novo
     assert cliente.post(_url(vid, "/ligar"), json={"tipo": "laudo", "ref_id": pagina}).status_code == 409
 
@@ -224,3 +226,41 @@ def test_nome_seguro_e_banco_repete_as_regras(conexao, cliente, logado):
                     conexao.execute(sql)
     finally:
         conexao.execute("RESET ROLE")
+
+
+def _pdf_com_js_em_objstm() -> bytes:
+    """PDF 1.5 com a anotação (/A /JavaScript) dentro de um /ObjStm comprimido: a busca nos bytes não enxerga."""
+    import zlib
+
+    corpo = b"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /JavaScript /JS (app.alert(1)) >> >>"
+    cab = b"4 0 "
+    flate = zlib.compress(cab + corpo)
+    pecas = [
+        b"%PDF-1.5\n",
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >> endobj\n",
+    ]
+    offs, pos = {}, 0
+    for n, peca in enumerate(pecas):
+        if n:
+            offs[n] = pos
+        pos += len(peca)
+    obj5 = b"5 0 obj << /Type /ObjStm /N 1 /First %d /Filter /FlateDecode /Length %d >> stream\n" % (len(cab), len(flate)) + flate + b"\nendstream endobj\n"
+    offs[5] = pos
+    pos += len(obj5)
+    offs[6] = pos
+    linhas = [(0, 0, 255), (1, offs[1], 0), (1, offs[2], 0), (1, offs[3], 0), (2, 5, 0), (1, offs[5], 0), (1, offs[6], 0)]
+    xref = b"".join(bytes([t]) + a.to_bytes(2, "big") + bytes([b]) for t, a, b in linhas)
+    obj6 = b"6 0 obj << /Type /XRef /Size 7 /W [1 2 1] /Root 1 0 R /Length %d >> stream\n" % len(xref) + xref + b"\nendstream endobj\n"
+    return b"".join(pecas) + obj5 + obj6 + b"startxref\n%d\n%%%%EOF\n" % offs[6]
+
+
+def test_js_em_anotacao_dentro_de_objstm_e_recusado(cliente, logado):
+    logado()
+    vid = _viagem(cliente)
+    pdf = _pdf_com_js_em_objstm()
+    assert b"JavaScript" not in pdf  # a busca nos bytes não vê: quem acha é a varredura dos objetos
+    r = _enviar(cliente, vid, pdf)
+    assert r.status_code == 422 and "script" in r.json()["detail"]
+    assert cliente.get(_url(vid)).json()["itens"] == []

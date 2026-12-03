@@ -5,7 +5,7 @@ import { enviarArquivo, enviarJson, lerJson } from "../../api";
 /**
  * Aba Anexos da página do navio (N14): o que aparece sozinho (desvios e laudos das coletas da viagem), o que foi ligado à mão
  * e os PDFs enviados (até 10 MB). Ler: todos; ligar, enviar e desligar: quem registra coleta. Desligar só tira da viagem.
- * Todo texto vem do servidor e entra só pelo React (nunca innerHTML); o link de baixar usa o id numérico do anexo.
+ * Todo texto vem do servidor e entra só pelo React (nunca innerHTML); os links vêm do servidor (rotas próprias de laudo e desvio, que conferem a permissão).
  */
 interface Item {
   chave: string;
@@ -17,6 +17,7 @@ interface Item {
   situacao: string;
   anexo_id: number | null;
   baixavel: boolean;
+  link?: string | null;
 }
 interface Candidato extends Item {
   ref_id: number;
@@ -177,6 +178,11 @@ export default function Anexos({ viagemId, podeEscrever }: { viagemId: number; p
                   <td>{i.data ?? ""}</td>
                   <td>{ROTULO_ORIGEM[i.origem]}</td>
                   <td>
+                    {i.link && (
+                      <a href={i.link} target="_blank" rel="noopener noreferrer">
+                        Abrir PDF
+                      </a>
+                    )}{" "}
                     {i.baixavel && i.anexo_id !== null && (
                       <a href={`${base}/${i.anexo_id}/arquivo`} target="_blank" rel="noopener noreferrer">
                         Baixar

@@ -44,13 +44,14 @@ async function abrir(pode: string[], rotas: Parameters<typeof servidorFalso>[0] 
 describe("Aba Anexos (N14)", () => {
   it("lista o automático, o ligado à mão e o PDF; texto do usuário aparece como texto, nunca como HTML", async () => {
     await abrir(["ver_paginas", "registrar_coleta"], {
-      "GET /navios/viagens/7/anexos": () => ({ status: 200, corpo: { limite_mb: 10, itens: [item(), item({ chave: "desvio-1000002", tipo: "desvio", origem: "manual", titulo: "Desvio 2", anexo_id: 9 }), PDF] } }),
+      "GET /navios/viagens/7/anexos": () => ({ status: 200, corpo: { limite_mb: 10, itens: [item({ link: "/laudos/nfc-tanques/5/pdf" }), item({ chave: "desvio-1000002", tipo: "desvio", origem: "manual", titulo: "Desvio 2", anexo_id: 9 }), PDF] } }),
     });
     const tabela = await screen.findByRole("table", { name: "Anexos da viagem" });
     const linhas = within(tabela).getAllByRole("row");
     expect(linhas).toHaveLength(4);
     expect(linhas[1]).toHaveTextContent("Automático");
     expect(within(linhas[1]).queryByRole("button")).toBeNull(); // o automático não se desliga
+    expect(within(linhas[1]).getByRole("link", { name: "Abrir PDF" })).toHaveAttribute("href", "/laudos/nfc-tanques/5/pdf");
     expect(linhas[2]).toHaveTextContent("Ligado à mão");
     expect(linhas[3]).toHaveTextContent("<b>relatorio</b>.pdf");
     expect(tabela.querySelector("b")).toBeNull();
