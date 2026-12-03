@@ -20,7 +20,7 @@ const PAINEL = {
   pode_registrar: true,
 };
 
-const leitura = (resultado: string | null, prevista = "2026-01-03", nao_ok = false) => ({ resultado, nao_ok, prevista });
+const leitura = (resultado: string | null, prevista = "2026-01-03", nao_ok = false, liberada = prevista) => ({ resultado, nao_ok, prevista, liberada });
 const LOTES = [
   { id: 11, load: "98704", item: "99902", fabrica: "COL", lote: 1, recebido_em: "2026-01-01", ct: leitura(null), bl72: leitura(null, "2026-01-04"), bl120: leitura(null, "2026-01-06"), situacao: "Atrasado" },
   { id: 12, load: "98704", item: "99902", fabrica: "COL", lote: 2, recebido_em: "2026-01-01", ct: leitura(null), bl72: leitura(null, "2026-01-04"), bl120: leitura(null, "2026-01-06"), situacao: "Atrasado" },
@@ -162,6 +162,19 @@ describe("Recebimento FCOJ como app (Fase E, E2)", () => {
       { analise: "CT", previa: true, itens: [{ recebimento_lote_id: 11, resultado: "<10" }, { recebimento_lote_id: 12, resultado: "210" }] },
       { analise: "CT", previa: false, itens: [{ recebimento_lote_id: 11, resultado: "<10" }, { recebimento_lote_id: 12, resultado: "210" }] },
     ]);
+  });
+
+  it("P33: o B.L 72h aceita a digitação já nos 48h (liberada), com o nome B.L 72h, e ainda não está atrasado", async () => {
+    const lote = {
+      id: 21, load: "98710", item: "99902", fabrica: "COL", lote: 1, recebido_em: "2026-01-01",
+      ct: leitura("<1"), bl72: leitura(null, "2999-01-04", false, "2026-01-03"), bl120: leitura(null, "2999-01-06"), situacao: "Para hoje",
+    };
+    abrir("/leituras?aba=recebimento&analise=BL72", {
+      [RESULTADOS]: () => ({ status: 200, corpo: { lotes: [lote], total: 1 } }),
+      [`${RESULTADOS}&so_pendentes=true`]: () => ({ status: 200, corpo: { lotes: [lote], total: 1 } }),
+    }, QUEM_LANCA);
+    const campo = await screen.findByRole("textbox", { name: "B.L 72h do load 98710 lote 1" });
+    expect(campo).toHaveAttribute("placeholder", "hoje");
   });
 
   it("a aba Resultados é a tabela com os filtros completos, e o painel leva o que é para ler à aba Leituras", async () => {

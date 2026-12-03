@@ -212,3 +212,24 @@ def test_laudo_da_agua_cenario_do_danyllo_18h40_e_19h00(cliente, logado, agora, 
     assert linha1[:2] == ["22.10.26", "18:40"] and linha2[:2] == ["22.10.26", "19:00"]
     assert linha1[2:10] == ["-", "-", "", "", "", "", "-", "-"]  # Manifold e Câmara 6 não coletados; Câmaras 4 e 5 em branco (a ler)
     assert linha2[2:10] == ["", "", "-", "-", "-", "-", "", ""]  # Câmaras 4 e 5 já coletadas na linha de cima
+
+
+def test_cip_baia_bl72_aparece_com_o_ct_48h_e_so_atrasa_depois_dos_72h(cliente, logado, agora, conexao):
+    """P33: a baia analisada há 2 dias já mostra o B.L 72h como "Vence hoje"; só passa a "Atrasado" depois dos 72h."""
+    uid = logado()
+    conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('superficies-Baia')")
+    pagina = conexao.execute("SELECT max(id) FROM app.paginas_laudo").fetchone()[0]
+
+    def _pendencias():
+        itens = cliente.get("/pendencias-hoje").json()["itens"]
+        return {(i["analise"], i["situacao"]) for i in itens if i["bloco"] == "Águas e superfícies" and i["tipo"] == "Baia"}
+
+    hoje_sp = "(now() AT TIME ZONE 'America/Sao_Paulo')::date"
+    conexao.execute(
+        f"INSERT INTO app.coletas_superficie (tipo, ponto, coletada_em, analisada_em, ct_48, coletada_por, pagina_id)"
+        f" VALUES ('Baia', 'P33', now() - interval '2 days', {hoje_sp} - 2, '<1', %s, %s)",
+        (uid, pagina),
+    )
+    assert _pendencias() == {("B.L 72h", "Vence hoje")}  # o C.T já foi lido; o B.L 120h ainda é "No prazo" (fora da lista)
+    conexao.execute(f"UPDATE app.coletas_superficie SET analisada_em = {hoje_sp} - 4 WHERE ponto = 'P33'")
+    assert ("B.L 72h", "Atrasado") in _pendencias()
