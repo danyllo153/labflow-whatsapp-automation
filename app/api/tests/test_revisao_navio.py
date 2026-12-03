@@ -246,7 +246,7 @@ def test_posicao_so_vem_do_pdf():
     "Origem: A" + " /A" * 30_000,
     "L" + " " * 100_000,
     "1.000" + " -" * 40_000 + "ton",
-])
+], ids=[f"padrao{n}" for n in range(1, 10)])  # ids curtos: o texto de 100 KB como id estoura a variável de ambiente no Windows
 def test_regex_linear_em_100kb(ruim):
     import time
     t0 = time.perf_counter()
