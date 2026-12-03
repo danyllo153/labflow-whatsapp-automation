@@ -149,6 +149,12 @@ describe("Desvios: aba Desvio em análise", () => {
     await vi.waitFor(() => expect(chamadas.filter((c) => c.metodo === "GET").slice(-1)[0]?.url).toBe("/paginas/desvios-analise"));
   });
 
+  it("aba Laudo: os campos de texto dos filtros têm o mesmo limite de 60 caracteres da API", async () => {
+    abrir(ANALISTA, "/analises/desvios?aba=laudo");
+    const filtros = await screen.findByRole("form", { name: "Filtros dos desvios" });
+    for (const nome of ["Navio", "Análise", "Recebimento"]) expect(within(filtros).getByLabelText(nome)).toHaveAttribute("maxlength", "60");
+  });
+
   it("liberado para todos: até o Consultor vê o formulário e o botão Finalizar", async () => {
     abrir(CONSULTOR);
     const form = await screen.findByRole("form", { name: "Desvio em análise" });
