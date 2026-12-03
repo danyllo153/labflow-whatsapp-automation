@@ -111,6 +111,22 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     await vi.waitFor(() => expect(within(cartao).queryByText("Calibração")).not.toBeInTheDocument());
   });
 
+  it("do turno anterior: a pendencia herdada tem caixinha que resolve na hora e link para o Turno", async () => {
+    const itemPend = { id: 7, texto: "Preparar OSA e plaquear", turno: "Manha", dia: "2026-10-22", quem: "Ana Souza" };
+    const api = abrir(undefined, {
+      "GET /turno/atividades": () => ({ status: 200, corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [itemPend] } }),
+      "PUT /turno/pendencias/7/resolver": () => ({ status: 200, corpo: { ...HERDADAS, herdadas: [], recados: [], pendencias: [] } }),
+    });
+    const cartao = await screen.findByRole("region", { name: "Do turno anterior" });
+    expect(within(cartao).getByRole("heading", { level: 3 })).toHaveTextContent("Pendências herdadas (1)");
+    expect(cartao).not.toHaveTextContent("Não feitas do turno anterior");
+    expect(cartao).toHaveTextContent("herdada do turno Manha de 22/10");
+    expect(within(cartao).getByRole("link", { name: "Ver no Turno" })).toHaveAttribute("href", "/turno");
+    await userEvent.click(within(cartao).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
+    expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);
+    expect(await within(cartao).findByText("Resolvida ✓")).toBeInTheDocument();
+  });
+
   it("a média por turno mostra cada turno, o de agora marcado", async () => {
     abrir();
     const cartao = await screen.findByRole("region", { name: "Média por turno" });

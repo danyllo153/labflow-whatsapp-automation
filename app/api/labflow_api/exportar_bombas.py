@@ -15,7 +15,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-from labflow_api.excel import _autor
+from labflow_api.excel import _autor, proteger_textos
 
 MESES = ("JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
 _FINA = Side(style="thin")
@@ -110,6 +110,7 @@ def gerar(coletas: dict[date, list[Linha]], classificar: Classificador | None = 
     if not livro.sheetnames:
         livro.create_sheet("BOMBAS")
     _autor(livro)
+    proteger_textos(livro)
     saida = BytesIO()
     livro.save(saida)
     return saida.getvalue()

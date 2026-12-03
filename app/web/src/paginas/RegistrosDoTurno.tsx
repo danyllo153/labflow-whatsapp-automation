@@ -10,7 +10,7 @@ import BotaoExcluir from "../componentes/BotaoExcluir";
  */
 
 export interface Registro {
-  tipo: "coleta" | "nfc" | "drop" | "esterilizacao" | "estufa" | "atividade" | "livre";
+  tipo: "coleta" | "nfc" | "drop" | "esterilizacao" | "estufa" | "atividade" | "livre" | "pendencia";
   texto: string;
   quem: string;
   quando: string; // HH:MM
@@ -33,6 +33,7 @@ const ROTULO: Record<Registro["tipo"], string> = {
   estufa: "Estufa",
   atividade: "Atividade",
   livre: "Anotação",
+  pendencia: "Pendência",
 };
 
 const ATUALIZAR_A_CADA_MS = 30_000;

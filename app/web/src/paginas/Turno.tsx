@@ -9,6 +9,7 @@ import AtividadesDoTurno from "./AtividadesDoTurno";
 import { Corrigido, CorrigirHorario } from "./CorrigirHorario";
 import EquipeDoTurno from "./EquipeDoTurno";
 import { AlertasEstufas, type DadosEstufas } from "./Estufas";
+import PendenciasProximoTurno from "./PendenciasProximoTurno";
 import RegistrosDoTurnoCartao from "./RegistrosDoTurno";
 import RelatorioDiarioExcel from "../componentes/RelatorioDiarioExcel";
 
@@ -269,7 +270,10 @@ function CentralDoTurno({ estufas: cartaoDasEstufas }: { estufas: ReactNode }) {
       <AlertasEstufas alertas={estufas?.alertas} />
       <BlocosDoDia />
       <AtividadesDoTurno />
-      <RegistrosDoTurnoCartao />
+      <div className="registros-par">
+        <RegistrosDoTurnoCartao />
+        <PendenciasProximoTurno />
+      </div>
       <RelatorioDiarioExcel />
       {cartaoDasEstufas}
       <p className="links-do-turno">

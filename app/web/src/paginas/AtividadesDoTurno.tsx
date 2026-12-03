@@ -5,7 +5,7 @@ import { enviarJson, lerJson } from "../api";
 /**
  * "Para fazer agora" (07 §3; APP-023): as atividades fixas do turno, cada uma com a caixa de Feito (grava quem e quando;
  * desde 25/10, APP-065, sem o botão Não feito). O que ninguém marcar até o fim do turno passa como não feito para o
- * turno seguinte, em "Pendências herdadas".
+ * turno seguinte, em "Não feitas do turno anterior".
  */
 
 export interface AtividadeDoTurno {
@@ -32,6 +32,15 @@ export interface Recado {
   por: string | null;
 }
 
+/** Pendência passada por um turno de antes e ainda não resolvida (migration 143): fica herdada até alguém marcar. */
+export interface PendenciaHerdada {
+  id: number;
+  texto: string;
+  turno: string; // o turno em que foi passada
+  dia: string;
+  quem: string | null;
+}
+
 export interface DadosAtividades {
   turno_id: number;
   turno: string;
@@ -42,7 +51,10 @@ export interface DadosAtividades {
   atividades: AtividadeDoTurno[];
   herdadas: Herdada[];
   recados: Recado[];
+  pendencias?: PendenciaHerdada[];
 }
+
+const SEGUNDOS_RISCADA = 2.5;
 
 function diaMes(data: string): string {
   const [, mes, d] = data.split("-");
@@ -54,6 +66,7 @@ export function useAtividades() {
   const [dados, setDados] = useState<DadosAtividades | null>(null);
   const [erro, setErro] = useState("");
   const [gravando, setGravando] = useState<number | null>(null);
+  const [recentes, setRecentes] = useState<PendenciaHerdada[]>([]); // resolvidas agora: ficam riscadas por 2,5 s antes de sumir
 
   const carregar = useCallback(async () => {
     try {
@@ -80,6 +93,23 @@ export function useAtividades() {
     }
   }
 
+  async function resolverPendencia(id: number) {
+    const item = dados?.pendencias?.find((p) => p.id === id);
+    setGravando(-1000 - id);
+    setErro("");
+    try {
+      setDados(await enviarJson<DadosAtividades>(`/turno/pendencias/${id}/resolver`, {}, "PUT"));
+      if (item) {
+        setRecentes((r) => [...r, item]);
+        window.setTimeout(() => setRecentes((r) => r.filter((x) => x.id !== id)), SEGUNDOS_RISCADA * 1000);
+      }
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
+    } finally {
+      setGravando(null);
+    }
+  }
+
   async function marcar(id: number, feito: boolean | null) {
     setGravando(id);
     setErro("");
@@ -92,13 +122,14 @@ export function useAtividades() {
     }
   }
 
-  return { dados, erro, gravando, marcar, marcarRecado };
+  return { dados, erro, gravando, marcar, marcarRecado, resolverPendencia, recentes };
 }
 
 export default function AtividadesDoTurno() {
-  const { dados, erro, gravando, marcar, marcarRecado } = useAtividades();
+  const { dados, erro, gravando, marcar, marcarRecado, resolverPendencia, recentes } = useAtividades();
 
   if (!dados) return erro ? <p className="mensagem-erro">{erro}</p> : null;
+  const pendencias = dados.pendencias ?? [];
 
   return (
     <section className="cartao atividades-turno" aria-label="Atividades do turno">
@@ -114,9 +145,46 @@ export default function AtividadesDoTurno() {
         </p>
       )}
 
+      {(pendencias.length > 0 || recentes.length > 0) && (
+        <div className="herdadas" role="group" aria-label="Pendências passadas ao turno">
+          <h3>Pendências herdadas ({pendencias.length})</h3>
+          <ul className="lista-atividades">
+            {pendencias.map((p) => (
+              <li key={`p-${p.id}`}>
+                <label className="marcar-feito">
+                  <input
+                    type="checkbox"
+                    checked={false}
+                    disabled={!dados.pode_marcar || gravando === -1000 - p.id}
+                    onChange={() => void resolverPendencia(p.id)}
+                  />
+                  <span>
+                    {p.texto}{" "}
+                    <span className="etiqueta etiqueta-neutra">
+                      herdada do turno {p.turno} de {diaMes(p.dia)}
+                    </span>
+                    {p.quem && <span className="texto-secundario"> ({p.quem})</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+            {recentes.map((p) => (
+              <li key={`r-${p.id}`} className="pendencia-resolvida">
+                <label className="marcar-feito">
+                  <input type="checkbox" checked disabled readOnly />
+                  <span>
+                    <s>{p.texto}</s> <span className="etiqueta etiqueta-no-prazo">Resolvida ✓</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {(dados.herdadas.length > 0 || dados.recados.length > 0) && (
-        <div className="herdadas" role="group" aria-label="Pendências herdadas">
-          <h3>Pendências herdadas</h3>
+        <div className="herdadas" role="group" aria-label="Não feitas do turno anterior">
+          <h3>Não feitas do turno anterior ({dados.herdadas.length + dados.recados.length})</h3>
           <ul className="lista-atividades">
             {dados.recados.map((r) => (
               <li key={r.texto}>

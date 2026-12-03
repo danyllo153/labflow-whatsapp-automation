@@ -57,6 +57,7 @@ from labflow_api.rotas_paginas_mais import roteador as roteador_paginas_mais
 from labflow_api.rotas_paginas_nfc import roteador as roteador_paginas_nfc
 from labflow_api.rotas_graficos import roteador as roteador_graficos
 from labflow_api.rotas_pendencias import roteador as roteador_pendencias
+from labflow_api.rotas_pendencias_turno import roteador as roteador_pendencias_turno
 from labflow_api.rotas_relatorio_dia import roteador as roteador_relatorio_dia
 from labflow_api.rotas_relatorio_turno import roteador as roteador_relatorio_turno
 from labflow_api.rotas_turno import roteador as roteador_turno
@@ -116,6 +117,7 @@ app.include_router(roteador_paginas_mais)
 app.include_router(roteador_graficos)
 app.include_router(roteador_navios_tanques)
 app.include_router(roteador_pendencias)
+app.include_router(roteador_pendencias_turno)
 app.include_router(roteador_arquivo_caixas)  # antes do arquivo: /arquivo/faixas, /arquivo/bags (o /{tipo}/{numero} não os pega)
 app.include_router(roteador_arquivo)
 app.include_router(roteador_relatorio_dia)
