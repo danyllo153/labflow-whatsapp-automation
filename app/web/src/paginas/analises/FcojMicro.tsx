@@ -72,6 +72,13 @@ export function classeDaSituacaoMicro(s: Situacao): string {
   return "etiqueta etiqueta-neutra"; // sem limite ou sem resultado: nada de verde nem de vermelho
 }
 
+/** Cor só do valor (C.T e B.L): amarelo na atenção, vermelho acima do limite; dentro do normal, sem limite ou sem leitura, sem cor. */
+export function classeDoValorMicro(s: Situacao): string | undefined {
+  if (s === "acao") return "etiqueta etiqueta-nao-ok";
+  if (s === "alerta") return "etiqueta etiqueta-pendente";
+  return undefined;
+}
+
 /** "12,5" ou "12.5" -> 12.5; texto ou negativo -> undefined (inválido). */
 function numero(texto: string): number | undefined {
   const t = texto.trim().replace(",", ".");
@@ -270,6 +277,9 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
   }
   return (
     <>
+      <p className="texto-secundario legenda-limites" aria-label="Legenda das cores">
+        <span className="etiqueta etiqueta-pendente">Atenção</span> <span className="etiqueta etiqueta-nao-ok">Acima do limite</span>
+      </p>
       {lista.coletas.map((c) => (
         <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
           <h2>Coleta de {formatar(c.coletado_em, "data")}</h2>
@@ -295,7 +305,7 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
                     {CAMPOS.map((x) => (
                       <td key={x.campo}>
                         {b[x.campo] !== null ? (
-                          <span className={classeDaSituacaoMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
+                          <span className={classeDoValorMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
                         ) : lista.pode_lancar && b.id !== null ? (
                           <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
                         ) : (
