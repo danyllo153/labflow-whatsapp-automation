@@ -1,5 +1,16 @@
 # LabFlow — histórico do handoff
 
+> **28/11/2026 (noite) — sessão do APP (nuvem), onde paramos (varredura desktop da Lite fechada).** **Na `main` (mesclados com o ok do dono; `main` = `a8544c1`, árvore igual ao commit testado `e99d175`; nada publicado no servidor):**
+> - **#402:** PostgreSQL esquecido de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min.
+> - **#403:** Coletas só em Colunas; Desvios sem IT e Vídeo.
+> - **#404:** botão "Adicionar" ao turno; Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" ao lado do Adicionar, escolhendo quem sai.
+> - **#405:** varredura de densidade para desktop (levas A a E; guia em `auditoria-desktop.md`, nas prévias do hub); estufas em 2 colunas (1 4 / 2 5 / 3 6); Administração recolhível; logo, ícones e bolinhas do menu mantidos.
+> - **Segurança:** aprovou todos (o #402 teve veto, corrigido e depois aprovado). **QA:** pytest `app/api` 732, pytest `app/lite` 47, vitest 321, build e fumaça 6/6 ok.
+> - **Aceite** (partindo da versão de 27/11): backup feito, 4 migrations, Admin vira o nome digitado sem senha, dados mantidos.
+> - **Instalador:** `LabFlow - instalador 28-11.zip` no OneDrive trocado para `lite-20261128-1326-e99d175` (conteúdo igual à `main` a8544c1). **Pendente do dono:** atualizar o PC do laboratório e apagar os `.bat`/`.vbs` antigos.
+> - **Próxima leva:** aplicar o visual do Kit I/EA no app, mantendo a logo de `dados\marca`, os ícones e as bolinhas do menu.
+> - **Backlog:** seção "Varredura desktop da Lite (28/11)" em `docs/backlog.md`. Histórico: `CHANGELOG.md` (28/11).
+
 > **28/11/2026 — sessão do APP (nuvem), onde paramos (leva "Lite simples" fechada).** **Na `main` (mesclados com o ok do dono; nesta leva nada foi publicado no servidor):**
 > - **#393** onda 0: PostgreSQL 17.12 como padrão do pacote, com trava de versão do banco; a Lite escuta só em 127.0.0.1.
 > - **#396** onda 1: entrar por nome, sem senha, só no modo Lite (a Completa segue com login e senha). O Admin vira o nome digitado (migration **088**); equipe do turno com quem colocou (**089**, `colocado_por`); nomes no laudo (**086** e **087**, nome com no máximo 40).

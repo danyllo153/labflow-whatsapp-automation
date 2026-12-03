@@ -7,6 +7,13 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva 02/12 (pedidos do lab, Microbiologia App)
+- [x] P01 a P36 da leva 02/12 no ar (PRs #413 a #442; migrations 120 a 138; final14 testado sem perda)
+- [ ] Danyllo testa o final14 no lab e atualiza o PC (pacote no OneDrive, fora do Git); depois apaga os `.bat`/`.vbs` antigos (com o dono)
+- [ ] Compostas do embarque ainda não pulam os tanques ligados à amostra do embarque (precisa ligar amostra do embarque ao tanque)
+- [ ] Nomes reais de navio em mensagens e testes antigos: trocar em leva própria (repositório público)
+- [ ] Regras por item: o dono define depois
+
 ### Lite simples (28/11)
 - [x] Onda 0: PostgreSQL 17.12 padrão e trava de versão; Lite só em 127.0.0.1 (#393)
 - [x] Onda 1: entrar por nome sem senha (só na Lite), Admin vira o nome digitado (088), equipe do turno (089), nomes no laudo (086 e 087) (#396)

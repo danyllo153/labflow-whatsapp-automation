@@ -13,6 +13,11 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Adicionado
+- **Navios (02/12 e 03/12, PRs #413 a #442):** cadastro e revisão por arquivo com leitor; montagem de amostras por destino; Destinos; aba Navios; página do navio (Planta, Revisões, Anexos); coleta por botões; tanque terra prévia/definitivo; embarque Fase/Linha 1 a 9; compostas sugeridas; água dos navios; filtros TAB/Coli; contra amostra automática
+- **Laudos (02/12 e 03/12, PRs #413 a #442):** Coliformes, água, meios e contra amostra; CIPs; Tanquinhos/Swab e Admin › Limites; Desvios (laudo novo e histórico); Bombas (importar/exportar); Água FQ (pH/CRL); modelos novos de laudo pela tela "Trocar o modelo (PDF)"
+- **Recebimento e usuários (02/12 e 03/12, PRs #413 a #442):** faixas do recebimento; arquivado só à mão; usuários editar e excluir; "quem leu" nas leituras; estufas Painel/Field; NFC desde 2018 e fábricas; e-mail do Relatório do dia pelo Outlook
+- **Leituras (02/12 e 03/12, migrations 120 a 138):** número do ciclo de esterilização; B.L 72h aos 48h; TAB estriado; drops em prévia
+- **Correção (03/12, PR #442):** envio da revisão por arquivo e telas (auditoria do final13, que saiu com erro e foi substituído pelo final14)
 - **Tanquinhos de FCOJ: importar o histórico das bombas** (02/12, C34, migration 127): botão "Importar planilha" com prévia e Confirmar, sem duplicar ao reimportar, desfazível pela Lixeira; "<10" entra com o sinal; as importadas não vão para o laudo
 - **Lite: botão Adicionar ao turno e Sair do turno** (28/11, #404): Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" ao lado do Adicionar, escolhendo quem sai
 - **Instalador da Lite de um arquivo, sem console** (28/11, #400): "Abrir LabFlow.exe" extrai no PC (`%LOCALAPPDATA%\LabFlowLite`), cria o atalho com `pythonw`, atualiza trocando um arquivo e não pede administrador; cerca de 30 s para instalar, abrir e atualizar
