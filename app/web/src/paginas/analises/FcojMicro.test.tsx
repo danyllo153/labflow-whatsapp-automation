@@ -138,7 +138,23 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
     await userEvent.clear(screen.getByLabelText("B.L 120h da Bomba 0"));
     await userEvent.type(screen.getByLabelText("B.L 120h da Bomba 0"), "4,5");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(api.chamadas.find((c) => c.rota === "PUT /fcoj-micro/tanquinhos/bombas/10")?.corpo).toEqual({ bl120: 4.5 });
+    expect(api.chamadas.find((c) => c.rota === "PUT /fcoj-micro/tanquinhos/bombas/10")?.corpo).toEqual({ bl120: "4.5" });
+  });
+
+  it.each([["<10", "<10"], ["< 10", "<10"], [">300", ">300"], ["10", "10"]])("aceita %s e envia %s", async (digitado, enviado) => {
+    const api = abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([bomba(0, { ct48: null, ct_situacao: "pendente" })])]), {
+      "PUT /fcoj-micro/tanquinhos/bombas/10": () => ({ status: 200, corpo: lista([coleta([bomba(0)])]) }),
+    });
+    await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), digitado);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /fcoj-micro/tanquinhos/bombas/10")?.corpo).toEqual({ ct48: enviado });
+  });
+
+  it("recusa texto solto como abc", async () => {
+    abrir("/analises/tanquinhos-fcoj?aba=resultados", lista([coleta([bomba(0, { ct48: null, ct_situacao: "pendente" })])]));
+    await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "abc");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use só números");
   });
 
   it("quem só consulta não vê o registrar", async () => {
