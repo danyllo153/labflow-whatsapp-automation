@@ -314,6 +314,7 @@ describe("Página do navio (N07)", () => {
         status: 200,
         corpo: montagem({ comparacao: { numero_atual: 2, entram: ["3P"], saem: ["2S"], saem_com_coleta: ["2S"], mudam: [{ tanque: "9C", campos: { toneladas: [900, 700] } }] } }),
       }),
+      "POST /navios/viagens/7/revisoes/3/sobrescrever-previa": () => ({ status: 200, corpo: { existe: false, numero: 3, atual: false, coletas: 0, sem_tanque: [] } }),
       "POST /navios/viagens/7/revisoes": () => ({ status: 201, corpo: { viagem_id: 7, numero: 3, amostras_fora_da_revisao: 2 } }),
     });
     await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
@@ -332,6 +333,80 @@ describe("Página do navio (N07)", () => {
     await userEvent.click(within(janela).getByRole("button", { name: "Salvar como revisão atual" }));
     expect(api.chamadas.find((c) => c.rota === "POST /navios/viagens/7/revisoes")?.corpo).toMatchObject({ numero: 3, data: "2027-01-05" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova revisão" })).not.toBeInTheDocument());
+  });
+
+  const REVISOES = [
+    { id: 20, numero: 2, data_revisao: "2027-01-05", atual: true, cadastrada_em: "2027-01-05T12:00:00Z", cadastrada_por: "Ana (teste)", nome_arquivo: null, coletas: 0, pode_excluir: true, tanques: [] },
+    { id: 10, numero: 1, data_revisao: "2027-01-02", atual: false, cadastrada_em: "2027-01-02T12:00:00Z", cadastrada_por: "Ana (teste)", nome_arquivo: null, coletas: 0, pode_excluir: true, tanques: [] },
+  ];
+
+  it("número de revisão que já existe: pergunta se quer sobrescrever, avisa das coletas e só então grava", async () => {
+    const api = abrirPagina({
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: REVISOES }),
+      "POST /navios/revisao/ler": () => ({ status: 200, corpo: leitura({ numero: 2, viagem_existente: { id: 7, situacao: "em andamento" } }) }),
+      "POST /navios/revisao/montar": () => ({ status: 200, corpo: montagem() }),
+      "POST /navios/viagens/7/revisoes/2/sobrescrever-previa": () => ({ status: 200, corpo: { existe: true, numero: 2, atual: true, coletas: 3, sem_tanque: ["2S"] } }),
+      "POST /navios/viagens/7/revisoes": () => ({ status: 201, corpo: { viagem_id: 7, numero: 2, amostras_fora_da_revisao: 1, sobrescrita: true } }),
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Nova revisão" }));
+    const janela = await screen.findByRole("dialog", { name: "Nova revisão" });
+    fireEvent.change(within(janela).getByLabelText("Texto da revisão"), { target: { value: "x" } });
+    await userEvent.click(within(janela).getByRole("button", { name: "Ler o texto" }));
+    await userEvent.click(await within(janela).findByRole("button", { name: "Salvar como revisão atual" }));
+    const pergunta = await within(janela).findByRole("alertdialog", { name: "Sobrescrever revisão" });
+    expect(pergunta).toHaveTextContent("A revisão 2 já existe nesta viagem. Deseja sobrescrever a atual?");
+    expect(pergunta).toHaveTextContent("existem 3 coletas");
+    expect(pergunta).toHaveTextContent("2S");
+    expect(api.vezes("POST /navios/viagens/7/revisoes")).toBe(0); // nada gravado antes do "sim"
+    await userEvent.click(within(pergunta).getByRole("button", { name: "Sim, sobrescrever e manter as coletas" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /navios/viagens/7/revisoes")?.corpo).toMatchObject({ numero: 2, sobrescrever: true });
+  });
+
+  it("responder Não à pergunta de sobrescrever não grava", async () => {
+    const api = abrirPagina({
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: REVISOES }),
+      "POST /navios/revisao/ler": () => ({ status: 200, corpo: leitura({ numero: 2, viagem_existente: { id: 7, situacao: "em andamento" } }) }),
+      "POST /navios/revisao/montar": () => ({ status: 200, corpo: montagem() }),
+      "POST /navios/viagens/7/revisoes/2/sobrescrever-previa": () => ({ status: 200, corpo: { existe: true, numero: 2, atual: true, coletas: 0, sem_tanque: [] } }),
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Nova revisão" }));
+    const janela = await screen.findByRole("dialog", { name: "Nova revisão" });
+    fireEvent.change(within(janela).getByLabelText("Texto da revisão"), { target: { value: "x" } });
+    await userEvent.click(within(janela).getByRole("button", { name: "Ler o texto" }));
+    await userEvent.click(await within(janela).findByRole("button", { name: "Salvar como revisão atual" }));
+    const pergunta = await within(janela).findByRole("alertdialog", { name: "Sobrescrever revisão" });
+    await userEvent.click(within(pergunta).getByRole("button", { name: "Não" }));
+    expect(within(janela).queryByRole("alertdialog", { name: "Sobrescrever revisão" })).not.toBeInTheDocument();
+    expect(api.vezes("POST /navios/viagens/7/revisoes")).toBe(0);
+  });
+
+  it("Excluir revisão pede confirmação e só então chama DELETE", async () => {
+    const api = abrirPagina({
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: REVISOES }),
+      "DELETE /navios/viagens/7/revisoes/1": () => ({ status: 200, corpo: { viagem_id: 7, numero: 1, atual_agora: null } }),
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão 1" }));
+    expect(api.vezes("DELETE /navios/viagens/7/revisoes/1")).toBe(0);
+    const conf = screen.getByRole("alertdialog", { name: "Confirmar exclusão da revisão 1" });
+    expect(conf).toHaveTextContent("a revisão atual não muda");
+    await userEvent.click(within(conf).getByRole("button", { name: "Sim, excluir" }));
+    await waitFor(() => expect(api.vezes("DELETE /navios/viagens/7/revisoes/1")).toBe(1));
+  });
+
+  it("Excluir revisão atual com coletas mostra a recusa do servidor", async () => {
+    abrirPagina({
+      "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: [{ ...REVISOES[0], coletas: 4, pode_excluir: false }, REVISOES[1]] }),
+      "DELETE /navios/viagens/7/revisoes/2": () => ({ status: 409, corpo: { detail: "Essa revisão já tem 4 coletas: não pode ser excluída." } }),
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão 2" }));
+    const conf = screen.getByRole("alertdialog", { name: "Confirmar exclusão da revisão 2" });
+    expect(conf).toHaveTextContent("Essa revisão já tem 4 coletas: não pode ser excluída.");
+    await userEvent.click(within(conf).getByRole("button", { name: "Sim, excluir" }));
+    expect(await within(conf).findByRole("alert")).toHaveTextContent("Essa revisão já tem 4 coletas");
   });
 
   it("aba Histórico lista quem fez e quando", async () => {

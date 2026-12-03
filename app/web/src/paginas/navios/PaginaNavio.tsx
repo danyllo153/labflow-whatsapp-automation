@@ -5,6 +5,7 @@ import { enviarJson, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import Anexos from "./Anexos";
 import { DestinoColorido, useCoresDeDestino } from "./CoresDeDestino";
+import { BotaoExcluirRevisao } from "./ExcluirRevisao";
 import NovoNavio from "./NovoNavio";
 import Planta from "./Planta";
 import { corSegura, formatarData, formatarQuando, type QuadroTT } from "./tipos";
@@ -52,6 +53,8 @@ interface Revisao {
   cadastrada_em: string;
   cadastrada_por: string | null;
   nome_arquivo: string | null;
+  coletas?: number;
+  pode_excluir?: boolean;
   tanques: { codigo: string; produto: string | null; ton: number | null; loads: string[]; item: string | null; tt: string | null; destino: string | null; destino_cor: string | null }[];
 }
 
@@ -321,6 +324,7 @@ function AbaRevisoes({ viagemId, podeEscrever, versao, onNova }: { viagemId: num
             Data {formatarData(r.data_revisao)} · cadastrada por {r.cadastrada_por ?? "?"} em {formatarQuando(r.cadastrada_em)}
             {r.nome_arquivo ? ` · ${r.nome_arquivo}` : ""}
           </p>
+          {podeEscrever && <BotaoExcluirRevisao viagemId={viagemId} revisao={r} onExcluida={onNova} />}
           <details>
             <summary>{r.tanques.length} tanques</summary>
             <div className="rolagem-horizontal">
