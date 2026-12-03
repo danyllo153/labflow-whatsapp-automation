@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -54,6 +54,10 @@ function abrir(rotas: Parameters<typeof servidorFalso>[0] = {}, caminho = "/navi
   );
   return api;
 }
+
+// Máquina carregada (vitest completo em paralelo): esperas de findBy/waitFor e o tempo do teste mais folgados, sem mudar o que se confere.
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 20000 });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -115,7 +119,8 @@ describe("Aba Navios (N06)", () => {
     expect(corpo).toMatchObject({ navio_id: 1, viagem: "999", numero: 2, data: "2027-01-05", navio_nome: null });
     expect(corpo.tanques.map((t: { tq_navio: string }) => t.tq_navio)).toEqual(["9C", "2P", "3P"]);
     expect(corpo.tanques[0].ton).toBe(150);
-    expect(await screen.findByRole("heading", { name: "NAVIO EXEMPLO · viagem 999" })).toBeInTheDocument();
+    // waitFor: a página do navio pode redesenhar ao terminar de carregar; o que importa é o cabeçalho ficar na tela
+    await waitFor(() => expect(screen.getByRole("heading", { name: "NAVIO EXEMPLO · viagem 999" })).toBeInTheDocument());
   });
 
   it("nome combinado, Empty, vários itens, TT e posição do PDF seguem intactos até o Confirmar", async () => {

@@ -503,9 +503,18 @@ async def ler_arquivo_enviado(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> dict:
     """O PDF ou .docx vai como corpo do pedido (a assinatura decide o tipo; nada fica em disco). Prévia, sem gravar."""
-    dados = await pedido.body()
-    if len(dados) > LIMITE_ARQUIVO:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Arquivo grande demais (máximo 5 MB).")
+    grande = HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Arquivo grande demais (máximo 5 MB).")
+    declarado = pedido.headers.get("content-length", "")
+    if declarado.isdigit() and int(declarado) > LIMITE_ARQUIVO:
+        raise grande  # recusa antes de ler o corpo
+    pedacos: list[bytes] = []
+    lidos = 0
+    async for pedaco in pedido.stream():  # sem Content-Length confiável: para ao passar do limite, sem ler o resto
+        lidos += len(pedaco)
+        if lidos > LIMITE_ARQUIVO:
+            raise grande
+        pedacos.append(pedaco)
+    dados = b"".join(pedacos)
     try:
         return _resultado_leitura(con, ler_arquivo(dados))
     except RevisaoInvalida as e:
@@ -572,6 +581,10 @@ def _conferir_destinos(tanques: list[dict], novos: list[DadosDestino]) -> None:
         )
 
 
+def _revisao_existe(con: psycopg.Connection, viagem_id: int, numero: int) -> bool:
+    return con.execute("SELECT 1 FROM app.navio_revisoes WHERE viagem_id = %s AND numero = %s", (viagem_id, numero)).fetchone() is not None
+
+
 def _gravar_revisao(
     con: psycopg.Connection,
     pessoa: PessoaLogada,
@@ -581,8 +594,24 @@ def _gravar_revisao(
     nome_arquivo: str | None,
     tanques: list[dict],
 ) -> int:
+    """Grava a revisão; duas gravações ao mesmo tempo (ou repetidas) viram 409 "já existe", nunca 500."""
+    try:
+        return _gravar_revisao_dentro(con, pessoa, viagem_id, numero, data, nome_arquivo, tanques)
+    except errors.UniqueViolation:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"A revisão {numero} já existe nesta viagem (ou outra pessoa acabou de gravar).") from None
+
+
+def _gravar_revisao_dentro(
+    con: psycopg.Connection,
+    pessoa: PessoaLogada,
+    viagem_id: int,
+    numero: int,
+    data: date,
+    nome_arquivo: str | None,
+    tanques: list[dict],
+) -> int:
     """Grava a revisão como a atual (a anterior vira antiga), os tanques e sincroniza as amostras e as ligações TT."""
-    if con.execute("SELECT 1 FROM app.navio_revisoes WHERE viagem_id = %s AND numero = %s", (viagem_id, numero)).fetchone():
+    if _revisao_existe(con, viagem_id, numero):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A revisão {numero} já existe nesta viagem.")
     con.execute("UPDATE app.navio_revisoes SET atual = false WHERE viagem_id = %s AND atual", (viagem_id,))
     revisao_id = con.execute(

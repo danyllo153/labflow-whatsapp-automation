@@ -109,7 +109,15 @@ def test_ler_pdf_enviado_como_corpo_e_recusa_o_que_nao_e_pdf(cliente, logado):
     assert ruim.status_code == 422
     assert cliente.post("/navios/revisao/ler-arquivo", content=b"", headers={"Content-Type": "application/pdf"}).status_code == 422
     grande = cliente.post("/navios/revisao/ler-arquivo", content=b"%PDF-" + b"0" * (5 * 1024 * 1024), headers={"Content-Type": "application/pdf"})
-    assert grande.status_code == 422
+    assert grande.status_code == 413  # recusado pelo Content-Length, sem ler o corpo
+    # sem Content-Length (corpo em pedaços): para de ler ao passar de 5 MB
+    def pedacos():
+        for _ in range(7):
+            yield b"%PDF-" + b"0" * (1024 * 1024)
+
+    em_pedacos = cliente.post("/navios/revisao/ler-arquivo", content=pedacos(), headers={"Content-Type": "application/pdf"})
+    assert em_pedacos.status_code == 413
+    assert cliente.post("/navios/revisao/ler-arquivo", content=b"%PDF-" + b"0" * (4 * 1024 * 1024), headers={"Content-Type": "application/pdf"}).status_code == 422  # cabe no limite, mas não é uma revisão legível
 
 
 def test_ler_exige_login_e_texto_valido(cliente, logado):
@@ -529,3 +537,18 @@ def test_posicao_invalida_e_ignorada_e_item_com_sufixo(cliente, logado, destinos
         (r.json()["viagem_id"],),
     ).fetchone()
     assert linha[0] is None and list(linha[1]) == ["2548 SCL", "2748 SCL"] and linha[2] == "2548" and list(linha[3]) == ["15", "16"] and linha[4] == "15"
+
+
+def test_gravacao_concorrente_da_mesma_revisao_vira_409_e_nao_500(cliente, logado, destinos, conexao, monkeypatch):
+    from labflow_api import rotas_navios_revisao as rnr
+
+    nid = _navio(cliente)
+    vid = _pedido_criar(cliente, nid, numero=1, tanques=[_tanque("2P", 1200, "129", ["36"], "DESTINO A")]).json()["viagem_id"]
+    antes = _contagem(conexao)
+    # a conferência prévia não vê a revisão 1 (outra pessoa gravou no mesmo instante): quem barra é o banco (UNIQUE)
+    with monkeypatch.context() as m:
+        m.setattr(rnr, "_revisao_existe", lambda *a, **k: False)
+        r = cliente.post(f"/navios/viagens/{vid}/revisoes", json={"numero": 1, "data": "2027-01-07", "tanques": [_tanque("2P", 1200, "129")]})
+    assert r.status_code == 409 and "já existe" in r.json()["detail"]
+    assert _contagem(conexao) == antes  # nada ficou gravado, e a revisão 1 continua a atual
+    assert cliente.get(f"/navios/viagens/{vid}/revisoes").json()[0]["atual"] is True
