@@ -77,7 +77,7 @@ export default function HistoricoDeDesvios() {
             {d.mostrando < d.total ? `Mostrando os ${d.mostrando} mais novos de ${d.total}. Use a busca para achar os outros.` : `${d.total} ${d.total === 1 ? "desvio" : "desvios"}.`}
           </p>
           <div className="tabela-rolagem">
-            <table className="tabela-dados">
+            <table className="tabela-dados tabela-desvios">
               <thead>
                 <tr>
                   <th>Data</th>
@@ -89,13 +89,13 @@ export default function HistoricoDeDesvios() {
                   <th>Ocorrência</th>
                   <th>Ação corretiva</th>
                   <th>Situação</th>
-                  {pode && <th>Laudo</th>}
+                  {pode && <th className="celula-laudo">Laudo</th>}
                 </tr>
               </thead>
               <tbody>
                 {d.itens.map((i) => (
                   <tr key={i.id}>
-                    <td>{dia(i.data_ocorrencia)}</td>
+                    <td className="celula-data">{dia(i.data_ocorrencia)}</td>
                     <td>{juntar(i.navio, i.viagem) || "—"}</td>
                     <td>{i.load ?? "—"}</td>
                     <td>{juntar(i.tanque_terra, i.tanque_navio) || "—"}</td>
@@ -105,7 +105,7 @@ export default function HistoricoDeDesvios() {
                     <td>{i.acao_corretiva ?? "—"}</td>
                     <td>{i.situacao ?? "—"}</td>
                     {pode && (
-                      <td>
+                      <td className="celula-laudo">
                         <LinkDoLaudo tipo="historico" id={i.id} nome={`de ${dia(i.data_ocorrencia)}`} />
                       </td>
                     )}

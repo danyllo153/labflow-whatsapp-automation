@@ -38,3 +38,23 @@
 :root .conteudo .filtros-desvio > .campo > input,
 :root .conteudo .filtros-desvio > .campo > .campo-data { width: 100%; max-width: none; box-sizing: border-box; margin: 0; }
 :root .conteudo .filtros-desvio .filtros-desvio-botao { display: flex; align-items: flex-end; }
+
+/* Tabelas dos desvios (Laudo e Histórico): o texto quebra em vez de cortar ou rolar para o lado; o botão Laudo fica inteiro. */
+:root .conteudo table.tabela-dados.tabela-desvios { table-layout: auto; width: 100%; }
+:root .conteudo table.tabela-dados.tabela-desvios th,
+:root .conteudo table.tabela-dados.tabela-desvios td,
+:root .conteudo table.tabela-dados.tabela-desvios td:first-child { white-space: normal; overflow-wrap: anywhere; word-break: normal; vertical-align: top; }
+:root .conteudo table.tabela-dados.tabela-desvios td.celula-laudo,
+:root .conteudo table.tabela-dados.tabela-desvios th.celula-laudo { white-space: nowrap; overflow-wrap: normal; min-width: 76px; }
+:root .conteudo table.tabela-dados.tabela-desvios td.celula-laudo .botao { min-width: 64px; white-space: nowrap; }
+:root .conteudo table.tabela-dados.tabela-desvios td.celula-data { white-space: nowrap; overflow-wrap: normal; }
+:root .conteudo .tabela-rolagem:has(.tabela-desvios) { overflow-x: visible; }
+
+/* Lista dos rascunhos: uma coluna só. */
+:root .conteudo .lista-marcavel.lista-desvios { grid-template-columns: minmax(0, 1fr); }
+:root .conteudo .lista-marcavel.lista-desvios li { flex-wrap: wrap; height: auto; }
+
+/* Filtros: rótulos todos na mesma linha (os campos de data são um pouco mais altos); o botão fica embaixo, alinhado aos campos. */
+:root .conteudo .filtros-desvio { align-items: start; }
+:root .conteudo .filtros-desvio > .campo > label { display: block; line-height: 16px; height: 16px; }
+:root .conteudo .filtros-desvio .filtros-desvio-botao { align-self: end; align-items: flex-end; }

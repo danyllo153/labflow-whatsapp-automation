@@ -261,14 +261,16 @@ export default function DesvioEmAnalise() {
           {d.em_analise.length === 0 ? (
             <p className="texto-secundario">Nenhum desvio em análise.</p>
           ) : (
-            <ul className="lista-marcavel">
+            <ul className="lista-marcavel lista-desvios">
               {d.em_analise.map((x) => (
                 <li key={x.id}>
                   <span>
                     <strong>{resumo(x)}</strong>
                     <span className="texto-secundario">
                       {" "}
-                      · {x.analista || "sem analista"} · início {diaBr(x.inicio)} · prazo {diaBr(x.fim)} · salvo {x.atualizado_em}
+                      · {x.analista || "sem analista"}
+                      {x.inicio ? ` · início ${diaBr(x.inicio)}` : ""}
+                      {x.fim ? ` · prazo ${diaBr(x.fim)}` : ""} · salvo {x.atualizado_em}
                     </span>
                   </span>
                   {pode && (
@@ -320,7 +322,7 @@ export function LaudosDeDesvioEmAnalise() {
         )}
         {d && d.finalizados.length > 0 && (
           <div className="tabela-rolagem">
-            <table className="tabela-dados">
+            <table className="tabela-dados tabela-desvios">
               <thead>
                 <tr>
                   <th>Finalizado em</th>
@@ -330,13 +332,13 @@ export function LaudosDeDesvioEmAnalise() {
                   <th>Início</th>
                   <th>Fim</th>
                   <th>Conclusão</th>
-                  {pode && <th>PDF</th>}
+                  {pode && <th className="celula-laudo">PDF</th>}
                 </tr>
               </thead>
               <tbody>
                 {d.finalizados.map((x) => (
                   <tr key={x.id}>
-                    <td>{x.finalizado_em ?? "—"}</td>
+                    <td className="celula-data">{x.finalizado_em ?? "—"}</td>
                     <td>{x.local_ocorrencia || "—"}</td>
                     <td>{[x.load_batch, x.lote].filter(Boolean).join(" / ") || "—"}</td>
                     <td>{x.analista || "—"}</td>
@@ -344,7 +346,7 @@ export function LaudosDeDesvioEmAnalise() {
                     <td>{diaBr(x.fim)}</td>
                     <td>{x.conclusao}</td>
                     {pode && (
-                      <td>
+                      <td className="celula-laudo">
                         <a className="botao botao-simples" href={`${BASE_ANALISE}/${x.id}/pdf`} target="_blank" rel="noreferrer" aria-label={`Laudo do desvio ${resumo(x)}`}>
                           Laudo
                         </a>
