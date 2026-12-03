@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import Anexos from "./Anexos";
+import { DestinoColorido, useCoresDeDestino } from "./CoresDeDestino";
 import NovoNavio from "./NovoNavio";
 import Planta from "./Planta";
 import { corSegura, formatarData, formatarQuando, type QuadroTT } from "./tipos";
@@ -71,6 +72,7 @@ const ABAS: { id: Aba; rotulo: string }[] = [
 ];
 
 export default function PaginaNavio() {
+  const corDe = useCoresDeDestino();
   const { id } = useParams();
   const viagemId = Number(id);
   const { pessoa } = useSessao();
@@ -144,7 +146,7 @@ export default function PaginaNavio() {
       </h1>
       <div className="navio-resumo">
         <span className={cab.situacao === "em andamento" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-neutra"}>{cab.situacao === "em andamento" ? "Em andamento" : "Encerrada"}</span>
-        {cab.destino && <span>Destino: {cab.destino}</span>}
+        {cab.destino && <DestinoColorido nome={cab.destino} cor={corDe(cab.destino)} rotulo="Destino: " />}
         <span className="texto-secundario navio-resumo-contagem">
           {cab.revisao_atual ? `Revisão ${cab.revisao_atual.numero} de ${formatarData(cab.revisao_atual.data_revisao)}` : "Sem revisão"} · {cab.amostras} amostras, {cab.coletadas} coletadas, {cab.analisadas} analisadas
         </span>
@@ -342,7 +344,7 @@ function AbaRevisoes({ viagemId, podeEscrever, versao, onNova }: { viagemId: num
                       <td>{t.ton ?? "-"}</td>
                       <td>{t.item ?? "-"}</td>
                       <td>{t.tt ?? "-"}</td>
-                      <td>{t.destino ?? "-"}</td>
+                      <td>{t.destino ? <DestinoColorido nome={t.destino} cor={corSegura(t.destino_cor)} /> : "-"}</td>
                       <td>{t.loads.join(" / ") || "-"}</td>
                     </tr>
                   ))}
