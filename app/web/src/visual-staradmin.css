@@ -1718,8 +1718,21 @@ button.numero-app.numero-clicavel:hover {
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.3rem;
+  /* cinco por fileira (1-5 e 6-9), igual em Linha e Fase, em qualquer largura de tela */
+  width: calc(5 * 2.75rem + 4 * 0.4rem + 2px);
+  max-width: 100%;
 }
-.botoes-de-escolha button {
-  min-width: 2.5rem;
+:root .botoes-de-escolha button,
+:root .botoes-de-escolha button.botao {
+  /* largura fixa igual para todos (o selecionado era mais largo e quebrava a grade 1-9) */
+  box-sizing: border-box;
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  min-width: 2.75rem;
   min-height: 2.5rem;
+  margin: 0;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
+  justify-content: center;
 }

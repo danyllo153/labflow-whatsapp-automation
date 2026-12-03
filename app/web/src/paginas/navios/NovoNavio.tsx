@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import LeitorRevisao from "./LeitorRevisao";
 import PreviaRevisao from "./PreviaRevisao";
@@ -19,7 +20,8 @@ export default function NovoNavio({ viagemId = null, titulo, onGravado, onFechar
   const [lida, setLida] = useState<{ leitura: Leitura; arquivo: string | null } | null>(null);
   const nome = titulo ?? (viagemId === null ? "Novo navio" : "Nova revisão");
 
-  return (
+  // no <body>, por cima de tudo: o fundo escuro cobre também o menu lateral e a barra do topo
+  return createPortal(
     <div className="janela-fundo">
       <div className="janela cartao" role="dialog" aria-modal="true" aria-label={nome}>
         <div className="janela-topo">
@@ -34,6 +36,7 @@ export default function NovoNavio({ viagemId = null, titulo, onGravado, onFechar
           <PreviaRevisao leitura={lida.leitura} nomeArquivo={lida.arquivo} viagemId={viagemId} onGravado={onGravado} onCancelar={() => setLida(null)} />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

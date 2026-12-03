@@ -23,6 +23,11 @@ interface Props {
   todasAsViagens?: boolean;
 }
 
+/** Texto completo da viagem ("999 (DESTINO)"): vai na lista e no title do campo, para não ficar cortado sem dica. */
+function rotuloDaViagem(v: ViagemResumo | undefined): string | undefined {
+  return v ? `${v.viagem}${v.destino ? ` (${v.destino})` : ""}` : undefined;
+}
+
 export default function SeletorNavioViagem({
   valor,
   onChange,
@@ -70,7 +75,7 @@ export default function SeletorNavioViagem({
       )}
       <label className="campo">
         {rotuloNavio}
-        <select value={navioId ?? ""} onChange={(e) => escolherNavio(e.target.value)}>
+        <select value={navioId ?? ""} title={navios.find((n) => n.id === navioId)?.nome} onChange={(e) => escolherNavio(e.target.value)}>
           <option value="">{todasAsViagens ? "Todos os navios" : "Escolha o navio"}</option>
           {navios.map((n) => (
             <option key={n.id} value={n.id}>
@@ -83,14 +88,14 @@ export default function SeletorNavioViagem({
         {rotuloViagem}
         <select
           value={valor !== null && viagens.some((v) => v.id === valor) ? valor : ""}
+          title={rotuloDaViagem(viagens.find((v) => v.id === valor))}
           disabled={navioId === null}
           onChange={(e) => onChange(viagens.find((v) => v.id === Number(e.target.value)) ?? null)}
         >
           <option value="">{navioId === null ? "Escolha o navio antes" : viagens.length ? (todasAsViagens ? "Todas as viagens" : "Escolha a viagem") : "Nenhuma viagem"}</option>
           {viagens.map((v) => (
             <option key={v.id} value={v.id}>
-              {v.viagem}
-              {v.destino ? ` (${v.destino})` : ""}
+              {rotuloDaViagem(v)}
             </option>
           ))}
         </select>

@@ -378,10 +378,10 @@ function ListaDeColetas({
         {filtrando ? "Coletas do período" : "Coletas dos últimos 60 dias"} <span className="contador">{mostradas.length}</span>
       </h2>
       <div className="linha-formulario" role="group" aria-label="Filtrar as coletas por data">
-        <label>
+        <label className="campo">
           De <CampoData value={de} aria-label="Coletas de" onChange={(e) => setDe(e.target.value)} />
         </label>
-        <label>
+        <label className="campo">
           até <CampoData value={ate} aria-label="Coletas até" onChange={(e) => setAte(e.target.value)} />
         </label>
         {filtrando && (

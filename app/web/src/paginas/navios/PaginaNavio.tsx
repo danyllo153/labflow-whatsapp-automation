@@ -142,19 +142,18 @@ export default function PaginaNavio() {
       <h1>
         {cab.navio} · viagem {cab.viagem}
       </h1>
-      <p>
+      <div className="navio-resumo">
         <span className={cab.situacao === "em andamento" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-neutra"}>{cab.situacao === "em andamento" ? "Em andamento" : "Encerrada"}</span>
-        {cab.destino && <span> Destino: {cab.destino}</span>}
-        <span className="texto-secundario">
-          {" "}
+        {cab.destino && <span>Destino: {cab.destino}</span>}
+        <span className="texto-secundario navio-resumo-contagem">
           {cab.revisao_atual ? `Revisão ${cab.revisao_atual.numero} de ${formatarData(cab.revisao_atual.data_revisao)}` : "Sem revisão"} · {cab.amostras} amostras, {cab.coletadas} coletadas, {cab.analisadas} analisadas
-        </span>{" "}
+        </span>
         {podeEscrever && (
           <button type="button" className="botao-secundario" onClick={() => void mudarSituacao(cab.situacao === "em andamento" ? "encerrada" : "em andamento")}>
             {cab.situacao === "em andamento" ? "Encerrar a viagem" : "Reabrir a viagem"}
           </button>
         )}
-      </p>
+      </div>
       <p>
         <button type="button" className="botao-secundario" onClick={() => void gerarContraAmostra()}>
           Gerar contra amostra

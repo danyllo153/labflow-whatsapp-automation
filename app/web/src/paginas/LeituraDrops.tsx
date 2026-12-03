@@ -49,6 +49,8 @@ export default function LeituraDrops() {
   const navegar = useNavigate();
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [erroPrevia, setErroPrevia] = useState("");
   const [desmarcados, setDesmarcados] = useState<Set<number>>(new Set());
   const [previa, setPrevia] = useState(false);
   const [positivo, setPositivo] = useState<DropParaLer | null>(null);
@@ -87,11 +89,20 @@ export default function LeituraDrops() {
 
   async function gravarPrevia(d: EmIncubacao, resultado: "Positivo" | "Negativo") {
     setEnviando(true);
-    setErro("");
+    setErroPrevia("");
+    setAviso("");
     try {
-      setDados(await enviarJson<Dados>(`/leituras/drops/${d.drop_id}/previa`, { resultado }));
+      const novos = await enviarJson<Dados>(`/leituras/drops/${d.drop_id}/previa`, { resultado });
+      setDados(novos);
+      // o retorno confere com o que voltou do servidor: só diz "anotada" se o drop veio marcado com a prévia
+      const marcado = (novos.em_incubacao ?? []).find((x) => x.drop_id === d.drop_id);
+      setAviso(
+        marcado?.previa === resultado
+          ? `Prévia ${resultado === "Positivo" ? "positiva" : "negativa"} anotada em ${d.drop} do tanque ${d.tanque}. O drop continua em incubação; a leitura final vem em ${dm(d.ler_em)}.`
+          : "A prévia foi enviada, mas o drop não voltou marcado. Atualize a página e confira.",
+      );
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível gravar a prévia.");
+      setErroPrevia(e instanceof Error ? e.message : "Não foi possível gravar a prévia.");
     } finally {
       setEnviando(false);
     }
@@ -204,6 +215,16 @@ export default function LeituraDrops() {
           Em incubação <span className="contador">{incubando.length}</span>
         </h2>
         <p className="texto-secundario">Leitura prévia (positivo ou negativo) antes dos 5 dias. Ela só fica anotada: o drop continua em incubação e a leitura final vem 5 dias depois.</p>
+        {aviso && (
+          <p className="mensagem-ok" role="status">
+            {aviso}
+          </p>
+        )}
+        {erroPrevia && (
+          <p className="mensagem-erro" role="alert">
+            {erroPrevia}
+          </p>
+        )}
         <ul className="lista-marcavel">
           {incubando.map((d) => (
             <li key={d.drop_id}>
@@ -213,7 +234,7 @@ export default function LeituraDrops() {
                 {d.previa && <span className="etiqueta etiqueta-pendente">Prévia: {d.previa}</span>}
               </span>
               {dados.pode_registrar && (
-                <span className="botoes-lado">
+                <span className="botoes-lado botoes-previa">
                   <button type="button" className="botao botao-simples botao-pequeno" disabled={enviando} aria-label={`Prévia negativa: ${d.drop} tanque ${d.tanque}`} onClick={() => void gravarPrevia(d, "Negativo")}>
                     Prévia negativa
                   </button>
