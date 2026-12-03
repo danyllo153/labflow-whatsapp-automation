@@ -1,0 +1,20 @@
+NAVIO EXEMPLO 996
+DATA: 10.02.2025
+REVISÃO: 01
+
+OC / OP / OS: Empty
+
+2PF / 2PA:   1.000-ton     L2
+Load: 93.001/93.002//93.003      item: 2001 //2002
+Origem: AAA/AAA /BBB     TT: 7
+Destino: DESTINO-A    FASE 1
+
+1 CF:   500 ton       L3
+Load: 93.011       item: 2003//2004
+Origem: BBB     TT: 9
+Destino: DESTINO-B    FASE 2
+
+1SF / 1SA:   1.200 ton
+Load: 93.021       item: 129
+      TT: 8
+Destino: DESTINO-A    FASE 3
