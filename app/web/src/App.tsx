@@ -9,6 +9,7 @@ import ArquivoDeContraAmostras from "./paginas/Arquivo";
 import ColetasExcluidas from "./paginas/admin/ColetasExcluidas";
 import Lixeira from "./paginas/Lixeira";
 import EmailDestinatarios from "./paginas/admin/EmailDestinatarios";
+import Destinos from "./paginas/navios/Destinos";
 import LimitesDoAdmin from "./paginas/admin/Limites";
 import Navios from "./paginas/Navios";
 import NossosNavios from "./paginas/NossosNavios";
@@ -99,6 +100,7 @@ export default function App() {
         <Route element={<Moldura />}>
           <Route path="/paginas/coletas" element={<Coletas />} />
           <Route path="/paginas/coletas/:id" element={<DetalheColeta />} />
+          <Route path="/navios/destinos" element={<Destinos />} />
           <Route path="/turno" element={<Turno />} />
           <Route path="/conta" element={<Conta />} />
           <Route path="/conta/senha" element={<TrocarSenha />} />
@@ -162,6 +164,7 @@ export default function App() {
         <Route path="/admin/lixeira" element={<Lixeira />} />
         <Route path="/admin/limites" element={<LimitesDoAdmin />} />
         <Route path="/admin/email-destinatarios" element={<EmailDestinatarios />} />
+        <Route path="/navios/destinos" element={<Destinos />} />
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
     </Routes>
