@@ -265,3 +265,35 @@ def test_rota_antiga_recusa_tanque_do_navio_sem_revisao_mas_terra_continua_livre
     com_revisao("NAVIO SEM REVISAO", "7")
     assert cliente.post("/analises/tanques/coleta", json=corpo).status_code == 200
     assert _terra(cliente, "9990", hoje, tipo_tt="previa").status_code == 200  # terra continua livre
+
+
+def test_wave_ponta_a_ponta_coleta_analise_e_resultado_de_1cf_e_2pf_2pa(cliente, logado, hoje, conexao):
+    logado()
+    nid = cliente.post("/navios", json={"nome": "NAVIO WAVE"}).json()["id"]
+    tanques = [{"tq_navio": c, "ton": 500, "item": "129", "tts": [], "destino": None} for c in ("1CF", "2PF/2PA")]
+    vid = cliente.post("/navios/viagens", json={"navio_id": nid, "viagem": "99A", "numero": 1, "data": "2027-01-05", "tanques": tanques}).json()["viagem_id"]
+    coleta = hoje - timedelta(days=4)
+    assert _coletar(cliente, vid, ["1CF", "2PF/2PA"], coleta).status_code == 200
+    rec = cliente.get(f"/analises/tanques-navio/viagens/{vid}/recomendado").json()["tanques"]
+    assert {t["codigo"] for t in rec} == {"1CF", "2PF/2PA"}
+    analise = {"origem": "navio", "navio": "NAVIO WAVE 99A", "tanques": "1CF, 2PF/2PA", "data": str(hoje - timedelta(days=3)), "frasco": "Normal"}
+    assert cliente.post("/analises/tanques/analise", json={**analise, "previa": False}).status_code == 200
+    leituras = [l for l in cliente.get("/analises/tanques/leituras").json() if l["navio"] == "NAVIO WAVE 99A"]
+    assert {l["tanque"] for l in leituras} == {"1CF", "2PF/2PA"}
+    alvo = [{"analise_id": l["analise_id"], "etapa": l["etapa"], "placas": "<1, <1, 2"} for l in leituras if l["analise"].startswith("C.T")]
+    assert alvo
+    r = cliente.post("/analises/tanques/placas", json={"itens": alvo, "previa": False})
+    assert r.status_code == 200, r.text
+    # o Normal analisado sai do recomendado; o Stress vale 24 h depois do Normal
+    rec = {t["codigo"]: t for t in cliente.get(f"/analises/tanques-navio/viagens/{vid}/recomendado").json()["tanques"]}
+    assert rec["1CF"]["recomendado"] == ["Stress"] and rec["1CF"]["stress_a_partir"] == str(hoje - timedelta(days=2))
+    assert _um(conexao, "SELECT count(*) FROM leituras_placas p JOIN analises a ON a.id = p.analise_id JOIN coletas c ON c.id = a.coleta_id WHERE c.navio_viagem_id = %s", vid) > 0
+
+
+def test_embarque_e_caixa_do_arquivo_aceitam_viagem_com_letra(cliente, logado, hoje, conexao):
+    logado()
+    r = cliente.post("/analises/embarque/registrar", json={"navio": "NAVIO WAVE 99A", "linha": 1, "fase": 1, "load": "98701", "item": "99902", "amostras": "1-2", "data": str(hoje), "previa": False})
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT viagem FROM navios WHERE nome = 'NAVIO WAVE' AND viagem = '99A'").fetchone() is not None
+    info = conexao.execute("SELECT arquivo_caixa_do_navio('NAVIO WAVE 99A')->>'estado'").fetchone()[0]
+    assert info in ("sem_faixa", "reservada", "proxima", "cheia")  # leu nome e viagem (não caiu em "sem_viagem")
