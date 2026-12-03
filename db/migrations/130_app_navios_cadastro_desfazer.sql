@@ -4,7 +4,6 @@
 BEGIN;
 
 DROP TABLE IF EXISTS app.navio_revisao_tanques;
-DROP TRIGGER IF EXISTS navios_nossos_nome_livre ON app.navios_nossos;
 DROP TABLE IF EXISTS app.navio_revisoes;
 DROP TABLE IF EXISTS app.navio_viagens;
 DROP TABLE IF EXISTS app.navio_nomes;

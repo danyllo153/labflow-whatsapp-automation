@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { BotaoImprimir, CabecalhoDaPagina } from "../componentes/CabecalhoDaPagina";
 import { lerJson } from "../api";
+import GerarEmailDoRelatorio from "../componentes/GerarEmailDoRelatorio";
 import IconeOk from "../componentes/IconeOk";
 import BlocosDePendencias, { type Pendencia } from "../componentes/BlocosDePendencias";
 import SeletorDeDias, { dm } from "../componentes/SeletorDeDias";
@@ -190,6 +191,7 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
             <a className="botao-secundario" href={lite ? `/relatorio-diario/excel?dia=${rel.dia}` : `/relatorio-do-dia/excel?dia=${rel.dia}`} download aria-label="Exportar as leituras do dia para o Excel">
               Exportar Excel
             </a>
+            {lite && !!pessoa?.pode.includes("imprimir_exportar") && pessoa.cargo !== "Coletor" && <GerarEmailDoRelatorio dia={rel.dia} />}
             {!lite && (
             <a
               className="botao-secundario"
