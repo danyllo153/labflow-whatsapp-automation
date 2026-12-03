@@ -16,6 +16,7 @@ export interface ItemEsterilizacao {
   id: number;
   tipo: string;
   ciclo: string;
+  rotulo?: string; // A1092/26, como sai no laudo
   meio: string | null;
   descricao: string | null;
   eficiente: boolean;
@@ -56,8 +57,14 @@ function dm(data: string): string {
   return `${d}/${mes}`;
 }
 
-function resumo(i: { tipo: string; ciclo: string; meio: string | null; descricao: string | null }): string {
-  return `${i.tipo}${i.meio ? ` (${i.meio})` : ""}${i.descricao ? ` (${i.descricao})` : ""} · ciclo ${i.ciclo}`;
+/** Ciclo antigo ("A1092/26", "A 1092/26", "1092/26") vira só o número ("1092"); o que não tiver esse formato fica como está. */
+function soNumero(ciclo: string): string {
+  const m = /^\s*A?\s*(\d{1,6})(?:\s*\/\s*(?:\d{2}|\d{4}))?\s*$/i.exec(ciclo);
+  return m ? m[1] : ciclo;
+}
+
+function resumo(i: { tipo: string; ciclo: string; rotulo?: string; meio: string | null; descricao: string | null }): string {
+  return `${i.tipo}${i.meio ? ` (${i.meio})` : ""}${i.descricao ? ` (${i.descricao})` : ""} · ciclo ${i.rotulo ?? i.ciclo}`;
 }
 
 function mensagem(e: unknown, padrao: string): string {
@@ -214,7 +221,7 @@ function Registrar({ tipos, pessoas, eu, aoRegistrar }: { tipos: string[]; pesso
       <div className="linha-formulario linha-ciclo">
       <label className="campo campo-hora">
         Número do ciclo
-        <input maxLength={20} placeholder="Ex.: A1092/26" value={ciclo} onChange={(e) => setCiclo(e.target.value)} onBlur={() => void avisarCiclo()} />
+        <input inputMode="numeric" maxLength={6} placeholder="Ex.: 1092" value={ciclo} onChange={(e) => setCiclo(e.target.value.replace(/\D/g, "").slice(0, 6))} onBlur={() => void avisarCiclo()} />
       </label>
       {escolhidos.includes("Meio") && (
         <label className="campo">
@@ -251,7 +258,7 @@ function Registrar({ tipos, pessoas, eu, aoRegistrar }: { tipos: string[]; pesso
 function Linha({ item, podeMexer, aoMudar, aoExcluir }: { item: ItemEsterilizacao; podeMexer: boolean; aoMudar: (d: DadosEsterilizacao) => void; aoExcluir: () => void }) {
   const [modo, setModo] = useState<"corrigir" | "nao_eficiente" | null>(null);
   const [tipo, setTipo] = useState(item.tipo);
-  const [ciclo, setCiclo] = useState(item.ciclo);
+  const [ciclo, setCiclo] = useState(soNumero(item.ciclo));
   const [meio, setMeio] = useState(item.meio ?? "");
   const [descricao, setDescricao] = useState(item.descricao ?? "");
   const [motivo, setMotivo] = useState("");
@@ -330,7 +337,7 @@ function Linha({ item, podeMexer, aoMudar, aoExcluir }: { item: ItemEsterilizaca
               </label>
               <label className="campo campo-hora">
                 Ciclo
-                <input value={ciclo} onChange={(e) => setCiclo(e.target.value)} />
+                <input inputMode="numeric" maxLength={6} value={ciclo} onChange={(e) => setCiclo(e.target.value.replace(/\D/g, "").slice(0, 6))} />
               </label>
               {tipo === "Meio" && (
                 <label className="campo">

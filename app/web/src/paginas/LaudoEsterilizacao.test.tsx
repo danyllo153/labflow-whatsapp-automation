@@ -171,12 +171,13 @@ describe("Laudo de esterilização (APP-035)", () => {
   });
 
   it("avisa, sem bloquear, quando o ciclo digitado já tem material", async () => {
-    abrir({ "GET /esterilizacao/ciclo?ciclo=A1092%2F26": () => ({ status: 200, corpo: [{ tipo: "Meio", quem: "Ana Souza", quando: "09:40" }] }) }, "/esterilizacao");
+    abrir({ "GET /esterilizacao/ciclo?ciclo=109226": () => ({ status: 200, corpo: [{ tipo: "Meio", quem: "Ana Souza", quando: "09:40" }] }) }, "/esterilizacao");
     await userEvent.click(await screen.findByRole("button", { name: "Frasco" }));
     const campo = screen.getByLabelText("Número do ciclo");
     await userEvent.type(campo, "A1092/26");
+    expect(campo).toHaveValue("109226"); // só dígitos: letras e barra não entram
     await userEvent.tab();
-    expect(await screen.findByRole("status")).toHaveTextContent("O ciclo A1092/26 já tem Meio (Ana Souza às 09:40)");
+    expect(await screen.findByRole("status")).toHaveTextContent("O ciclo 109226 já tem Meio (Ana Souza às 09:40)");
     expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
   });
 
@@ -227,12 +228,12 @@ describe("Laudo de esterilização (APP-035)", () => {
     const form = await screen.findByRole("form", { name: "Registrar esterilização" });
     await userEvent.click(within(form).getByRole("button", { name: "Ponteira" }));
     await userEvent.click(within(form).getByRole("button", { name: "Meio" }));
-    await userEvent.type(within(form).getByLabelText("Número do ciclo"), "A1000");
+    await userEvent.type(within(form).getByLabelText("Número do ciclo"), "1000");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar 2 no mesmo ciclo" }));
     const enviados = api.chamadas.filter((c) => c.rota === "POST /esterilizacao").map((c) => [c.corpo.tipo, c.corpo.ciclo]);
     expect(enviados).toEqual([
-      ["Ponteira", "A1000"],
-      ["Meio", "A1000"],
+      ["Ponteira", "1000"],
+      ["Meio", "1000"],
     ]);
     expect(within(form).getByRole("button", { name: "Ponteira" })).toHaveAttribute("aria-pressed", "false");
   });

@@ -52,7 +52,7 @@ SELECT l.id, row_number() OVER (ORDER BY l.id), l.impresso_em, coalesce(u.nome, 
 FROM app.laudos_esterilizacao l LEFT JOIN usuarios u ON u.id = l.impresso_por LEFT JOIN app.credenciais c ON c.usuario_id = l.impresso_por
 WHERE l.excluida_em IS NULL
 ORDER BY l.id
-"""
+""".replace("lower(trim(e.ciclo))", laudo.chave_sql("e.ciclo"))
 
 
 def _modelo(con: psycopg.Connection):
