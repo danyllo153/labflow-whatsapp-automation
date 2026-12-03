@@ -14,7 +14,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 
-from labflow_api import rotas_importar_resultados
+from labflow_api import rotas_importar_resultados, testes_por_navio
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
@@ -111,10 +111,14 @@ COLUNAS_EMBARQUE = [
 
 # ---------------------------------------------------------------- TAB e Coliformes (bi.testes; inclui Howard)
 TESTES_BASE = """
-    SELECT teste, origem, load_ou_tanque AS referencia, alvo, fabrica, navio_fase, data_feito, status, resultado,
-           howard_percentual, proxima_etapa, situacao, feito_por, resultado_por, data_resultado,
-           fonte, valor, observacao, importado_por, importado_em
-    FROM bi.testes
+    SELECT b.teste_id, b.teste,
+           CASE WHEN b.origem = 'Tank farm' AND co.origem = 'navio' THEN 'Navio' ELSE b.origem END AS origem,
+           b.load_ou_tanque AS referencia, b.alvo, b.fabrica, b.navio_fase, b.data_feito, b.status, b.resultado,
+           b.howard_percentual, b.proxima_etapa, b.situacao, b.feito_por, b.resultado_por, b.data_resultado,
+           b.fonte, b.valor, b.observacao, b.importado_por, b.importado_em
+    FROM bi.testes b
+    LEFT JOIN public.testes tt ON tt.id = b.teste_id
+    LEFT JOIN public.coletas co ON co.id = tt.coleta_id
 """
 ORDEM_TESTES = "situacao = 'Concluído', data_feito DESC, teste, referencia, alvo"
 
@@ -125,15 +129,23 @@ class FiltrosTestes:
         data_de: date | None = Query(default=None, description="Data em que o teste foi feito, a partir de"),
         data_ate: date | None = None,
         teste: Literal["TAB", "Coliformes", "Howard"] | None = None,
-        origem: Literal["Recebimento", "Embarque", "Tank farm"] | None = None,
+        origem: Literal["Recebimento", "Embarque", "Tank farm", "Navio"] | None = None,
         referencia: str | None = Query(default=None, description="Load ou tanque (parte do texto)"),
         status: Literal["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] | None = None,
         resultado: Literal["Positivo", "Negativo"] | None = None,
         situacao: Literal["Atrasado", "Vence hoje", "No prazo", "Concluído"] | None = None,
         quem: str | None = Query(default=None, description="Parte do nome de quem fez ou deu o resultado"),
+        navio_id: int | None = Query(default=None, ge=1, description="Navio do cadastro (Nossos navios): todas as amostras dele"),
+        viagem_id: int | None = Query(default=None, ge=1, description="Viagem do cadastro: só as amostras dessa viagem"),
     ) -> None:
         self.data_de, self.data_ate, self.teste, self.origem, self.referencia = data_de, data_ate, teste, origem, referencia
         self.status, self.resultado, self.situacao, self.quem = status, resultado, situacao, quem
+        self.navio_id, self.viagem_id = navio_id, viagem_id
+        self.navio_nome: str | None = None
+        self.viagem_nome: str | None = None
+
+    def rotular(self, con: psycopg.Connection) -> None:
+        self.navio_nome, self.viagem_nome = testes_por_navio.rotulos(con, self.navio_id, self.viagem_id)
 
     def montar(self) -> _Filtro:
         f = _Filtro()
@@ -147,12 +159,14 @@ class FiltrosTestes:
         if self.quem and self.quem.strip():
             q = f"%{self.quem.strip()}%"
             f.add("(feito_por ILIKE %s OR resultado_por ILIKE %s)", q, q)
+        if self.navio_id is not None or self.viagem_id is not None:
+            f.add(testes_por_navio.CONDICAO_NAVIO, *testes_por_navio.valores(self.navio_id, self.viagem_id))
         return f
 
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Feito de", self.data_de), ("Feito até", self.data_ate), ("Teste", self.teste), ("Origem", self.origem),
                 ("Load ou tanque", self.referencia), ("Status", self.status), ("Resultado", self.resultado),
-                ("Situação", self.situacao), ("Quem", self.quem)]
+                ("Situação", self.situacao), ("Quem", self.quem), ("Navio", self.navio_nome), ("Viagem", self.viagem_nome)]
 
 
 COLUNAS_TESTES = [
@@ -268,6 +282,8 @@ def _registrar(caminho: str) -> None:
         con: psycopg.Connection = Depends(obter_conexao),
     ) -> Response:
         _barrar_coletor(pessoa)
+        if hasattr(filtros, "rotular"):
+            filtros.rotular(con)
         linhas = _linhas_para_excel(con, base, _da_tabela(filtros), ordem, busca)
         return resposta_xlsx(planilha(titulo, colunas, linhas, filtros.descricao()), caminho)
 
