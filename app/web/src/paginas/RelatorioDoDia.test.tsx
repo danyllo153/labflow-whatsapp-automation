@@ -161,6 +161,27 @@ describe("Leituras com uma aba por análise (27/10)", () => {
     expect(api.chamadas.find((c) => c.rota === "POST /leituras/drops/negativos")?.corpo).toEqual({ drop_ids: [7] });
   });
 
+  it("P35: drop em incubação aceita a leitura prévia sem sair da lista", async () => {
+    const base = { pode_registrar: true, drops: [], em_incubacao: [{ drop_id: 9, drop: "D5", navio: null, tanque: "41", data_coleta: "2026-10-17", incubado_em: "2026-10-22", ler_em: "2999-10-27", previa: null }] };
+    const api = servidorFalso({
+      "GET /me": () => ({ status: 200, corpo: ANA }),
+      "GET /leituras/drops": () => ({ status: 200, corpo: base }),
+      "POST /leituras/drops/9/previa": () => ({ status: 200, corpo: { ...base, em_incubacao: [{ ...base.em_incubacao[0], previa: "Positivo" }] } }),
+      "GET /leituras/pendentes": () => ({ status: 200, corpo: { leituras: [], analises: [] } }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/leituras?aba=drops"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ProvedorDeSessao>
+          <App />
+        </ProvedorDeSessao>
+      </MemoryRouter>,
+    );
+    const cartao = await screen.findByRole("region", { name: "Drops em incubação" });
+    await userEvent.click(within(cartao).getByRole("button", { name: "Prévia positiva: D5 tanque 41" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /leituras/drops/9/previa")?.corpo).toEqual({ resultado: "Positivo" });
+    expect(await within(cartao).findByText("Prévia: Positivo")).toBeInTheDocument();
+  });
+
   it("toda aba de leitura mostra o número quando chega o dia de ler, não só os atrasados (01/11)", async () => {
     const grupos = ["Recebimento concentrado", "Embarque FCOJ", "Recebimento NFC", "Tanques terra", "NAVIO TESTE 1", "Drops", "Água do processo",
       "CIP linha de embarque", "CIP baia", "TAB", "Coliformes", "Água de consumo"];

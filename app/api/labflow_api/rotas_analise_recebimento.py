@@ -26,7 +26,10 @@ from labflow_api.rotas_turno import FUSO
 roteador = APIRouter(prefix="/analises/recebimento-fcoj", tags=["recebimento FCOJ (app)"])
 
 ANALISES = {"CT": "C.T 48h", "BL72": "B.L 72h", "BL120": "B.L 120h"}
-PRAZO = {"CT": 2, "BL72": 3, "BL120": 5}  # dias depois do recebimento (o plaqueamento é no dia em que chega)
+PRAZO = {"CT": 2, "BL72": 3, "BL120": 5}  # dias depois do recebimento (o plaqueamento é no dia em que chega): quando passa a ser atraso
+# quando a leitura aparece em "O que falta ler" e aceita a digitação (P33, 02/12): o B.L 72h é lido junto com o C.T 48h,
+# mas o nome continua B.L 72h e ele só fica atrasado depois dos 72h
+LIBERA = {"CT": 2, "BL72": 2, "BL120": 5}
 LIMITE = {"CT": 200, "BL72": 50, "BL120": 50}  # o mesmo alarme do bot (040); "<" nunca é alarme
 
 
@@ -116,8 +119,8 @@ class Painel(BaseModel):
 PENDENTES_SQL = """
 SELECT r.id, l.numero, r.lote, a.cod, r.data_recebimento + a.dias AS prevista
 FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
-CROSS JOIN (VALUES ('CT', 2), ('BL72', 3), ('BL120', 5)) AS a(cod, dias)
-WHERE i.codigo <> '129' AND r.data_recebimento + a.dias <= %(hoje)s  -- sem janela: a mesma conta do Início
+CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)  -- libera: P33, B.L 72h com o C.T
+WHERE i.codigo <> '129' AND r.data_recebimento + a.libera <= %(hoje)s  -- sem janela: a mesma conta do Início
   AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.recebimento_lote_id = r.id AND c.analise = a.cod)
 """
 
@@ -193,7 +196,8 @@ def loads_com_pulo(con: psycopg.Connection, hoje: date) -> list[LoadComPulo]:
 class Leitura(BaseModel):
     resultado: str | None  # "<1", "210"; nulo = ainda não lido
     nao_ok: bool
-    prevista: date
+    prevista: date  # o prazo: depois dele a leitura está atrasada
+    liberada: date  # o dia em que ela aparece e aceita a digitação (o B.L 72h, com o C.T 48h)
 
 
 class LoteDoRecebimento(BaseModel):
@@ -257,13 +261,14 @@ def resultados(
         for cod in ANALISES:
             c = contagens.get(cod)
             nao_ok = bool(c) and c["sinal"] != "<" and float(c["valor"]) >= LIMITE[cod]
-            leituras[cod] = Leitura(resultado=_texto(c), nao_ok=nao_ok, prevista=recebido + timedelta(days=PRAZO[cod]))
-        pendentes = [l.prevista for l in leituras.values() if l.resultado is None]
+            leituras[cod] = Leitura(resultado=_texto(c), nao_ok=nao_ok, prevista=recebido + timedelta(days=PRAZO[cod]),
+                                    liberada=recebido + timedelta(days=LIBERA[cod]))
+        pendentes = [l for l in leituras.values() if l.resultado is None]
         if any(l.nao_ok for l in leituras.values()):
             situacao = "Não ok"
-        elif pendentes and min(pendentes) < hoje:
+        elif any(l.prevista < hoje for l in pendentes):
             situacao = "Atrasado"
-        elif pendentes and min(pendentes) == hoje:
+        elif any(l.liberada <= hoje for l in pendentes):
             situacao = "Para hoje"
         elif pendentes:
             situacao = "No prazo"

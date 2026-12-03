@@ -60,13 +60,16 @@ def _quando(con: psycopg.Connection, dia: date, hora: str) -> datetime:
     return quando
 
 
-def _situacao(faltas: list[tuple[str, date]], hoje: date) -> str:
+def _situacao(faltas: list[tuple], hoje: date) -> str:
+    """faltas: (etapa, prazo) ou (etapa, prazo, liberada). Atrasa depois do prazo; aparece como "vence hoje" desde a liberada
+    (o B.L 72h é lido junto com o C.T 48h, P33)."""
     if not faltas:
         return "Concluída"
-    etapa, prevista = faltas[0]
+    etapa, prevista, *resto = faltas[0]
+    liberada = resto[0] if resto else prevista
     if prevista < hoje:
         return f"Atrasado: {etapa}"
-    if prevista == hoje:
+    if liberada <= hoje:
         return f"Vence hoje: {etapa}"
     return f"Aguardando {etapa} ({prevista:%d/%m})"
 
@@ -388,7 +391,8 @@ WHERE c.excluida_em IS NULL
 
 def _coleta_superficie(linha, hoje: date) -> ColetaSuperficie:
     id_, tipo, ponto, em, analise, ct, bl72, bl120, obs, quem, por = linha
-    faltas = [(e, analise + timedelta(days=d)) for e, d, v in (("C.T 48h", 2, ct), ("B.L 72h", 3, bl72), ("B.L 120h", 5, bl120)) if v is None]
+    faltas = [(e, analise + timedelta(days=d), analise + timedelta(days=lb))
+              for e, d, lb, v in (("C.T 48h", 2, 2, ct), ("B.L 72h", 3, 2, bl72), ("B.L 120h", 5, 5, bl120)) if v is None]
     return ColetaSuperficie(
         id=id_, tipo=tipo, ponto=ponto, dia=em.astimezone(FUSO).date(), hora=rotas_turno._hhmm(em), analisada_em=analise,
         ct_48=ct, bl_72=bl72, bl_120=bl120, observacao=obs, quem=quem, resultado_por=por, situacao=_situacao(faltas, hoje),
@@ -548,8 +552,11 @@ PENDENCIAS_AGUAS_SQL = """
     UNION ALL
     SELECT 'Águas e superfícies', s.tipo, s.tipo || ' ' || s.ponto || ' (coleta ' || to_char(s.coletada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM') || ')',
            e.etapa, e.prevista,
+           -- o B.L 72h entra com o C.T 48h (P33): "Vence hoje" já aos 48h e "Atrasado" só depois dos 72h
            CASE WHEN e.prevista < (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN 'Atrasado'
-                WHEN e.prevista = (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN 'Vence hoje' ELSE 'No prazo' END
+                WHEN e.prevista = (now() AT TIME ZONE 'America/Sao_Paulo')::date
+                  OR (e.etapa = 'B.L 72h' AND e.prevista - 1 <= (now() AT TIME ZONE 'America/Sao_Paulo')::date) THEN 'Vence hoje'
+                ELSE 'No prazo' END
     FROM app.coletas_superficie s
     CROSS JOIN LATERAL (VALUES ('C.T 48h', s.analisada_em + 2, s.ct_48 IS NULL), ('B.L 72h', s.analisada_em + 3, s.bl_72 IS NULL),
                                ('B.L 120h', s.analisada_em + 5, s.bl_120 IS NULL)) e(etapa, prevista, falta)

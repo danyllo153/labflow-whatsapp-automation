@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
-from labflow_api.rotas_analise_recebimento import LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado
+from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado
 
 roteador = APIRouter(prefix="/analises", tags=["apps de análise (Fase E)"])
 
@@ -627,11 +627,13 @@ def _nao_ok(resultado: str | None, cod: str) -> bool:
 def _situacao_da_amostra(data: date, resultados: dict[str, str | None], hoje: date) -> str:
     if any(_nao_ok(resultados.get(cod), cod) for cod in PRAZO):
         return "Não ok"
-    pendentes = [data + timedelta(days=PRAZO[cod]) for cod in PRAZO if resultados.get(cod) is None]
+    pendentes = [cod for cod in PRAZO if resultados.get(cod) is None]
     if not pendentes:
         return "Ok"
-    primeira = min(pendentes)
-    return "Atrasado" if primeira < hoje else ("Para hoje" if primeira == hoje else "No prazo")
+    if any(data + timedelta(days=PRAZO[cod]) < hoje for cod in pendentes):
+        return "Atrasado"
+    # o B.L 72h é lido junto com o C.T 48h (P33): conta como "para hoje" a partir dos 48h
+    return "Para hoje" if any(data + timedelta(days=LIBERA[cod]) <= hoje for cod in pendentes) else "No prazo"
 
 
 @roteador.get("/embarque/amostras", response_model=list[AmostraDoEmbarque])
@@ -834,6 +836,7 @@ class LoteNfcPendente(BaseModel):
     recebido_em: date
     analise: Literal["CT", "BL72", "BL120"]
     prevista: date
+    liberada: date  # o dia em que aceita a digitação (B.L 72h junto com o C.T 48h)
     situacao: str
 
 
@@ -847,13 +850,14 @@ def nfc_pendentes(
     hoje, termo = _hoje(con), busca.strip()
     return [
         LoteNfcPendente(id=i, load=ld, fabrica=f, lote=lt, amostra=am, diluicao=dl, recebido_em=rec, analise=an, prevista=p,
-                        situacao="Atrasado" if p < hoje else "Vence hoje")
-        for i, ld, f, lt, am, dl, rec, an, p in con.execute(
+                        situacao="Atrasado" if p < hoje else "Vence hoje", liberada=lb)
+        for i, ld, f, lt, am, dl, rec, an, p, lb in con.execute(
             """
-            SELECT r.id, l.numero, fb.nome, r.lote, r.amostra, r.diluicao, r.data_recebimento, a.cod, r.data_recebimento + a.dias
+            SELECT r.id, l.numero, fb.nome, r.lote, r.amostra, r.diluicao, r.data_recebimento, a.cod, r.data_recebimento + a.dias,
+                   r.data_recebimento + a.libera
             FROM recebimento_nfc r JOIN loads l ON l.id = r.load_id LEFT JOIN fabricas fb ON fb.id = l.fabrica_id
-            CROSS JOIN (VALUES ('CT', 2), ('BL72', 3), ('BL120', 5)) AS a(cod, dias)
-            WHERE r.data_recebimento + a.dias <= %(hoje)s AND r.data_recebimento >= %(hoje)s - 60
+            CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)
+            WHERE r.data_recebimento + a.libera <= %(hoje)s AND r.data_recebimento >= %(hoje)s - 60
               AND NOT EXISTS (SELECT 1 FROM contagens_nfc c WHERE c.recebimento_nfc_id = r.id AND c.analise = a.cod)
               AND (%(termo)s = '' OR l.numero ILIKE %(parecido)s)
             ORDER BY 9, l.numero, r.lote, r.amostra, a.dias LIMIT 400

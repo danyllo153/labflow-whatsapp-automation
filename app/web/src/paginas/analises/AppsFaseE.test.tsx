@@ -129,6 +129,20 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(await screen.findByText(/2 testes atualizados/)).toBeInTheDocument();
   });
 
+  it("P34: na leitura do TAB espalhado (qualquer dia) a pessoa marca os positivos; os outros viram negativos", async () => {
+    const lido = (id: number, alvo: string) => ({ teste_id: id, teste: "Tab", alvo, status: "Incubada", proxima: "ler", prevista: "2999-10-24", situacao: "No prazo", lote_aberto: false });
+    const { posts } = abrir("/leituras?aba=tab", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [lido(1, "Load 43669 · #87 (1-5)"), lido(2, "Load 43669 · #88 (6-10)")] }),
+      "POST /analises/testes/acao": () => gravacao("1 teste atualizado.", false),
+    });
+    const grupo = await screen.findByRole("region", { name: "TAB para ler" });
+    expect(within(grupo).getByRole("button", { name: "Positivos: confirmar no PCA (0)" })).toBeDisabled();
+    await userEvent.click(within(grupo).getByRole("checkbox", { name: /#88/ }));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Positivos: confirmar no PCA (1)" }));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Salvar" }));
+    expect(posts("POST /analises/testes/acao")).toEqual([{ acao: "confirmar", tipo: "TAB", ids: [2], resultado: null }]);
+  });
+
   it("Coliformes: os atrasados são as compostas esperando o caldo; os cartões abrem Iniciar análise e No caldo e incubados (27/10)", async () => {
     const estriar = { teste_id: 4, teste: "Coliformes", alvo: "Load 43701 · #10 (1-4)", status: "No caldo", proxima: "espalhar", prevista: "2026-10-27", situacao: "Vence hoje", lote_aberto: false };
     const col = { teste_id: 3, teste: "Coliformes", alvo: "Load 43669 · #87 (1-5)", status: "Incubada", proxima: "ler", prevista: "2026-10-24", situacao: "Vence hoje", lote_aberto: false };

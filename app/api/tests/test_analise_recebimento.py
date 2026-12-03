@@ -37,7 +37,8 @@ def test_registrar_mostra_a_previa_e_so_grava_no_confirmar(cliente, logado, hoje
     assert r.status_code == 200 and r.json()["gravados"] == 4
     lotes = cliente.get(f"{URL}/resultados", params={"busca": "98701"}).json()["lotes"]
     assert [(l["lote"], l["fabrica"], l["situacao"]) for l in lotes] == [(n, "AQA", "No prazo") for n in (1, 2, 3, 5)]
-    assert lotes[0]["ct"] == {"resultado": None, "nao_ok": False, "prevista": str(hoje + timedelta(days=2))}
+    assert lotes[0]["ct"] == {"resultado": None, "nao_ok": False, "prevista": str(hoje + timedelta(days=2)), "liberada": str(hoje + timedelta(days=2))}
+    assert lotes[0]["bl72"]["prevista"] == str(hoje + timedelta(days=3)) and lotes[0]["bl72"]["liberada"] == str(hoje + timedelta(days=2))
 
     r = cliente.post(f"{URL}/registrar", json={**pedido, "lotes": "5-6"})
     assert r.json()["novos"] == [6] and r.json()["repetidos"] == [5]
@@ -374,3 +375,43 @@ def test_load_que_cabe_numa_folha_nao_e_partido_no_fim_da_folha_do_dia(cliente, 
     folhas = _folhas(conexao, ["98806", "98807"])
     assert sorted(len(v) for v in folhas.values()) == [8, 10]
     assert all(len({l for l, _, _ in v}) == 1 for v in folhas.values())
+
+
+def test_bl72_aparece_com_o_ct_48h_mas_so_atrasa_depois_dos_72h(cliente, logado, hoje):
+    """P33: recebido há 2 dias, o B.L 72h já está liberado (junto com o C.T 48h) e ainda não está atrasado."""
+    logado()
+    cliente.post(f"{URL}/registrar", json={"load": "98740", "item": "99902", "fabrica": "AQA", "lotes": "1", "data": str(hoje - timedelta(days=2)), "previa": False, "compostas": ""})
+    lote = cliente.get(f"{URL}/resultados", params={"busca": "98740"}).json()["lotes"][0]
+    assert lote["bl72"]["liberada"] <= str(hoje) < lote["bl72"]["prevista"]
+    assert lote["situacao"] == "Para hoje"  # nada atrasado: o C.T 48h vence hoje e o B.L 72h só atrasa amanhã
+    painel = cliente.get(f"{URL}/painel").json()
+    mine = [g for g in painel["hoje"] if "98740" in g["loads"]]
+    assert {(g["analise"], g["situacao"]) for g in mine} == {("C.T 48h", "Para hoje"), ("B.L 72h", "Para hoje")}
+    # aceita a digitação do B.L 72h com 48h
+    r = cliente.post(f"{URL}/lancar", json={"analise": "BL72", "itens": [{"recebimento_lote_id": lote["id"], "resultado": "<10"}], "previa": False})
+    assert r.status_code == 200 and r.json()["gravados"] == 1
+    # o B.L 120h segue como estava: só aos 5 dias
+    assert lote["bl120"]["liberada"] == str(hoje + timedelta(days=3))
+
+
+def test_bl72_com_3_dias_fica_atrasado(cliente, logado, hoje):
+    logado()
+    cliente.post(f"{URL}/registrar", json={"load": "98741", "item": "99902", "fabrica": "AQA", "lotes": "1", "data": str(hoje - timedelta(days=4)), "previa": False, "compostas": ""})
+    painel = cliente.get(f"{URL}/painel").json()
+    mine = {(g["analise"], g["situacao"]) for g in painel["hoje"] if "98741" in g["loads"]}
+    assert ("B.L 72h", "Atrasado") in mine
+
+
+def test_bi_contagens_bl72_vence_hoje_aos_48h(conexao, cliente, logado, hoje):
+    """A view do Início e do "O que falta ler" (migration 135): B.L 72h "Vence hoje" aos 48h, "Atrasado" só depois dos 72h."""
+    logado()
+    cliente.post(f"{URL}/registrar", json={"load": "98742", "item": "99902", "fabrica": "AQA", "lotes": "1", "data": str(hoje - timedelta(days=2)), "previa": False, "compostas": ""})
+    # a view usa CURRENT_DATE do banco (pode diferir do dia de São Paulo à noite): fixa o dia pelo relógio do banco
+    conexao.execute("UPDATE recebimento_lotes SET data_recebimento = CURRENT_DATE - 2 WHERE load_id = (SELECT id FROM loads WHERE numero = '98742')")
+    linhas = dict(conexao.execute("SELECT analise, situacao FROM bi.contagens WHERE load = '98742'").fetchall())
+    assert linhas == {"C.T 48h": "Vence hoje", "B.L 72h": "Vence hoje", "B.L 120h": "No prazo"}
+    conexao.execute("UPDATE recebimento_lotes SET data_recebimento = data_recebimento - 1 WHERE load_id = (SELECT id FROM loads WHERE numero = '98742')")
+    linhas = dict(conexao.execute("SELECT analise, situacao FROM bi.contagens WHERE load = '98742'").fetchall())
+    assert linhas["B.L 72h"] == "Vence hoje" and linhas["C.T 48h"] == "Atrasado"
+    conexao.execute("UPDATE recebimento_lotes SET data_recebimento = data_recebimento - 1 WHERE load_id = (SELECT id FROM loads WHERE numero = '98742')")
+    assert dict(conexao.execute("SELECT analise, situacao FROM bi.contagens WHERE load = '98742'").fetchall())["B.L 72h"] == "Atrasado"

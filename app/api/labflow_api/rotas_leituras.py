@@ -10,6 +10,7 @@ leitura 5 dias depois; a leitura fica em app.leituras_drop (078); o positivo abr
 """
 
 from datetime import date, timedelta
+from typing import Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -253,18 +254,35 @@ class DropParaLer(BaseModel):
     incubado_em: date  # o dia do drop
     ler_em: date  # 5 dias depois
     atrasado: bool
+    previa: str | None = None  # a leitura prévia já anotada (P35): "Positivo" ou "Negativo"
+
+
+class DropEmIncubacao(BaseModel):
+    """Drop já incubado que ainda não chegou nos 5 dias: aceita só a leitura prévia (P35)."""
+
+    drop_id: int
+    drop: str
+    origem: str
+    tanque: str
+    navio: str | None
+    data_coleta: date
+    incubado_em: date
+    ler_em: date
+    previa: str | None = None
 
 
 class DropsParaLer(BaseModel):
     pode_registrar: bool
     drops: list[DropParaLer]
+    em_incubacao: list[DropEmIncubacao] = []
 
 
 DROPS_PARA_LER_SQL = """
 SELECT d.id, 'D' || d.dia, CASE c.origem WHEN 'terra' THEN 'Terra' ELSE 'Navio' END, c.tanque,
-       nullif(trim(coalesce(n.nome, '') || ' ' || coalesce(n.viagem, '')), ''), c.data_coleta, d.data_prevista
+       nullif(trim(coalesce(n.nome, '') || ' ' || coalesce(n.viagem, '')), ''), c.data_coleta, d.data_prevista,
+       (SELECT p.resultado FROM app.leituras_drop_previa p WHERE p.drop_id = d.id)
 FROM drops d JOIN coletas c ON c.id = d.coleta_id LEFT JOIN navios n ON n.id = c.navio_id
-WHERE d.status = 'Concluído' AND d.data_prevista + %(n)s <= %(hoje)s AND d.data_prevista >= %(hoje)s - 60
+WHERE d.status = 'Concluído' AND d.data_prevista + %(n)s %(op)s %(hoje)s AND d.data_prevista >= %(hoje)s - 60 AND d.data_prevista <= %(hoje)s
   AND NOT EXISTS (SELECT 1 FROM app.leituras_drop l WHERE l.drop_id = d.id)
   AND NOT EXISTS (SELECT 1 FROM desvios_drop x WHERE x.drop_id = d.id)
 ORDER BY d.data_prevista, d.dia, c.origem, n.nome, c.tanque
@@ -276,11 +294,19 @@ def _drops_para_ler(con: psycopg.Connection, pessoa: PessoaLogada) -> DropsParaL
     drops = [
         DropParaLer(
             drop_id=i, drop=dd, origem=o, tanque=t, navio=nv, data_coleta=dc, incubado_em=dp,
-            ler_em=dp + timedelta(days=DIAS_ATE_LER_O_DROP), atrasado=dp + timedelta(days=DIAS_ATE_LER_O_DROP) < hoje,
+            ler_em=dp + timedelta(days=DIAS_ATE_LER_O_DROP), atrasado=dp + timedelta(days=DIAS_ATE_LER_O_DROP) < hoje, previa=pv,
         )
-        for i, dd, o, t, nv, dc, dp in con.execute(DROPS_PARA_LER_SQL, {"n": DIAS_ATE_LER_O_DROP, "hoje": hoje}).fetchall()
+        for i, dd, o, t, nv, dc, dp, pv in con.execute(DROPS_PARA_LER_SQL.replace("%(op)s", "<="), {"n": DIAS_ATE_LER_O_DROP, "hoje": hoje}).fetchall()
     ]
-    return DropsParaLer(pode_registrar=pode(pessoa.cargo, "registrar_analise"), drops=drops)
+    # P35: os que estão na estufa e ainda não chegaram nos 5 dias aceitam a leitura prévia
+    incubando = [
+        DropEmIncubacao(
+            drop_id=i, drop=dd, origem=o, tanque=t, navio=nv, data_coleta=dc, incubado_em=dp,
+            ler_em=dp + timedelta(days=DIAS_ATE_LER_O_DROP), previa=pv,
+        )
+        for i, dd, o, t, nv, dc, dp, pv in con.execute(DROPS_PARA_LER_SQL.replace("%(op)s", ">"), {"n": DIAS_ATE_LER_O_DROP, "hoje": hoje}).fetchall()
+    ]
+    return DropsParaLer(pode_registrar=pode(pessoa.cargo, "registrar_analise"), drops=drops, em_incubacao=incubando)
 
 
 @roteador.get("/drops", response_model=DropsParaLer)
@@ -305,6 +331,33 @@ def drops_negativos(
             "INSERT INTO app.leituras_drop (drop_id, resultado, lido_por) VALUES (%s, 'Negativo', %s) ON CONFLICT (drop_id) DO NOTHING",
             (drop_id, pessoa.usuario_id),
         )
+    return _drops_para_ler(con, pessoa)
+
+
+class PedidoPrevia(BaseModel):
+    resultado: Literal["Positivo", "Negativo"]
+
+
+@roteador.post("/drops/{drop_id}/previa", response_model=DropsParaLer)
+def drop_previa(
+    drop_id: int, pedido: PedidoPrevia, pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> DropsParaLer:
+    """P35: leitura prévia do drop em incubação (antes dos 5 dias). Fica guardada como prévia e NÃO fecha o drop: a leitura
+    final, 5 dias depois, segue como sempre (e não abre desvio: o positivo prévio é só uma anotação)."""
+    ok = con.execute(
+        """SELECT 1 FROM drops d WHERE d.id = %s AND d.status = 'Concluído'
+             AND NOT EXISTS (SELECT 1 FROM app.leituras_drop l WHERE l.drop_id = d.id)
+             AND NOT EXISTS (SELECT 1 FROM desvios_drop x WHERE x.drop_id = d.id)""",
+        (drop_id,),
+    ).fetchone()
+    if ok is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Este drop não está em incubação (ainda não foi incubado ou já foi lido).")
+    con.execute(
+        """INSERT INTO app.leituras_drop_previa (drop_id, resultado, lido_por) VALUES (%s, %s, %s)
+           ON CONFLICT (drop_id) DO UPDATE SET resultado = EXCLUDED.resultado, lido_por = EXCLUDED.lido_por, lido_em = clock_timestamp()""",
+        (drop_id, pedido.resultado, pessoa.usuario_id),
+    )
     return _drops_para_ler(con, pessoa)
 
 

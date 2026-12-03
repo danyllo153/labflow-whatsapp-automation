@@ -135,6 +135,26 @@ def test_tab_do_recebimento_em_lote(cliente, logado, hoje):
     assert not [t for t in cliente.get("/analises/testes/pendentes", params={"busca": "98720"}).json() if t["teste"] == "Tab"]
 
 
+def test_tab_positivo_marcado_em_qualquer_dia_depois_de_espalhado(cliente, logado, hoje):
+    """P34: espalhado hoje (a leitura prevista é daqui a 5 dias), já dá para marcar qual ficou positivo ("Em confirmação")."""
+    logado()
+    url = "/analises/recebimento-fcoj"
+    cliente.post(f"{url}/registrar", json={"load": "98725", "item": "99902", "fabrica": "AQA", "lotes": "1-6", "data": str(hoje), "previa": False, "compostas": ""})
+    cliente.post(f"{url}/compostas", json={"load": "98725", "item": "99902", "grupos": "(1-3)(4-6)", "previa": False})
+    sem_tab = [c for c in cliente.get("/analises/testes/compostas", params={"tipo": "TAB"}).json() if c["alvo"].startswith("Load 98725")]
+    _confirmar(cliente, "/analises/testes/feito", {"tipo": "TAB", "composta_ids": [c["composta_id"] for c in sem_tab], "data": str(hoje)})
+    meus = [t for t in cliente.get("/analises/testes/pendentes", params={"busca": "98725"}).json() if t["teste"] == "Tab"]
+    ids = [t["teste_id"] for t in meus]
+    assert cliente.post("/analises/testes/acao", json={"acao": "espalhar", "tipo": "TAB", "ids": ids}).json()["dados"]["atualizados"] == 2
+    # o dia da leitura ainda não chegou, mas o positivo já pode ser marcado e o outro segue como negativo
+    r = cliente.post("/analises/testes/acao", json={"acao": "confirmar", "tipo": "TAB", "ids": [ids[0]]})
+    assert r.status_code == 200 and r.json()["dados"]["atualizados"] == 1
+    r = cliente.post("/analises/testes/acao", json={"acao": "negativos", "tipo": "TAB", "ids": [ids[1]]})
+    assert r.json()["dados"]["atualizados"] == 1
+    restantes = [t for t in cliente.get("/analises/testes/pendentes", params={"busca": "98725"}).json() if t["teste"] == "Tab"]
+    assert [(t["teste_id"], t["status"]) for t in restantes] == [(ids[0], "Em confirmação")]
+
+
 def test_embarque_amostras_compostas_resultados_e_howard(cliente, logado, hoje):
     logado()
     embarque = {"navio": "NAVIO TESTE 902", "linha": 1, "fase": 2, "load": "98721", "item": "99902", "amostras": "1-4", "data": str(hoje)}

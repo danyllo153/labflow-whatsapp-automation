@@ -62,7 +62,8 @@ interface Painel {
 interface Leitura {
   resultado: string | null;
   nao_ok: boolean;
-  prevista: string;
+  prevista: string; // o prazo: depois dele está atrasada
+  liberada: string; // quando aceita a digitação (o B.L 72h, junto com o C.T 48h)
 }
 
 interface Lote {
@@ -599,7 +600,7 @@ function Resultados({
     return () => clearTimeout(t);
   }, [carregar]);
 
-  const lancaveis = (lotes ?? []).filter((l) => l[analise.chave].resultado === null && l[analise.chave].prevista <= hoje);
+  const lancaveis = (lotes ?? []).filter((l) => l[analise.chave].resultado === null && l[analise.chave].liberada <= hoje);
   const preenchidos = lancaveis.filter((l) => (valores[l.id] ?? "").trim());
 
   async function lancar(confirmar: boolean) {

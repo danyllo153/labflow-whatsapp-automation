@@ -21,11 +21,24 @@ interface DropParaLer {
   incubado_em: string;
   ler_em: string;
   atrasado: boolean;
+  previa?: string | null;
+}
+
+interface EmIncubacao {
+  drop_id: number;
+  drop: string;
+  navio: string | null;
+  tanque: string;
+  data_coleta: string;
+  incubado_em: string;
+  ler_em: string;
+  previa: string | null;
 }
 
 interface Dados {
   pode_registrar: boolean;
   drops: DropParaLer[];
+  em_incubacao?: EmIncubacao[]; // P35: já incubados, antes dos 5 dias: só a leitura prévia
 }
 
 function nome(d: DropParaLer): string {
@@ -72,6 +85,18 @@ export default function LeituraDrops() {
     }
   }
 
+  async function gravarPrevia(d: EmIncubacao, resultado: "Positivo" | "Negativo") {
+    setEnviando(true);
+    setErro("");
+    try {
+      setDados(await enviarJson<Dados>(`/leituras/drops/${d.drop_id}/previa`, { resultado }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar a prévia.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   async function abrirDesvio(d: DropParaLer) {
     setEnviando(true);
     setErro("");
@@ -84,7 +109,9 @@ export default function LeituraDrops() {
     }
   }
 
+  const incubando = dados.em_incubacao ?? [];
   return (
+    <>
     <section className="cartao" aria-label="Leitura dos drops">
       <h2>
         Drops para ler <span className="contador">{dados.drops.length}</span>
@@ -119,6 +146,7 @@ export default function LeituraDrops() {
                   <strong>{d.drop}</strong> {d.navio ? `${d.navio} · ` : ""}tanque {d.tanque}
                   <small className="texto-secundario"> · coleta {dm(d.data_coleta)} · incubado {dm(d.incubado_em)}</small>{" "}
                   <span className={d.atrasado ? "etiqueta etiqueta-nao-ok" : "etiqueta etiqueta-pendente"}>{d.atrasado ? "Atrasado" : "Ler hoje"}</span>
+                  {d.previa && <span className="etiqueta etiqueta-pendente"> Prévia: {d.previa}</span>}
                 </span>
               </label>
               {dados.pode_registrar && (
@@ -170,5 +198,35 @@ export default function LeituraDrops() {
         </div>
       )}
     </section>
+    {incubando.length > 0 && (
+      <section className="cartao" aria-label="Drops em incubação">
+        <h2>
+          Em incubação <span className="contador">{incubando.length}</span>
+        </h2>
+        <p className="texto-secundario">Leitura prévia (positivo ou negativo) antes dos 5 dias. Ela só fica anotada: o drop continua em incubação e a leitura final vem 5 dias depois.</p>
+        <ul className="lista-marcavel">
+          {incubando.map((d) => (
+            <li key={d.drop_id}>
+              <span>
+                <strong>{d.drop}</strong> {d.navio ? `${d.navio} · ` : ""}tanque {d.tanque}
+                <small className="texto-secundario"> · coleta {dm(d.data_coleta)} · incubado {dm(d.incubado_em)} · lê em {dm(d.ler_em)}</small>{" "}
+                {d.previa && <span className="etiqueta etiqueta-pendente">Prévia: {d.previa}</span>}
+              </span>
+              {dados.pode_registrar && (
+                <span className="botoes-lado">
+                  <button type="button" className="botao botao-simples botao-pequeno" disabled={enviando} aria-label={`Prévia negativa: ${d.drop} tanque ${d.tanque}`} onClick={() => void gravarPrevia(d, "Negativo")}>
+                    Prévia negativa
+                  </button>
+                  <button type="button" className="botao botao-simples botao-pequeno" disabled={enviando} aria-label={`Prévia positiva: ${d.drop} tanque ${d.tanque}`} onClick={() => void gravarPrevia(d, "Positivo")}>
+                    Prévia positiva
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    </>
   );
 }
