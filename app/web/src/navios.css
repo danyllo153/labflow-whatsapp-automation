@@ -67,3 +67,7 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 :root .lista-marcavel li > .botoes-previa { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 :root .lista-marcavel li > .botoes-previa .botao { margin: 0; min-width: 0; white-space: nowrap; }
 :root .lista-marcavel li > span:first-child { min-width: 0; }
+
+/* Registrar do embarque: Linha | Fase lado a lado, topos alinhados; tanques da revisão como chips que quebram linha */
+:root .conteudo .linha-formulario.linha-fase { align-items: start; }
+.chips-tanques { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
