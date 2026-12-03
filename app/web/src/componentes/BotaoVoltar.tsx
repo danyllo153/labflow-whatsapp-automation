@@ -6,6 +6,7 @@ export function paginaMae(caminho: string): string {
   if (/^\/paginas\/navios\/[^/]+$/.test(caminho)) return "/navios";
   const filha = /^(\/paginas\/(?:coletas))\/[^/]+$/.exec(caminho);
   if (filha) return filha[1];
+  if (/^\/analises\/[^/]+$/.test(caminho) || /^\/paginas\/[^/]+$/.test(caminho)) return "/paginas"; // lista de Análises
   if (/^\/paginas\/[^/]+\/[^/]+$/.test(caminho)) return "/paginas";
   if (caminho === "/conta/senha") return "/conta";
   if (caminho === "/turno/relatorio") return "/turno";

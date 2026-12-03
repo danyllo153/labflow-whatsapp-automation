@@ -41,6 +41,7 @@ describe("botão Voltar", () => {
   it("páginas-mãe conhecidas", () => {
     expect(paginaMae("/paginas/coletas/9")).toBe("/paginas/coletas");
     expect(paginaMae("/conta/senha")).toBe("/conta");
-    expect(paginaMae("/analises/drops")).toBe("/");
+    expect(paginaMae("/analises/embarque-fcoj")).toBe("/paginas");
+    expect(paginaMae("/paginas/coletas")).toBe("/paginas");
   });
 });

@@ -68,15 +68,11 @@ export function posicionarPdf(pdf: PosicaoPdf[]): { itens: Posicionada[]; largur
       left: MARGEM + clamp(p.x) * (LARGURA_BASE - CAIXA_L),
       top: MARGEM + clamp(p.y) * 400,
     };
-    let mexeu = true;
-    while (mexeu) {
-      mexeu = false;
-      for (const o of itens) {
-        if (Math.abs(o.left - cand.left) < CAIXA_L + FOLGA && Math.abs(o.top - cand.top) < CAIXA_A + FOLGA) {
-          cand.top = o.top + CAIXA_A + FOLGA;
-          mexeu = true;
-        }
-      }
+    // só empurra para baixo (nunca para cima): cada volta sobe o topo, então termina; o teto é só segurança
+    for (let volta = 0; volta < 5000; volta++) {
+      const o = itens.find((x) => Math.abs(x.left - cand.left) < CAIXA_L + FOLGA - 0.01 && Math.abs(x.top - cand.top) < CAIXA_A + FOLGA - 0.01);
+      if (!o) break;
+      cand.top = Math.max(cand.top, o.top + CAIXA_A + FOLGA);
     }
     itens.push(cand);
   }

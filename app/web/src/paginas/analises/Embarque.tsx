@@ -344,7 +344,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
 
   const achados = revisao && campos.linha && campos.fase ? tanquesDaRevisao(revisao, campos.linha, campos.fase) : null;
   const doisGrupos = !!achados && achados.fcoj.length > 0 && achados.nfc.length > 0;
-  const grupoAtivo = !achados ? null : doisGrupos ? grupo : achados.fcoj.length ? "fcoj" : achados.nfc.length ? "nfc" : null;
+  const grupoAtivo = !achados ? null : doisGrupos ? (grupo ?? "fcoj") : achados.fcoj.length ? "fcoj" : achados.nfc.length ? "nfc" : null;
   const lista = achados && grupoAtivo ? achados[grupoAtivo] : [];
   const modoRevisao = !aMao && lista.length > 0;
   const marcados = lista.filter((t) => !desmarcados.includes(t.codigo));
@@ -380,22 +380,12 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
       {doisGrupos && (
-        <div className="campo campo-escolha" role="group" aria-label="Produto da revisão">
-          Esta linha e fase têm FCOJ e NFC na revisão. Qual registrar?
-          <div className="chips-tanques">
-            {(["fcoj", "nfc"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={grupo === k ? "botao botao-principal" : "botao-secundario"}
-                aria-pressed={grupo === k}
-                onClick={() => (setGrupo(k), setDesmarcados([]))}
-              >
-                {k === "fcoj" ? "FCOJ" : "NFC"}
-              </button>
-            ))}
-          </div>
-        </div>
+        <p className="texto-secundario">
+          {grupoAtivo === "fcoj" ? "FCOJ da revisão. " : "NFC da revisão. "}
+          <button type="button" className="link-botao" onClick={() => (setGrupo(grupoAtivo === "fcoj" ? "nfc" : "fcoj"), setDesmarcados([]))}>
+            {grupoAtivo === "fcoj" ? `ver NFC da fase ${campos.fase}` : "voltar ao FCOJ"}
+          </button>
+        </p>
       )}
       {longo && (
         <p className="mensagem-erro" role="alert">
@@ -431,6 +421,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
             required
             maxLength={60}
             readOnly={modoRevisao}
+            title={modoRevisao ? loadsRev : campos.load}
             value={modoRevisao ? loadsRev : campos.load}
             placeholder="43783 ou 43783, 43784"
             onChange={(e) => mudar({ load: e.target.value })}
@@ -442,6 +433,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
             required
             maxLength={60}
             readOnly={modoRevisao}
+            title={modoRevisao ? itensRev : campos.item}
             value={modoRevisao ? itensRev : campos.item}
             placeholder="um por load ou um só"
             onChange={(e) => mudar({ item: e.target.value })}

@@ -35,3 +35,25 @@ describe("planta do PDF: posições em pixels", () => {
     expect(x("1C")).toBeLessThan(x("4S"));
   });
 });
+
+describe("planta do PDF: posições reais (colunas P/C/S, fileiras a ~34 pt)", () => {
+  const monta = (n: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const col = i % 3; // P, C, S
+      return { indice: i, x: [0.1, 0.5, 0.9][col] + (i % 2) * 0.004, y: 0.05 + Math.floor(i / 3) * 0.0425 + (i % 2) * 0.003 };
+    });
+  for (const n of [15, 18]) {
+    it(`${n} posições: termina rápido, sem sobreposição e dentro do casco`, () => {
+      const t0 = Date.now();
+      const { itens, largura, altura } = posicionarPdf(monta(n));
+      expect(Date.now() - t0).toBeLessThan(200);
+      expect(itens).toHaveLength(n);
+      for (const a of itens) {
+        expect(a.left + CAIXA_L).toBeLessThanOrEqual(largura);
+        expect(a.top + CAIXA_A).toBeLessThanOrEqual(altura);
+        for (const b of itens)
+          if (a.indice < b.indice) expect(Math.abs(a.left - b.left) >= CAIXA_L + FOLGA - 0.01 || Math.abs(a.top - b.top) >= CAIXA_A + FOLGA - 0.01).toBe(true);
+      }
+    });
+  }
+});

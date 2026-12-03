@@ -111,7 +111,6 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     const { posts, form } = await abrirRegistrar(REVISAO);
     await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
     await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
-    await userEvent.click(await within(form).findByRole("button", { name: "FCOJ" })); // linha 7 + fase 1 casa FCOJ e NFC
     expect(await within(form).findByRole("button", { name: "Tanque 7C" })).toHaveAttribute("aria-pressed", "true");
     expect(within(form).getByRole("button", { name: "Tanque 7P" })).toBeInTheDocument();
     expect(within(form).queryByRole("button", { name: "Tanque 8C" })).toBeNull();
@@ -136,10 +135,10 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(within(form).queryByRole("button", { name: "Tanque 3S" })).toBeNull();
     expect(within(form).getByLabelText("Item")).toHaveValue("129");
     await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
-    expect(within(form).queryByRole("button", { name: /^Tanque / })).toBeNull();
-    await userEvent.click(within(form).getByRole("button", { name: "NFC" }));
+    expect(within(form).getByRole("button", { name: "Tanque 7C" })).toBeInTheDocument(); // FCOJ direto, sem perguntar
+    await userEvent.click(within(form).getByRole("button", { name: "ver NFC da fase 1" }));
     expect(within(form).getByRole("button", { name: "Tanque 1C" })).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "FCOJ" }));
+    await userEvent.click(within(form).getByRole("button", { name: "voltar ao FCOJ" }));
     expect(within(form).getByRole("button", { name: "Tanque 7C" })).toBeInTheDocument();
     expect(within(form).queryByRole("button", { name: "Tanque 1C" })).toBeNull();
   });
@@ -174,7 +173,6 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(within(form).getByLabelText("Load")).not.toHaveAttribute("readonly");
     await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
     await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
-    await userEvent.click(await within(form).findByRole("button", { name: "FCOJ" }));
     await userEvent.click(await within(form).findByRole("button", { name: "Digitar à mão" }));
     expect(within(form).getByLabelText("Load")).not.toHaveAttribute("readonly");
     expect(within(form).getByLabelText("Amostras")).toBeInTheDocument();
