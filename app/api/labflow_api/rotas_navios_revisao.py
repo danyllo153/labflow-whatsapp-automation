@@ -897,7 +897,7 @@ def excluir_revisao(
             if n:
                 raise HTTPException(
                     status.HTTP_409_CONFLICT,
-                    f"Essa revisão já tem {_plural(n, 'coleta', 'coletas')}: não pode ser excluída.",
+                    f"Essa revisão já tem {_plural(n, 'amostra coletada', 'amostras coletadas')}: não pode ser excluída.",
                 )
             nova_atual = outras[0]  # a de maior número entre as que sobram
             con.execute("UPDATE app.navio_revisoes SET atual = false WHERE id = %s", (rev["id"],))

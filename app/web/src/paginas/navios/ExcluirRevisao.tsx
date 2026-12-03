@@ -50,9 +50,9 @@ export function BotaoExcluirRevisao({ viagemId, revisao, onExcluida }: { viagemI
           : "Ela é antiga: a revisão atual não muda."}{" "}
         Coletas e análises nunca são apagadas.
       </p>
-      {revisao.atual && (revisao.coletas ?? 0) > 0 && (
+      {!erro && revisao.atual && (revisao.coletas ?? 0) > 0 && (
         <p className="mensagem-erro">
-          Essa revisão já tem {revisao.coletas === 1 ? "1 coleta" : `${revisao.coletas} coletas`}: não pode ser excluída.
+          Essa revisão já tem {revisao.coletas === 1 ? "1 amostra coletada" : `${revisao.coletas} amostras coletadas`}: não pode ser excluída.
         </p>
       )}
       {erro && (
@@ -121,7 +121,7 @@ export function ExcluirRevisaoDoNavio({ navioId }: { navioId: number }) {
       )}
       {viagemId &&
         revisoes.map((r) => (
-          <div key={r.numero} aria-label={`Revisão ${r.numero} da viagem`} role="group">
+          <div key={r.numero} className="bloco-revisao" aria-label={`Revisão ${r.numero} da viagem`} role="group">
             <p>
               Revisão {r.numero} {r.atual ? "(atual)" : "(antiga)"}
               {r.data_revisao ? ` de ${formatarData(r.data_revisao)}` : ""}

@@ -106,3 +106,5 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 /* Navios menos cinza (03/12): o destino aparece com a cor do cadastro, discreto (bolinha ou faixa lateral; o fundo não é pintado) */
 .destino-colorido { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 4px solid transparent; }
 .destino-colorido .amostra-cor { margin: 0 4px 0 0; }
+
+.bloco-revisao { margin: 0 0 16px; }

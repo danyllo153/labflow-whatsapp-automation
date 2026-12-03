@@ -115,7 +115,7 @@ def test_excluir_atual_com_coletas_recusa_e_nada_muda(cliente, logado, destinos,
     _coleta_navio(conexao, vid, "2P")
     antes = [conexao.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("app.navio_revisoes", "app.navio_amostras", "public.coletas")]
     r = cliente.delete(f"/navios/viagens/{vid}/revisoes/2")
-    assert r.status_code == 409 and "já tem 2 coletas: não pode ser excluída" in r.json()["detail"]
+    assert r.status_code == 409 and "já tem 2 amostras coletadas: não pode ser excluída" in r.json()["detail"]
     assert antes == [conexao.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("app.navio_revisoes", "app.navio_amostras", "public.coletas")]
     revs = cliente.get(f"/navios/viagens/{vid}/revisoes").json()
     assert revs[0]["numero"] == 2 and revs[0]["coletas"] == 2 and revs[0]["pode_excluir"] is False and revs[1]["pode_excluir"] is True

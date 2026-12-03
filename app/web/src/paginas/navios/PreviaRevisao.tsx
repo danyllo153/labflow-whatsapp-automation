@@ -505,7 +505,7 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
           <p>Os tanques, as posições da planta, as amostras previstas e a contra amostra passam a seguir a revisão nova.</p>
           {pergunta.coletas > 0 && (
             <p>
-              Já {pergunta.coletas === 1 ? "existe 1 coleta" : `existem ${pergunta.coletas} coletas`} ligadas a ela: nenhuma é apagada. As que combinam com um
+              Já {pergunta.coletas === 1 ? "existe 1 amostra coletada" : `existem ${pergunta.coletas} amostras coletadas`} ligadas a ela: nenhuma é apagada. As que combinam com um
               tanque e uma análise da revisão nova continuam valendo.
               {pergunta.sem_tanque.length > 0 &&
                 ` Ficam sem tanque correspondente na revisão nova (guardadas na viagem, como "fora da revisão atual"): ${pergunta.sem_tanque.join(", ")}.`}

@@ -356,7 +356,7 @@ describe("Página do navio (N07)", () => {
     await userEvent.click(await within(janela).findByRole("button", { name: "Salvar como revisão atual" }));
     const pergunta = await within(janela).findByRole("alertdialog", { name: "Sobrescrever revisão" });
     expect(pergunta).toHaveTextContent("A revisão 2 já existe nesta viagem. Deseja sobrescrever a atual?");
-    expect(pergunta).toHaveTextContent("existem 3 coletas");
+    expect(pergunta).toHaveTextContent("existem 3 amostras coletadas");
     expect(pergunta).toHaveTextContent("2S");
     expect(api.vezes("POST /navios/viagens/7/revisoes")).toBe(0); // nada gravado antes do "sim"
     await userEvent.click(within(pergunta).getByRole("button", { name: "Sim, sobrescrever e manter as coletas" }));
@@ -399,14 +399,14 @@ describe("Página do navio (N07)", () => {
   it("Excluir revisão atual com coletas mostra a recusa do servidor", async () => {
     abrirPagina({
       "GET /navios/viagens/7/revisoes": () => ({ status: 200, corpo: [{ ...REVISOES[0], coletas: 4, pode_excluir: false }, REVISOES[1]] }),
-      "DELETE /navios/viagens/7/revisoes/2": () => ({ status: 409, corpo: { detail: "Essa revisão já tem 4 coletas: não pode ser excluída." } }),
+      "DELETE /navios/viagens/7/revisoes/2": () => ({ status: 409, corpo: { detail: "Essa revisão já tem 4 amostras coletadas: não pode ser excluída." } }),
     });
     await userEvent.click(await screen.findByRole("tab", { name: "Revisões" }));
     await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão 2" }));
     const conf = screen.getByRole("alertdialog", { name: "Confirmar exclusão da revisão 2" });
-    expect(conf).toHaveTextContent("Essa revisão já tem 4 coletas: não pode ser excluída.");
+    expect(conf).toHaveTextContent("Essa revisão já tem 4 amostras coletadas: não pode ser excluída.");
     await userEvent.click(within(conf).getByRole("button", { name: "Sim, excluir" }));
-    expect(await within(conf).findByRole("alert")).toHaveTextContent("Essa revisão já tem 4 coletas");
+    expect(await within(conf).findByRole("alert")).toHaveTextContent("Essa revisão já tem 4 amostras coletadas");
   });
 
   it("aba Histórico lista quem fez e quando", async () => {

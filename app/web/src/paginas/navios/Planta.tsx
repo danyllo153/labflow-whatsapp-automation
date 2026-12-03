@@ -285,6 +285,8 @@ export default function Planta({ viagemId }: { viagemId: number }) {
               <dd>{sel.ton ?? "-"}</dd>
               <dt>Load</dt>
               <dd>{sel.loads.join(" / ") || "-"}</dd>
+              <dt>Origem</dt>
+              <dd>{sel.origem ?? "-"}</dd>
               <dt>Item</dt>
               <dd>{sel.item ?? "-"}</dd>
               <dt>TT</dt>
