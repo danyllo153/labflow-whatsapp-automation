@@ -24,6 +24,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from labflow_api.excel import proteger_textos
+
 LIMITE_BYTES = 5 * 1024 * 1024  # o arquivo enviado
 LIMITE_DESCOMPACTADO = 60 * 1024 * 1024  # a soma do que há dentro do zip (bomba de zip)
 LIMITE_LINHAS = 15_000  # linhas com conteúdo (abaixo dos 20 mil do fecho da Lixeira, que recusa mais que isso de uma vez)
@@ -162,6 +164,7 @@ def gerar_modelo(teste: str, fabricas: list[str]) -> bytes:
         if ajuda.column_dimensions[letra].width in (None, 13):
             ajuda.column_dimensions[letra].width = COLUNAS[j - 1][1]
 
+    proteger_textos(livro)  # as fábricas das listas vêm do cadastro: nada que comece com "=" vira fórmula
     saida = io.BytesIO()
     livro.save(saida)
     return saida.getvalue()

@@ -28,16 +28,24 @@ def _autor(livro: Workbook) -> None:
         livro.properties.creator = livro.properties.lastModifiedBy = nome
 
 
+_PERIGOSOS = ("=", "+", "-", "@")
+
+
+def proteger_celula(celula: Any) -> None:
+    """Texto digitado por gente que começa com "=" sairia como FÓRMULA no Excel. Aqui a célula vira texto puro (tipo texto e prefixo
+    de aspas): o Excel mostra o que foi escrito sem calcular nada. Usar só nas células que o app escreve (nunca varrer um molde da
+    empresa, que pode ter fórmulas de verdade)."""
+    if isinstance(celula.value, str) and celula.value[:1] in _PERIGOSOS:
+        celula.data_type = "s"
+        celula.quotePrefix = True
+
+
 def proteger_textos(livro: Workbook) -> None:
-    """Texto que começa com "=" (digitado por gente: pendência, anotação...) sairia como FÓRMULA no Excel. Aqui vira texto puro:
-    a célula fica do tipo texto e com o prefixo de aspas, e o Excel mostra o que foi escrito sem calcular nada. Chamar antes de salvar."""
+    """Para o livro que é 100% do app (sem molde): protege todas as células de texto. Chamar antes de salvar."""
     for aba in livro.worksheets:
         for linha in aba.iter_rows():
             for c in linha:
-                if isinstance(c.value, str) and c.value[:1] in ("=", "+", "-", "@") and c.data_type != "s":
-                    c.data_type = "s"
-                if isinstance(c.value, str) and c.value[:1] in ("=", "+", "-", "@"):
-                    c.quotePrefix = True
+                proteger_celula(c)
 
 
 def _celula(valor: Any) -> Any:

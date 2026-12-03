@@ -22,7 +22,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
-from labflow_api.excel import proteger_textos
+from labflow_api.excel import proteger_celula
 
 registro = logging.getLogger("labflow.relatorio_diario")
 NOME_DO_MOLDE = "relatorio-diario.xlsx"
@@ -172,6 +172,7 @@ def preencher_aba(aba: Worksheet, conc: list[dict], nfc: list[dict], fin: dict[s
         aba[f"E{linha}"] = e
         for col in ("D", "E"):
             c = aba[f"{col}{linha}"]
+            proteger_celula(c)
             a = copy(c.alignment)
             c.alignment = Alignment(horizontal=a.horizontal, vertical=a.vertical or "center", wrap_text=True)
 
@@ -205,6 +206,7 @@ def escrever_pendencias(aba: Worksheet, pendencias: list[dict]) -> None:
     for n, p in enumerate(pendencias, start=LINHA_PENDENCIAS + 2):
         for col, chave in zip("CDEF", ("turno", "texto", "situacao", "rastro")):
             aba[f"{col}{n}"] = p[chave]
+            proteger_celula(aba[f"{col}{n}"])
             aba[f"{col}{n}"].alignment = Alignment(vertical="center", wrap_text=True)
 
 
@@ -267,7 +269,6 @@ def montar_livro(dias: list[tuple], molde: Path | None = None, marca: str | None
     del livro[base.title]
     if marca:
         livro.properties.creator = livro.properties.lastModifiedBy = marca
-    proteger_textos(livro)
     saida = BytesIO()
     livro.save(saida)
     return saida.getvalue()

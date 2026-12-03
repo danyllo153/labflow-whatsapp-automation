@@ -294,3 +294,35 @@ def test_excel_lista_a_herdada_ainda_aberta_nos_dias_seguintes(cliente, logado, 
     # e no dia em que foi passada ela segue "Aberta", pois só foi resolvida depois
     antes = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-22"}).content))["22.10.26"]
     assert antes["E63"].value == "Aberta"
+
+
+def test_molde_com_formula_continua_formula_e_o_texto_livre_sai_texto(tmp_path):
+    from datetime import date
+
+    from openpyxl import Workbook
+
+    from labflow_api import relatorio_diario
+
+    molde = Workbook()
+    aba = molde.active
+    aba.title = relatorio_diario.ABA_DO_MOLDE
+    aba["A1"], aba["A2"], aba["A3"] = 1, 2, "=SUM(A1:A2)"
+    caminho = tmp_path / "molde.xlsx"
+    molde.save(caminho)
+    pendencias = [
+        {"turno": "Manhã 22/10", "texto": "=1+1", "situacao": "Aberta", "rastro": "x"},
+        {"turno": "Manhã 22/10", "texto": '=HYPERLINK("http://exemplo.invalido","a")', "situacao": "Aberta", "rastro": "y"},
+    ]
+    fin = {"finalizado_por": None, "finalizado_as": None, "desvios": [], "desvios_tanque": []}
+    saida = load_workbook(io.BytesIO(relatorio_diario.montar_livro([(date(2026, 10, 22), [], [], fin, pendencias)], caminho)))["22.10.26"]
+    assert (saida["A3"].value, saida["A3"].data_type) == ("=SUM(A1:A2)", "f")  # a fórmula do molde segue calculando
+    for n, texto in ((63, "=1+1"), (64, '=HYPERLINK("http://exemplo.invalido","a")')):
+        assert (saida[f"D{n}"].value, saida[f"D{n}"].data_type) == (texto, "s")
+
+
+def test_modelo_de_importacao_protege_a_fabrica_que_comeca_com_igual():
+    from labflow_api import importar_resultados
+
+    livro = load_workbook(io.BytesIO(importar_resultados.gerar_modelo("TAB", ["=1+1", "Fábrica A"])))
+    achadas = [c for aba in livro.worksheets for linha in aba.iter_rows() for c in linha if c.value == "=1+1"]
+    assert achadas and all(c.data_type == "s" for c in achadas)
