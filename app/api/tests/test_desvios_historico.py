@@ -219,15 +219,15 @@ def test_reimportar_com_linha_nova_so_entra_a_nova(cliente, logado):
 
 def test_fabrica_a_conferir_com_sugestao_e_ajuste_no_gravar(cliente, logado, conexao):
     logado()
-    arquivo = planilha(geral=[linha_geral(origem="fab b."), linha_geral(ocorrencia="outro", origem="TMG")], com_visao=False)
+    arquivo = planilha(geral=[linha_geral(origem="fab b."), linha_geral(ocorrencia="outro", origem="ZZZ QUALQUER")], com_visao=False)
     j = enviar(cliente, arquivo, "previa").json()
     por_veio = {f["como_veio"]: f for f in j["fabricas_a_conferir"]}
-    assert por_veio["FAB B."]["sugestao"] == "FAB B" and por_veio["TMG"]["sugestao"] is None
+    assert por_veio["FAB B."]["sugestao"] == "FAB B" and por_veio["ZZZ QUALQUER"]["sugestao"] is None
     assert j["sem_fabrica"] == 2 and "FAB A" in j["fabricas_cadastro"]
 
     import json
 
-    ajustes = json.dumps({por_veio["FAB B."]["chave"]: "FAB B", por_veio["TMG"]["chave"]: None})
+    ajustes = json.dumps({por_veio["FAB B."]["chave"]: "FAB B", por_veio["ZZZ QUALQUER"]["chave"]: None})
     j2 = enviar(cliente, arquivo, "previa", ajustes_fabricas=ajustes).json()
     assert j2["fabricas_a_conferir"] == [] and j2["sem_fabrica"] == 1
     assert enviar(cliente, arquivo, "gravar", ajustes_fabricas=ajustes).json()["importadas"] == 2

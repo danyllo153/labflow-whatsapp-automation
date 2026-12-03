@@ -244,6 +244,36 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     expect(JSON.parse(decodeURIComponent(gravar.url.split("ajustes_fabricas=")[1]))).toEqual({ CONN: "CON", XYZW: null });
   });
 
+  it("fábrica fora do padrão: o select oferece as 6 fábricas e a escolha manual (COL, UCH) vai na gravação", async () => {
+    const seis = ["AQA", "CON", "COL", "UCH", "ITA", "TMG"];
+    const previa = {
+      ...PREVIA_LAB,
+      fabricas_cadastro: seis,
+      fabricas_ajustadas: [],
+      fabricas_a_conferir: [
+        { como_veio: "NOME A", linhas: 2, sugestao: null },
+        { como_veio: "NOME B", linhas: 1, sugestao: "UCH" },
+      ],
+    };
+    const chamadas = abrir(ANALISTA, previa);
+    await screen.findByRole("link", { name: "Baixar modelo" });
+    const u = userEvent.setup();
+    await u.upload(screen.getByLabelText("Planilha de resultados"), planilha("lab.xlsx"));
+    const painel = await screen.findByRole("region", { name: "Importar resultados de TAB" });
+    const a = (await within(painel).findByLabelText("Fábrica para NOME A")) as HTMLSelectElement;
+    const ofertas = Array.from(a.options).map((o) => o.textContent);
+    for (const f of seis) expect(ofertas).toContain(f);
+    expect(ofertas).toContain("Deixar sem fábrica");
+    await u.selectOptions(a, "COL");
+    await u.click(within(painel).getByRole("button", { name: /^Importar \d+ resultados?$/ }));
+    const gravar = await waitFor(() => {
+      const c = chamadas.find((x) => x.url.startsWith("/paginas/importar-resultados/tab/gravar"));
+      expect(c).toBeTruthy();
+      return c!;
+    });
+    expect(JSON.parse(decodeURIComponent(gravar.url.split("ajustes_fabricas=")[1]))).toEqual({ "NOME A": "COL", "NOME B": "UCH" });
+  });
+
   it("Desde 2018 refaz a prévia a partir de 01/01/2018", async () => {
     const chamadas = abrir(ANALISTA, PREVIA_LAB);
     await screen.findByRole("link", { name: "Baixar modelo" });

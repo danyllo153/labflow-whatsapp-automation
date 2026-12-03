@@ -181,8 +181,8 @@ ALIAS_FABRICA = {"COM": "CON"}
 
 
 def sugerir_fabrica(veio: str, cadastro: dict[str, str], apelidos: dict[str, str] | None = None) -> str | None:
-    """A fábrica do cadastro para o texto que veio: primeiro o apelido aprendido no banco (140), depois o alias fixo, depois a mais
-    parecida. None se não houver uma de forma clara (a pessoa escolhe)."""
+    """A fábrica do cadastro para o texto que veio: primeiro o apelido aprendido no banco (140), depois o alias fixo, depois a sigla no início do nome, depois a mais
+    parecida (nomes de 4+ letras). None se não houver uma de forma clara (a pessoa escolhe)."""
     n = normalizar(veio)
     if not n or not cadastro:
         return None
@@ -192,10 +192,16 @@ def sugerir_fabrica(veio: str, cadastro: dict[str, str], apelidos: dict[str, str
     alias = ALIAS_FABRICA.get(n)
     if alias in cadastro:
         return cadastro[alias]
-    notas = sorted(((SequenceMatcher(None, n, c).ratio(), c) for c in cadastro), reverse=True)
-    melhor, segunda = notas[0], (notas[1][0] if len(notas) > 1 else 0.0)
-    if melhor[0] >= 0.6 and melhor[0] - segunda >= 0.1:
-        return cadastro[melhor[1]]
+    # o nome da planilha começa pela sigla de UMA fábrica do cadastro (sigla de 3+ letras): sugere essa (só pelos nomes do banco)
+    comeca = [c for c in cadastro if len(c) >= 3 and n.startswith(c)]
+    if len(comeca) == 1:
+        return cadastro[comeca[0]]
+    # parecido de verdade: só com nomes de 4+ letras (siglas de 3 letras casavam por engano, ex.: um nome qualquer com "CO" virava CON)
+    notas = sorted(((SequenceMatcher(None, n, c).ratio(), c) for c in cadastro if len(c) >= 4), reverse=True)
+    if notas:
+        melhor, segunda = notas[0], (notas[1][0] if len(notas) > 1 else 0.0)
+        if melhor[0] >= 0.6 and melhor[0] - segunda >= 0.1:
+            return cadastro[melhor[1]]
     return None
 
 
