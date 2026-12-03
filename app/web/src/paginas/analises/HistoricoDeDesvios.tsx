@@ -119,7 +119,7 @@ export default function HistoricoDeDesvios() {
 }
 
 /** O modelo do laudo (o Word do laboratório salvo como PDF): só o Admin envia; sem ele o laudo sai numa folha de demonstração. */
-function ModeloDoLaudo() {
+export function ModeloDoLaudo() {
   const [modelo, setModelo] = useState<Modelo | null>(null);
   const [erro, setErro] = useState("");
   useEffect(() => {
