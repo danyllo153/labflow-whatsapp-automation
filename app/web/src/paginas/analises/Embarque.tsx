@@ -20,6 +20,7 @@ import {
   useGravacao,
   useLista,
 } from "./comum";
+import { corSegura } from "../navios/tipos";
 import { ABAS_FINAIS } from "./Instrucao";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
@@ -295,6 +296,8 @@ export interface TanqueDaRevisao {
   item: string | null;
   fase: number | null;
   linha: string | null;
+  destino?: string | null;
+  destino_cor?: string | null;
 }
 
 const ITEM_NFC = "129";
@@ -401,6 +404,8 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
                 key={t.codigo}
                 type="button"
                 className="botao-secundario botao-tipo"
+                style={corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : undefined}
+                title={t.destino ?? undefined}
                 aria-pressed={!desmarcados.includes(t.codigo)}
                 aria-label={`Tanque ${t.codigo}`}
                 onClick={() => setDesmarcados(desmarcados.includes(t.codigo) ? desmarcados.filter((c) => c !== t.codigo) : [...desmarcados, t.codigo])}

@@ -100,3 +100,7 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 :root .conteudo .linha-formulario.linha-formulario > .campo { display: flex; flex-direction: column; justify-content: flex-end; }
 :root .conteudo .linha-formulario.linha-formulario > .botao,
 :root .conteudo .linha-formulario.linha-formulario > .botao-secundario { align-self: end; }
+
+/* Navios menos cinza (03/12): o destino aparece com a cor do cadastro, discreto (bolinha ou faixa lateral; o fundo não é pintado) */
+.destino-colorido { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 4px solid transparent; }
+.destino-colorido .amostra-cor { margin: 0 4px 0 0; }

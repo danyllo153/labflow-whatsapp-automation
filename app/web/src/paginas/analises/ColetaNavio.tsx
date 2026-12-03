@@ -5,7 +5,7 @@ import { lerJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { formatar } from "../dados/formatos";
-import type { ViagemResumo } from "../navios/tipos";
+import { corSegura, type ViagemResumo } from "../navios/tipos";
 import { hojeEmSaoPaulo, PreviaDaGravacao, useGravacao } from "./comum";
 
 /**
@@ -127,8 +127,8 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
                 className="botao-secundario botao-tipo"
                 aria-pressed={marcados.includes(t.codigo)}
                 disabled={t.coletado}
-                title={t.coletado ? `Já coletado em ${formatar(t.data_coleta, "data")}` : undefined}
-                style={t.coletado ? { textDecoration: "line-through" } : undefined}
+                title={t.coletado ? `Já coletado em ${formatar(t.data_coleta, "data")}` : (t.destino ?? undefined)}
+                style={{ ...(t.coletado ? { textDecoration: "line-through" } : {}), ...(corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : {}) }}
                 onClick={() => alternar(t.codigo)}
               >
                 {t.codigo}
