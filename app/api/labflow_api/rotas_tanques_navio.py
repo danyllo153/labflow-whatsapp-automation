@@ -313,9 +313,12 @@ def virar_definitiva(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Só coleta marcada como prévia vira definitiva.")
     _viagem(con, corpo.viagem_id)
     with con.transaction():
-        con.execute(
-            "UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, virou_definitiva_por = %s WHERE id = %s",
+        # AND tipo_tt = 'previa': dois pedidos juntos não trocam o destino (o segundo não muda linha nenhuma)
+        mudou = con.execute(
+            "UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, virou_definitiva_por = %s WHERE id = %s AND tipo_tt = 'previa'",
             (corpo.viagem_id, pessoa.usuario_id, coleta_id),
-        )
+        ).rowcount
+        if mudou == 0:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Esta coleta já é definitiva.")
         ligadas = _ligar_se_tiver_revisao(con, pessoa, corpo.viagem_id)
     return {"coleta_id": coleta_id, "tipo_tt": "definitivo", "viagem_id": corpo.viagem_id, "ligadas": ligadas}

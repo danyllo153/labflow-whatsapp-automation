@@ -297,3 +297,22 @@ def test_embarque_e_caixa_do_arquivo_aceitam_viagem_com_letra(cliente, logado, h
     assert conexao.execute("SELECT viagem FROM navios WHERE nome = 'NAVIO WAVE' AND viagem = '99A'").fetchone() is not None
     info = conexao.execute("SELECT arquivo_caixa_do_navio('NAVIO WAVE 99A')->>'estado'").fetchone()[0]
     assert info in ("sem_faixa", "reservada", "proxima", "cheia")  # leu nome e viagem (não caiu em "sem_viagem")
+
+
+def test_virar_definitiva_perdendo_a_corrida_devolve_409_e_nao_troca_o_destino(cliente, logado, viagem_sem_revisao, viagem, hoje, conexao, monkeypatch):  # a fixture viagem já entra no app
+    assert _terra(cliente, "9991", hoje, tipo_tt="previa").status_code == 200
+    cid = _um(conexao, "SELECT id FROM coletas WHERE tanque = '9991'")
+    # simula o outro pedido: a checagem inicial ainda vê "prévia", mas a coleta já virou definitiva no banco
+    from labflow_api import rotas_tanques_navio as m
+
+    original = m._viagem
+
+    def _viagem_e_vira(con, vid):
+        r = original(con, vid)
+        con.execute("UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, virou_definitiva_por = (SELECT id FROM usuarios LIMIT 1) WHERE id = %s", (viagem_sem_revisao, cid))
+        return r
+
+    monkeypatch.setattr(m, "_viagem", _viagem_e_vira)
+    r = cliente.post(f"/coletas/{cid}/definitiva", json={"viagem_id": viagem})
+    assert r.status_code == 409 and "já é definitiva" in r.json()["detail"]
+    assert _um(conexao, "SELECT navio_viagem_id FROM coletas WHERE id = %s", cid) == viagem_sem_revisao
