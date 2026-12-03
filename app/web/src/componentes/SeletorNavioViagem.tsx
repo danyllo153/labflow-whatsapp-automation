@@ -15,12 +15,27 @@ interface Props {
   soEmAndamento?: boolean;
   rotuloNavio?: string;
   rotuloViagem?: string;
+  /** devolve o navio escolhido (ou null): para os filtros, que aceitam o navio sem escolher a viagem (N12) */
+  onNavio?: (navio: NavioLista | null) => void;
+  /** navio já escolhido ao abrir (o filtro volta como estava) */
+  navioInicial?: number | null;
+  /** nos filtros: "Todos os navios" e "Todas as viagens" no lugar do "Escolha..." */
+  todasAsViagens?: boolean;
 }
 
-export default function SeletorNavioViagem({ valor, onChange, soEmAndamento = true, rotuloNavio = "Navio", rotuloViagem = "Viagem" }: Props) {
+export default function SeletorNavioViagem({
+  valor,
+  onChange,
+  soEmAndamento = true,
+  rotuloNavio = "Navio",
+  rotuloViagem = "Viagem",
+  onNavio,
+  navioInicial = null,
+  todasAsViagens = false,
+}: Props) {
   const [navios, setNavios] = useState<NavioLista[]>([]);
   const [viagens, setViagens] = useState<ViagemResumo[]>([]);
-  const [navioId, setNavioId] = useState<number | null>(null);
+  const [navioId, setNavioId] = useState<number | null>(navioInicial);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
@@ -40,8 +55,10 @@ export default function SeletorNavioViagem({ valor, onChange, soEmAndamento = tr
   }, [navioId, soEmAndamento]);
 
   function escolherNavio(texto: string) {
-    setNavioId(texto ? Number(texto) : null);
+    const id = texto ? Number(texto) : null;
+    setNavioId(id);
     onChange(null);
+    onNavio?.(id === null ? null : (navios.find((n) => n.id === id) ?? null));
   }
 
   return (
@@ -54,7 +71,7 @@ export default function SeletorNavioViagem({ valor, onChange, soEmAndamento = tr
       <label className="campo">
         {rotuloNavio}
         <select value={navioId ?? ""} onChange={(e) => escolherNavio(e.target.value)}>
-          <option value="">Escolha o navio</option>
+          <option value="">{todasAsViagens ? "Todos os navios" : "Escolha o navio"}</option>
           {navios.map((n) => (
             <option key={n.id} value={n.id}>
               {n.nome}
@@ -69,7 +86,7 @@ export default function SeletorNavioViagem({ valor, onChange, soEmAndamento = tr
           disabled={navioId === null}
           onChange={(e) => onChange(viagens.find((v) => v.id === Number(e.target.value)) ?? null)}
         >
-          <option value="">{navioId === null ? "Escolha o navio antes" : viagens.length ? "Escolha a viagem" : "Nenhuma viagem"}</option>
+          <option value="">{navioId === null ? "Escolha o navio antes" : viagens.length ? (todasAsViagens ? "Todas as viagens" : "Escolha a viagem") : "Nenhuma viagem"}</option>
           {viagens.map((v) => (
             <option key={v.id} value={v.id}>
               {v.viagem}

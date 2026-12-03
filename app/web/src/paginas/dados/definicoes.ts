@@ -22,8 +22,11 @@ export interface Coluna {
 export interface Filtro {
   chave: string; // nome do parâmetro na API
   rotulo: string;
-  tipo: "data" | "texto" | "numero" | "opcoes";
+  tipo: "data" | "texto" | "numero" | "opcoes" | "navio" | "oculto";
   opcoes?: string[];
+  /** "navio": o seletor Navio + Viagem (N12) grava navio_id, viagem_id e os dois nomes (só para a etiqueta), que ficam no endereço */
+  rotuloDe?: string; // chave que guarda o texto a mostrar na etiqueta (ex.: navio_nome)
+  junto?: string[]; // chaves que saem junto quando esta etiqueta é tirada
   rotulos?: Record<string, string>; // valor → texto na tela (ex.: "true" → "Sim")
   dica?: string;
 }
@@ -351,6 +354,8 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
       { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "navio_id", rotulo: "Navio", tipo: "navio", rotuloDe: "navio_nome", junto: ["navio_nome", "viagem_id", "viagem_nome"] },
+      { chave: "viagem_id", rotulo: "Viagem", tipo: "oculto", rotuloDe: "viagem_nome", junto: ["viagem_nome"] },
     ],
   },
   {
@@ -385,6 +390,8 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
       { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "navio_id", rotulo: "Navio", tipo: "navio", rotuloDe: "navio_nome", junto: ["navio_nome", "viagem_id", "viagem_nome"] },
+      { chave: "viagem_id", rotulo: "Viagem", tipo: "oculto", rotuloDe: "viagem_nome", junto: ["viagem_nome"] },
     ],
   },
   {
