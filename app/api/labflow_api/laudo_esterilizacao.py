@@ -36,6 +36,13 @@ def rotulo_do_ciclo(ciclo: str, dia: date) -> str:
     return f"A{m.group(1)}/{ano}"
 
 
+def chave_sql(coluna: str) -> str:
+    """O ciclo normalizado no SQL (só o número): "A1092/26", "A 1092/26" e "1092" caem na mesma linha do laudo."""
+    return (
+        f"regexp_replace(lower(trim({coluna})), '^a?[[:space:]]*([0-9]{{1,6}})([[:space:]]*/[[:space:]]*([0-9]{{2}}|[0-9]{{4}}))?$', '\\1')"
+    )
+
+
 CAPACIDADE = 35  # linhas por página do laudo
 NOME_DO_MODELO = "laudo-esterilizacao"
 
@@ -68,7 +75,7 @@ FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e
 LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
 WHERE e.laudo_id = %s AND e.excluida_em IS NULL
 GROUP BY e.dia, lower(trim(e.ciclo)) ORDER BY min(e.feita_em), e.dia
-"""
+""".replace("lower(trim(e.ciclo))", chave_sql("e.ciclo"))
 
 
 def linhas_da_pagina(con: psycopg.Connection, laudo_id: int) -> list[dict]:
@@ -94,7 +101,7 @@ def atribuir_pagina(con: psycopg.Connection, dia: date, ciclo: str) -> int:
         SELECT e.laudo_id FROM app.esterilizacoes e JOIN app.laudos_esterilizacao l ON l.id = e.laudo_id
         WHERE e.excluida_em IS NULL AND e.dia = %s AND lower(trim(e.ciclo)) = lower(trim(%s)) AND l.impresso_em IS NULL
         ORDER BY e.id LIMIT 1
-        """,
+        """.replace("lower(trim(e.ciclo)) = lower(trim(%s))", chave_sql("e.ciclo") + " = " + chave_sql("%s")),
         (dia, ciclo),
     ).fetchone()
     if existente:
@@ -109,7 +116,7 @@ def atribuir_pagina(con: psycopg.Connection, dia: date, ciclo: str) -> int:
             ) x
         ) < %s
         ORDER BY l.id LIMIT 1
-        """,
+        """.replace("lower(trim(e.ciclo))", chave_sql("e.ciclo")),
         (CAPACIDADE,),
     ).fetchone()
     if com_vaga:

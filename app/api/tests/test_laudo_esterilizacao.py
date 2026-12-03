@@ -178,3 +178,13 @@ def test_rotulo_do_ciclo_usa_o_ano_da_data_do_ciclo():
     assert laudo_esterilizacao.rotulo_do_ciclo("1092", date(2027, 1, 5)) == "A1092/27"
     assert laudo_esterilizacao.rotulo_do_ciclo("A1092/26", date(2027, 1, 5)) == "A1092/26"
     assert laudo_esterilizacao.rotulo_do_ciclo("Texto livre", date(2026, 1, 5)) == "Texto livre"
+
+
+def test_ciclo_antigo_e_novo_do_mesmo_dia_viram_a_mesma_linha_do_laudo(cliente, logado, agora, conexao):
+    logado()
+    registrar(cliente, "5", "Meio")
+    conexao.execute("UPDATE app.esterilizacoes SET ciclo = 'A 1092/26'")
+    registrar(cliente, "1092", "Frasco")
+    paginas = cliente.get("/esterilizacao/laudos").json()["paginas"]
+    assert len(paginas) == 1 and paginas[0]["linhas"] == 1
+    assert "Meio de cultura / Frascos" in texto_do_pdf(cliente, paginas[0]["id"])

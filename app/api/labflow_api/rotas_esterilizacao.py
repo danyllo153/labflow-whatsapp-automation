@@ -210,8 +210,8 @@ def eficiencia(
         """
         UPDATE app.esterilizacoes
            SET eficiente = %s, antes = %s, corrigida_por = %s, corrigida_em = clock_timestamp(), motivo_correcao = %s
-         WHERE excluida_em IS NULL AND dia = %s AND lower(trim(ciclo)) = lower(trim(%s)) AND eficiente <> %s
-        """,
+         WHERE excluida_em IS NULL AND dia = %s AND @A@ = @B@ AND eficiente <> %s
+        """.replace("@A@", laudo_esterilizacao.chave_sql("ciclo")).replace("@B@", laudo_esterilizacao.chave_sql("%s")),
         (
             pedido.eficiente, f"Eficiente: {'Não' if pedido.eficiente else 'Sim'}", pessoa.usuario_id,
             motivo or "Eficiente confirmado (Sim)", dia, ciclo, pedido.eficiente,

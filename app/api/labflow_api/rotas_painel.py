@@ -217,7 +217,7 @@ def folhas(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.C
             SELECT (SELECT count(*) FROM (SELECT 1 FROM app.esterilizacoes e WHERE e.laudo_id = l.id AND e.excluida_em IS NULL
                                           GROUP BY e.dia, lower(trim(e.ciclo))) x)
             FROM app.laudos_esterilizacao l WHERE l.impresso_em IS NULL ORDER BY l.id
-            """
+            """.replace("lower(trim(e.ciclo))", laudo_esterilizacao.chave_sql("e.ciclo"))
         )
     ]
     if (folha := _resumo("esterilizacao", "Ciclos de esterilização", esterilizacao, laudo_esterilizacao.CAPACIDADE)) is not None:
