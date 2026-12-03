@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from labflow_api import importar_resultados as base
@@ -140,11 +140,48 @@ def _datas_em_ordem(d: DesvioIn) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O Fim não pode ser antes do Início.")
 
 
+def _parecido(texto: str) -> str:
+    """O que a pessoa digitou vira "contém" (ILIKE); % e _ valem como letra."""
+    return "%" + texto.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 @roteador.get("", response_model=Lista)
-def listar(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)) -> Lista:
-    """Os rascunhos (o mais mexido primeiro) e os 200 últimos finalizados."""
+def listar(
+    navio: str = Query(default="", max_length=60),
+    analise: str = Query(default="", max_length=60),
+    recebimento: str = Query(default="", max_length=60),
+    de: date | None = None,
+    ate: date | None = None,
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> Lista:
+    """Os rascunhos (o mais mexido primeiro) e os 200 últimos finalizados.
+
+    Filtros (só dos finalizados, para a aba Laudo; tudo por parâmetro, juntos valem "e"):
+    navio = TQ Navio ou Local da ocorrência; analise = campo Análises; recebimento = Local da ocorrência (a folha não tem campo
+    próprio de recebimento x embarque: o tipo vem escrito no Local); de/ate = Início da análise (sem Início, o dia em que finalizou)."""
+    filtro: dict = {}
+    onde = ["d.situacao = 'finalizado'"]
+    if navio.strip():
+        onde.append("(d.tq_navio ILIKE %(navio)s OR d.local_ocorrencia ILIKE %(navio)s)")
+        filtro["navio"] = _parecido(navio)
+    if analise.strip():
+        onde.append("d.analises ILIKE %(analise)s")
+        filtro["analise"] = _parecido(analise)
+    if recebimento.strip():
+        onde.append("d.local_ocorrencia ILIKE %(recebimento)s")
+        filtro["recebimento"] = _parecido(recebimento)
+    dia = "coalesce(d.inicio, (d.finalizado_em AT TIME ZONE 'America/Sao_Paulo')::date)"
+    if de is not None:
+        onde.append(f"{dia} >= %(de)s")
+        filtro["de"] = de
+    if ate is not None:
+        onde.append(f"{dia} <= %(ate)s")
+        filtro["ate"] = ate
     abertos = con.execute(f"SELECT {COLUNAS} {DE} WHERE d.situacao = 'em_analise' ORDER BY d.atualizado_em DESC, d.id DESC LIMIT 200").fetchall()  # noqa: S608
-    prontos = con.execute(f"SELECT {COLUNAS} {DE} WHERE d.situacao = 'finalizado' ORDER BY d.finalizado_em DESC, d.id DESC LIMIT 200").fetchall()  # noqa: S608
+    prontos = con.execute(  # noqa: S608
+        f"SELECT {COLUNAS} {DE} WHERE {' AND '.join(onde)} ORDER BY d.finalizado_em DESC, d.id DESC LIMIT 200", filtro
+    ).fetchall()
     total = con.execute("SELECT count(*) FROM app.desvios_em_analise WHERE situacao = 'finalizado'").fetchone()[0]
     return Lista(em_analise=[_desvio(r) for r in abertos], finalizados=[_desvio(r) for r in prontos], total_finalizados=total)
 

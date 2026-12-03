@@ -1,13 +1,40 @@
-/* Desvio em análise (03/12): formulário em grade, rótulo em cima, topos alinhados; campos curtos de largura igual (4 colunas iguais). Só PC. */
-:root .conteudo .form-desvio .linha-formulario.grade-desvio {
-  grid-template-columns: repeat(4, minmax(150px, 1fr));
+/* Desvio em análise e filtros dos desvios (03/12): grade regular de 4 colunas iguais, rótulo SEMPRE em cima da caixa, mesma altura por
+   linha; as três caixas grandes ocupam a largura toda da grade. Só PC (2560, 1920, 1366). Logo, ícones e cores não mudam. */
+:root .conteudo .form-desvio .grade-desvio {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 16px;
   align-items: start;
-  max-width: 980px;
+  max-width: 1040px;
+  margin: 12px 0;
 }
-:root .conteudo .form-desvio .grade-desvio > .campo { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; }
-:root .conteudo .form-desvio .grade-desvio > .campo-2 { grid-column: span 2; }
+:root .conteudo .form-desvio .grade-desvio > .campo {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+:root .conteudo .form-desvio .grade-desvio > .campo > label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 :root .conteudo .form-desvio .grade-desvio > .campo > input,
 :root .conteudo .form-desvio .grade-desvio > .campo > select,
-:root .conteudo .form-desvio .grade-desvio > .campo > .campo-data { width: 100%; box-sizing: border-box; }
-:root .conteudo .form-desvio .textos-desvio { display: grid; gap: 12px; max-width: 980px; margin: 12px 0; }
-:root .conteudo .form-desvio .textos-desvio textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+:root .conteudo .form-desvio .grade-desvio > .campo > textarea,
+:root .conteudo .form-desvio .grade-desvio > .campo > .campo-data { width: 100%; max-width: none; box-sizing: border-box; margin: 0; }
+:root .conteudo .form-desvio .grade-desvio > .campo-cheio { grid-column: 1 / -1; }
+:root .conteudo .form-desvio .grade-desvio > .campo-cheio > textarea { resize: vertical; display: block; }
+:root .conteudo .form-desvio .botoes-lado { max-width: 1040px; justify-content: flex-start; align-items: center; margin-top: 12px; }
+
+:root .conteudo .filtros-desvio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  max-width: 1040px;
+  margin: 12px 0;
+}
+:root .conteudo .filtros-desvio > .campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+:root .conteudo .filtros-desvio > .campo > label { margin: 0; }
+:root .conteudo .filtros-desvio > .campo > input,
+:root .conteudo .filtros-desvio > .campo > .campo-data { width: 100%; max-width: none; box-sizing: border-box; margin: 0; }
+:root .conteudo .filtros-desvio .filtros-desvio-botao { display: flex; align-items: flex-end; }

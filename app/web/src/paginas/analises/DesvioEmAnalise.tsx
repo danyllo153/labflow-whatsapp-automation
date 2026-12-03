@@ -5,6 +5,7 @@ import { CampoData } from "../../componentes/CampoData";
 import { usePessoasAtivas } from "../../componentes/QuemFez";
 import { useSessao } from "../../sessao";
 import { CaixaDeConfirmar, mensagem, Recados, useLista } from "./comum";
+import FiltrosDeDesvio, { consultaDosFiltros, haFiltro, SEM_FILTROS, type Filtros } from "./FiltrosDeDesvio";
 import { ModeloDoLaudo } from "./HistoricoDeDesvios";
 
 /**
@@ -164,45 +165,45 @@ export default function DesvioEmAnalise() {
         <form className="cartao form-desvio" aria-label="Desvio em análise" onSubmit={(e) => e.preventDefault()}>
           <h2>{editando === null ? "Novo desvio em análise" : `Editando o desvio nº ${editando}`}</h2>
           <p className="texto-secundario">Os campos na ordem da folha. Salve como rascunho e volte quando quiser; finalize quando tiver a Conclusão.</p>
-          <div className="linha-formulario grade-desvio">
-            <label className="campo campo-2">
-              Local da ocorrência
-              <input type="text" maxLength={60} value={folha.local_ocorrencia} onChange={(e) => campo("local_ocorrencia", e.target.value)} />
-            </label>
-            <label className="campo">
-              Load / Batch
-              <input type="text" maxLength={30} value={folha.load_batch} onChange={(e) => campo("load_batch", e.target.value)} />
-            </label>
-            <label className="campo">
-              Lote
-              <input type="text" maxLength={20} value={folha.lote} onChange={(e) => campo("lote", e.target.value)} />
-            </label>
-            <label className="campo">
-              Fábrica
-              <input type="text" maxLength={40} value={folha.fabrica} onChange={(e) => campo("fabrica", e.target.value)} />
-            </label>
-            <label className="campo">
-              TQ TMG
-              <input type="text" maxLength={40} value={folha.tq_tmg} onChange={(e) => campo("tq_tmg", e.target.value)} />
-            </label>
-            <label className="campo">
-              TQ Navio
-              <input type="text" maxLength={60} value={folha.tq_navio} onChange={(e) => campo("tq_navio", e.target.value)} />
-            </label>
-            <label className="campo">
-              Analista
-              <select value={folha.analista_id ?? eu ?? ""} onChange={(e) => campo("analista_id", Number(e.target.value))}>
+          <div className="grade-desvio">
+            <div className="campo">
+              <label htmlFor="desvio-local">Local da ocorrência</label>
+              <input id="desvio-local" type="text" maxLength={60} value={folha.local_ocorrencia} onChange={(e) => campo("local_ocorrencia", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-load">Load / Batch</label>
+              <input id="desvio-load" type="text" maxLength={30} value={folha.load_batch} onChange={(e) => campo("load_batch", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-lote">Lote</label>
+              <input id="desvio-lote" type="text" maxLength={20} value={folha.lote} onChange={(e) => campo("lote", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-fabrica">Fábrica</label>
+              <input id="desvio-fabrica" type="text" maxLength={40} value={folha.fabrica} onChange={(e) => campo("fabrica", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-tmg">TQ TMG</label>
+              <input id="desvio-tmg" type="text" maxLength={40} value={folha.tq_tmg} onChange={(e) => campo("tq_tmg", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-navio">TQ Navio</label>
+              <input id="desvio-navio" type="text" maxLength={60} value={folha.tq_navio} onChange={(e) => campo("tq_navio", e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-analista">Analista</label>
+              <select id="desvio-analista" value={folha.analista_id ?? eu ?? ""} onChange={(e) => campo("analista_id", Number(e.target.value))}>
                 {pessoas.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nome}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="campo campo-2">
-              Análises
-              <input type="text" maxLength={200} value={folha.analises} onChange={(e) => campo("analises", e.target.value)} />
-            </label>
+            </div>
+            <div className="campo">
+              <label htmlFor="desvio-analises">Análises</label>
+              <input id="desvio-analises" type="text" maxLength={200} value={folha.analises} onChange={(e) => campo("analises", e.target.value)} />
+            </div>
             <div className="campo">
               <label htmlFor="desvio-inicio">Início (início da análise)</label>
               <CampoData id="desvio-inicio" value={folha.inicio} onChange={(e) => campo("inicio", e.target.value)} />
@@ -211,20 +212,18 @@ export default function DesvioEmAnalise() {
               <label htmlFor="desvio-fim">Fim (prazo final da análise)</label>
               <CampoData id="desvio-fim" value={folha.fim} min={folha.inicio || undefined} onChange={(e) => campo("fim", e.target.value)} />
             </div>
-          </div>
-          <div className="textos-desvio">
-            <label className="campo">
-              Ocorrência (resumo)
-              <textarea rows={5} maxLength={4000} value={folha.ocorrencia} onChange={(e) => campo("ocorrencia", e.target.value)} />
-            </label>
-            <label className="campo">
-              Planejamento (o que será feito)
-              <textarea rows={7} maxLength={4000} value={folha.planejamento} onChange={(e) => campo("planejamento", e.target.value)} />
-            </label>
-            <label className="campo">
-              Conclusão
-              <textarea rows={5} maxLength={4000} value={folha.conclusao} onChange={(e) => campo("conclusao", e.target.value)} />
-            </label>
+            <div className="campo campo-cheio">
+              <label htmlFor="desvio-ocorrencia">Ocorrência (resumo)</label>
+              <textarea id="desvio-ocorrencia" rows={5} maxLength={4000} value={folha.ocorrencia} onChange={(e) => campo("ocorrencia", e.target.value)} />
+            </div>
+            <div className="campo campo-cheio">
+              <label htmlFor="desvio-planejamento">Planejamento (o que será feito)</label>
+              <textarea id="desvio-planejamento" rows={7} maxLength={4000} value={folha.planejamento} onChange={(e) => campo("planejamento", e.target.value)} />
+            </div>
+            <div className="campo campo-cheio">
+              <label htmlFor="desvio-conclusao">Conclusão</label>
+              <textarea id="desvio-conclusao" rows={5} maxLength={4000} value={folha.conclusao} onChange={(e) => campo("conclusao", e.target.value)} />
+            </div>
           </div>
           <div className="botoes-lado">
             <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => void salvarRascunho()}>
@@ -302,7 +301,8 @@ export default function DesvioEmAnalise() {
 export function LaudosDeDesvioEmAnalise() {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("ver_paginas");
-  const lista = useLista<ListaDeDesvios>(BASE_ANALISE);
+  const [filtros, setFiltros] = useState<Filtros>(SEM_FILTROS);
+  const lista = useLista<ListaDeDesvios>(`${BASE_ANALISE}${consultaDosFiltros(filtros, ["navio", "analise", "recebimento", "de", "ate"])}`);
   const d = lista.dados;
   return (
     <>
@@ -312,9 +312,12 @@ export function LaudosDeDesvioEmAnalise() {
           Um laudo por desvio finalizado, no layout da folha: título DESVIO EM ANÁLISE, os campos na ordem da folha e as caixas de Ocorrência, Planejamento e
           Conclusão. O cabeçalho vem do modelo em PDF enviado pelo laboratório.
         </p>
+        <FiltrosDeDesvio prefixo="laudo" valores={filtros} aoMudar={setFiltros} />
         {lista.erro && <p className="mensagem-erro">{lista.erro}</p>}
         {!d && !lista.erro && <p className="carregando">Carregando...</p>}
-        {d && d.finalizados.length === 0 && <p className="texto-secundario">Nenhum desvio finalizado ainda.</p>}
+        {d && d.finalizados.length === 0 && (
+          <p className="texto-secundario">{haFiltro(filtros) ? "Nenhum laudo com esses filtros." : "Nenhum desvio finalizado ainda."}</p>
+        )}
         {d && d.finalizados.length > 0 && (
           <div className="tabela-rolagem">
             <table className="tabela-dados">

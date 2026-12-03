@@ -128,6 +128,27 @@ describe("Desvios: aba Desvio em análise", () => {
     expect(link).toHaveAttribute("href", expect.stringMatching(/^\/paginas\/desvios-analise\/\d+\/pdf$/));
   });
 
+  it("aba Laudo: filtros por navio, análise, recebimento e período vão como parâmetros e o Limpar filtros volta tudo", async () => {
+    const chamadas = abrir(ANALISTA, "/analises/desvios?aba=laudo", [folha(5, { situacao: "finalizado", finalizado_em: "03/12/2026 09:00", conclusao: "Ok" })]);
+    await screen.findByRole("link", { name: /Laudo do desvio NAVIO TESTE/ });
+    const filtros = screen.getByRole("form", { name: "Filtros dos desvios" });
+    const limpar = within(filtros).getByRole("button", { name: "Limpar filtros" });
+    expect(limpar).toBeDisabled();
+    await userEvent.type(within(filtros).getByLabelText("Navio"), "3S");
+    await userEvent.type(within(filtros).getByLabelText("Análise"), "C.T");
+    await userEvent.type(within(filtros).getByLabelText("Recebimento"), "Embarque");
+    await userEvent.type(within(filtros).getByLabelText("Data de"), "01112026");
+    await userEvent.type(within(filtros).getByLabelText("Data até"), "30112026");
+    await vi.waitFor(() => {
+      const u = chamadas.filter((c) => c.metodo === "GET" && c.url.startsWith("/paginas/desvios-analise?")).slice(-1)[0]?.url ?? "";
+      const q = new URLSearchParams(u.split("?")[1]);
+      expect(Object.fromEntries(q)).toEqual({ navio: "3S", analise: "C.T", recebimento: "Embarque", de: "2026-11-01", ate: "2026-11-30" });
+    });
+    await userEvent.click(limpar);
+    expect(within(filtros).getByLabelText("Navio")).toHaveValue("");
+    await vi.waitFor(() => expect(chamadas.filter((c) => c.metodo === "GET").slice(-1)[0]?.url).toBe("/paginas/desvios-analise"));
+  });
+
   it("liberado para todos: até o Consultor vê o formulário e o botão Finalizar", async () => {
     abrir(CONSULTOR);
     const form = await screen.findByRole("form", { name: "Desvio em análise" });
