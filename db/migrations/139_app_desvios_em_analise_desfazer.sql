@@ -10,6 +10,8 @@ DELETE FROM app.importacoes_desvios i WHERE EXISTS (
 );
 DELETE FROM app.desvios_importados WHERE fonte = 'Desvio em análise';
 
+DROP TRIGGER IF EXISTS desvios_em_analise_travar ON app.desvios_em_analise;
+DROP FUNCTION IF EXISTS app.desvios_em_analise_travar();
 DROP TABLE IF EXISTS app.desvios_em_analise;
 
 DO $$

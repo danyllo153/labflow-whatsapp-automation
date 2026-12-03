@@ -255,3 +255,38 @@ def test_migration_139_check_finalizado_exige_conclusao_e_fim(conexao):
     uid = conexao.execute("INSERT INTO usuarios (telefone, nome, cargo) VALUES ('5500000013902', 'Teste 139', 'Analista') RETURNING id").fetchone()[0]
     with pytest.raises(Exception, match="check"), conexao.transaction():
         conexao.execute("INSERT INTO app.desvios_em_analise (analista_id, criado_por, situacao) VALUES (%s, %s, 'finalizado')", (uid, uid))
+
+
+def _usuario_139(conexao, n: int) -> int:
+    return conexao.execute(
+        "INSERT INTO usuarios (telefone, nome, cargo) VALUES (%s, 'Teste 139', 'Analista') RETURNING id", (f"55000001391{n:02d}",)
+    ).fetchone()[0]
+
+
+def test_migration_139_insert_ja_finalizado_falha(conexao):
+    uid = _usuario_139(conexao, 1)
+    with pytest.raises(Exception, match="nasce"), conexao.transaction():
+        conexao.execute(
+            "INSERT INTO app.desvios_em_analise (analista_id, criado_por, situacao, conclusao, fim, finalizado_em) "
+            "VALUES (%s, %s, 'finalizado', 'x', CURRENT_DATE, now())", (uid, uid)
+        )
+
+
+def test_migration_139_update_em_finalizado_falha_e_finalizar_pela_via_normal_funciona(conexao):
+    uid = _usuario_139(conexao, 2)
+    id_ = conexao.execute("INSERT INTO app.desvios_em_analise (analista_id, criado_por) VALUES (%s, %s) RETURNING id", (uid, uid)).fetchone()[0]
+    conexao.execute("UPDATE app.desvios_em_analise SET ocorrencia = 'ainda edita' WHERE id = %s", (id_,))  # rascunho: pode
+    conexao.execute(
+        "UPDATE app.desvios_em_analise SET situacao = 'finalizado', conclusao = 'ok', fim = CURRENT_DATE, finalizado_em = now() WHERE id = %s", (id_,)
+    )  # em_analise -> finalizado: pode
+    for sql in ("UPDATE app.desvios_em_analise SET ocorrencia = 'mudou' WHERE id = %s",
+                "UPDATE app.desvios_em_analise SET situacao = 'em_analise' WHERE id = %s",
+                "UPDATE app.desvios_em_analise SET conclusao = 'outra' WHERE id = %s"):
+        with pytest.raises(Exception, match="já foi finalizado"), conexao.transaction():
+            conexao.execute(sql, (id_,))
+    assert conexao.execute("SELECT ocorrencia, situacao FROM app.desvios_em_analise WHERE id = %s", (id_,)).fetchone() == ("ainda edita", "finalizado")
+
+
+def test_migration_139_desfazer_tira_o_gatilho_e_a_funcao(conexao):
+    conexao.execute(_sql("139_app_desvios_em_analise_desfazer.sql"))
+    assert conexao.execute("SELECT to_regprocedure('app.desvios_em_analise_travar()') IS NULL").fetchone()[0]

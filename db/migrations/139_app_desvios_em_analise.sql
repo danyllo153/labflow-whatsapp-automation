@@ -57,6 +57,26 @@ GRANT UPDATE (local_ocorrencia, load_batch, lote, fabrica, tq_tmg, tq_navio, ana
     ON app.desvios_em_analise TO labflow_app_web;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO labflow_app_web;
 
+-- Finalizado não muda mais, nem por SQL direto: o INSERT só cria 'em_analise' e nenhum UPDATE passa quando a linha já está 'finalizado'.
+-- A finalização da API (UPDATE de em_analise para finalizado, na mesma transação) continua valendo.
+CREATE OR REPLACE FUNCTION app.desvios_em_analise_travar() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.situacao <> 'em_analise' THEN
+            RAISE EXCEPTION 'Um desvio em análise nasce "em_analise"; só se finaliza depois, pela finalização.' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.situacao = 'finalizado' THEN
+        RAISE EXCEPTION 'Esse desvio já foi finalizado e não pode mais ser alterado.' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$f$;
+DROP TRIGGER IF EXISTS desvios_em_analise_travar ON app.desvios_em_analise;
+CREATE TRIGGER desvios_em_analise_travar BEFORE INSERT OR UPDATE ON app.desvios_em_analise
+    FOR EACH ROW EXECUTE FUNCTION app.desvios_em_analise_travar();
+
 -- a terceira origem do histórico (o CHECK da 126 aceitava só as duas abas da planilha)
 DO $$
 DECLARE nome text;
