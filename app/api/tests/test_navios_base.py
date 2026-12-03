@@ -120,7 +120,7 @@ def test_tt_ligacao_e_rls(conexao):
     col = conexao.execute("INSERT INTO coletas (origem, tanque, data_coleta) VALUES ('terra', '36', '2026-01-01') RETURNING id").fetchone()[0]
     conexao.execute("INSERT INTO app.navio_tt_ligacoes (revisao_tanque_id, coleta_id, ligado_por) VALUES (%s, %s, %s)", (t, col, quem))
     assert _erro(conexao, "INSERT INTO app.navio_tt_ligacoes (revisao_tanque_id, coleta_id, ligado_por) VALUES (%s, %s, %s)", (t, col, quem))
-    assert _erro(conexao, "INSERT INTO app.navio_revisao_tanques (revisao_id, tq_navio, loads) VALUES (%s, '3P', '{1,2,3}')", (r,))  # no máximo 2 loads
+    assert _erro(conexao, "INSERT INTO app.navio_revisao_tanques (revisao_id, tq_navio, loads) VALUES (%s, '3P', '{1,2,3,4}')", (r,))  # no máximo 3 loads (migration 134)
     # RLS ligada e sem política aberta
     for tabela in ("navios_nossos", "navio_nomes", "navio_viagens", "navio_revisoes", "navio_revisao_tanques", "navio_amostras", "navio_tt_ligacoes"):
         assert conexao.execute("SELECT relrowsecurity FROM pg_class WHERE oid = ('app.' || %s)::regclass", (tabela,)).fetchone()[0], tabela

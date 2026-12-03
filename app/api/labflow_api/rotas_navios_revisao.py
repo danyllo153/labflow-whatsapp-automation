@@ -1,6 +1,6 @@
-"""Navios (N06 e N07, sem migration nova): viagens, revisoes, montagem das amostras, pagina do navio e planta.
+"""Navios (N06, N07 e N15; migration 134): viagens, revisoes, montagem das amostras, pagina do navio e planta.
 
-Pedido do Danyllo (02/12/2026). Tabelas das migrations 130, 131 e 133. Tudo liberado para todos: ler = `ver_paginas`,
+Pedido do Danyllo (02/12/2026). Tabelas das migrations 130, 131, 133 e 134. Tudo liberado para todos: ler = `ver_paginas`,
 escrever = `registrar_coleta` (na Lite todos valem como Admin).
 
 - Ler a revisao (PDF/.docx/texto) e montar as amostras NAO grava nada ("previa"). Criar o navio e nova revisao gravam tudo numa
