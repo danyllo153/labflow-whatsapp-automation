@@ -7,6 +7,18 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva 03/12 (pedidos do lab, Microbiologia App, Lite)
+- [x] Embarque pela revisão do navio, planta, botão Voltar e cores de destino (PRs #444 a #449)
+- [x] Desvios: aba "Desvio em análise" e drops para Em repetição (migration 139)
+- [x] Apelidos de fábrica na importação (migration 140)
+- [x] Navios: sobrescrever e excluir revisão (migration 141)
+- [x] Contra-amostras: descartar em lote (migration 142)
+- [x] Tanquinhos e Bombas: cores de alerta e ação no app e no Excel
+- [ ] O dono testa o final17 no lab (substitui o final14 da leva 02/12)
+- [ ] Compostas do embarque: pular tanques de destino sem análise
+- [ ] Rodar de novo com banco o `test_caixas_embarque.py` (ajustado para o app sem níveis)
+- [ ] Opcional: registrar quem remove um apelido de fábrica
+
 ### Leva 02/12 (pedidos do lab, Microbiologia App)
 - [x] P01 a P36 da leva 02/12 no ar (PRs #413 a #442; migrations 120 a 138; final14 testado sem perda)
 - [ ] Danyllo testa o final14 no lab e atualiza o PC (pacote no OneDrive, fora do Git); depois apaga os `.bat`/`.vbs` antigos (com o dono)

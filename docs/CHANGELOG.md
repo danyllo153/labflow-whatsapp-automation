@@ -13,6 +13,11 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Adicionado
+- **Embarque e navios (03/12, PRs #444 a #449):** Registrar pela revisão do navio (Linha e Fase, tanques, amostras A1 a A5, "Digitar à mão"); planta com grade simétrica e quadros no formato da revisão; sobrescrever revisão e "Excluir revisão" (migration 141)
+- **Desvios (03/12, migration 139):** aba "Desvio em análise" (rascunho; Finalizar vai para Laudo e Histórico); desvios dos drops vão para Em repetição
+- **Apelidos de fábrica (03/12, migration 140):** guardados no banco e tela "Apelidos de fábrica" na importação de planilhas
+- **Arquivo (03/12, migration 142):** descarte de contra-amostras em lote ("Descartar e liberar")
+- **Telas (03/12):** botão "← Voltar" nas páginas internas; formulários alinhados
 - **Navios (02/12 e 03/12, PRs #413 a #442):** cadastro e revisão por arquivo com leitor; montagem de amostras por destino; Destinos; aba Navios; página do navio (Planta, Revisões, Anexos); coleta por botões; tanque terra prévia/definitivo; embarque Fase/Linha 1 a 9; compostas sugeridas; água dos navios; filtros TAB/Coli; contra amostra automática
 - **Laudos (02/12 e 03/12, PRs #413 a #442):** Coliformes, água, meios e contra amostra; CIPs; Tanquinhos/Swab e Admin › Limites; Desvios (laudo novo e histórico); Bombas (importar/exportar); Água FQ (pH/CRL); modelos novos de laudo pela tela "Trocar o modelo (PDF)"
 - **Recebimento e usuários (02/12 e 03/12, PRs #413 a #442):** faixas do recebimento; arquivado só à mão; usuários editar e excluir; "quem leu" nas leituras; estufas Painel/Field; NFC desde 2018 e fábricas; e-mail do Relatório do dia pelo Outlook
@@ -61,6 +66,8 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Laudo do Recebimento NFC** (25/10, migration 073 do app): aba **Laudo** no app Recebimento NFC, no mesmo papel e modelo do laudo do Recebimento FCOJ, em folhas próprias: uma linha por lote e tipo, C.T/B.L como lidos na placa e, na Observação, o tipo e a diluição (`past 10¹`, `fresh 10³`).
 
 ### Alterado
+- **Tanquinhos e Bombas (03/12):** amarelo = alerta, vermelho = ação, no app e no Excel exportado
+- **Acesso (03/12):** app sem níveis (tudo liberado para todos); LabFlow só em PC (2560, 1920 e 1366)
 - **Coletas só em Colunas; Desvios sem IT e Vídeo** (28/11, #403)
 - **Varredura de densidade para desktop na Lite** (28/11, #405): levas A a E; estufas em 2 colunas (1 4 / 2 5 / 3 6); Administração recolhível; logo, ícones e bolinhas do menu mantidos
 - **Data inicial da caixa de navio** (PB24, 01/11, migration 109): o pote (1 ano) e o FCOJ (2 anos) contam da data inicial da caixa, que é a última amostra do navio e viagem mais 5 dias e anda junto enquanto chegam amostras; Admin e Analista fixam a data com `caixa 67 começa em 10/11/2026` e voltam com `caixa 67 começa automático`, com sim. A linha da carga inicial mantém a data da planilha. `quais potes posso descartar hoje` passou a seguir esse prazo e a mostrar também os vencidos antes de hoje
@@ -91,6 +98,8 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Ok e Não ok em ícone redondo** (25/10): nas estufas, os botões viraram o círculo verde com visto e o vermelho com X (cheio quando escolhido, contorno cinza quando não); a temperatura do Não ok fica ao lado. Nas Leituras, as marcas de lido e de fora do limite usam os mesmos ícones.
 
 ### Corrigido
+- **Planta do navio (03/12):** loop infinito corrigido
+- **Lista de amostras (03/12):** erro 500 após sobrescrever a revisão corrigido
 - **Lite: abertura travada por PostgreSQL esquecido** (28/11, #402): um PostgreSQL de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min
 - **Pendências herdadas da Lite** (28/11, #398): só entram as de turno anterior que tenham uso
 - **Tema claro mais legível** (28/11, #394 e #397): fonte mais escura e item ativo do menu legível

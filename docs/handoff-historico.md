@@ -1,5 +1,15 @@
 # LabFlow — histórico do handoff
 
+> **03/12/2026 — sessão do APP (nuvem), onde paramos (leva 02/12 do lab fechada; Microbiologia App, só a Lite).** **Na `main` (PRs #413 a #429, #431, #432 e #434 a #442 mesclados; #430 e #433 fechados e substituídos; migrations 120 a 138; nada publicado no servidor):**
+> - **Recebimento e usuários:** faixas do recebimento; arquivado só à mão; usuários editar e excluir; "quem leu" nas leituras; estufas Painel/Field; NFC desde 2018 e fábricas.
+> - **Laudos e telas:** Coliformes, água, meios e contra amostra; CIPs; Tanquinhos/Swab e Admin › Limites; Desvios (laudo novo e histórico); Bombas (importar/exportar); Água FQ (pH/CRL); e-mail do Relatório pelo Outlook; número do ciclo; B.L 72h aos 48h; TAB estriado; drops prévia.
+> - **Navios (N00 a N16):** cadastro; revisão por PDF/Word/texto com leitor; montagem de amostras por destino; Destinos; aba Navios; página do navio (Planta, Revisões, Anexos); coleta por botões; tanque terra prévia/definitivo; embarque Fase/Linha 1 a 9; compostas sugeridas; água dos navios; filtros TAB/Coli; contra amostra automática.
+> - **Migrations e QA:** 120 a 138 na `main`. Atualização testada de 119 para 138 sem perda (contagens iguais); pytest api 1275, lite 112, vitest 510, build ok; PDF e .docx gravam com o nome. **Segurança:** aprovou tudo.
+> - **Pacotes:** final13 (`lite-20261202-2335-266eb1d`) saiu com erro no envio da revisão por arquivo e foi renomeado "NAO INSTALAR". **final14 (`lite-20261203-0127-43b5c29`) é o principal**; traz os modelos novos de laudo (o lab troca pela tela "Trocar o modelo (PDF)").
+> - **Pendente (com o dono):** testar o final14 no lab e atualizar o PC; depois apagar os `.bat`/`.vbs` antigos.
+> - **Pendências de código:** compostas do embarque ainda não pulam os tanques ligados à amostra do embarque; nomes reais de navio em mensagens e testes antigos (leva própria); regras por item (o dono define depois).
+> - **Backlog:** seção "Leva 02/12 (pedidos do lab)" em `docs/backlog.md`. Histórico: `CHANGELOG.md` (02/12 e 03/12).
+
 > **28/11/2026 (noite) — sessão do APP (nuvem), onde paramos (varredura desktop da Lite fechada).** **Na `main` (mesclados com o ok do dono; `main` = `a8544c1`, árvore igual ao commit testado `e99d175`; nada publicado no servidor):**
 > - **#402:** PostgreSQL esquecido de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min.
 > - **#403:** Coletas só em Colunas; Desvios sem IT e Vídeo.
