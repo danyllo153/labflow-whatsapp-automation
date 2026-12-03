@@ -38,6 +38,7 @@ from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_email_relatorio import roteador as roteador_email_relatorio
 from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
+from labflow_api.rotas_navios import roteador as roteador_navios
 from labflow_api.rotas_fluxo_laminar import roteador as roteador_fluxo_laminar
 from labflow_api.rotas_incubacao import roteador as roteador_incubacao
 from labflow_api.rotas_painel import roteador as roteador_painel
@@ -139,5 +140,6 @@ app.include_router(roteador_turno)
 app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)
 app.include_router(roteador_importar_bombas)  # importar o histórico das bombas (127)
 app.include_router(roteador_limites)  # Admin › Limites (124)
+app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_email_relatorio)  # Destinatários e .eml do Relatório do dia (129)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz
