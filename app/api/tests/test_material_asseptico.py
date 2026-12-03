@@ -103,7 +103,7 @@ def test_consultor_ve_mas_nao_preenche(cliente, logado, agora):
 
 def test_esterilizacao_aceita_agua_de_diluicao(cliente, logado, agora):
     logado()
-    r = cliente.post("/esterilizacao", json={"tipo": "Água de diluição", "ciclo": "A1089"})
+    r = cliente.post("/esterilizacao", json={"tipo": "Água de diluição", "ciclo": "1089"})
     assert r.status_code == 201 and r.json()["itens"][0]["tipo"] == "Água de diluição"
 
 

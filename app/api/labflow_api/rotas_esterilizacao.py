@@ -5,6 +5,7 @@ Sem resultado da fita: o ok/não ok sai da nota da autoclave, e a anotação no 
 Corrigir e excluir pedem motivo, e excluir não apaga (fica guardado). A lista é a do turno da pessoa.
 """
 
+import re
 from datetime import date, timedelta
 from typing import Literal
 
@@ -27,6 +28,7 @@ class Item(BaseModel):
     id: int
     tipo: str
     ciclo: str
+    rotulo: str  # como sai no laudo: A1092/26 (calculado na leitura; o dado guardado pode ser só o número ou o texto antigo)
     meio: str | None
     descricao: str | None
     eficiente: bool  # Sim por padrão; Não se a fita ou a nota da autoclave não confirmou
@@ -74,7 +76,7 @@ FROM app.credenciais c JOIN usuarios u ON u.id = c.usuario_id WHERE c.acesso_ati
 def itens_do_turno(con: psycopg.Connection, turno_id: int, dia: date) -> list[Item]:
     return [
         Item(
-            id=i, tipo=t, ciclo=c, meio=m, descricao=d, eficiente=ef, pagina_impressa=imp, quem=q,
+            id=i, tipo=t, ciclo=c, rotulo=laudo_esterilizacao.rotulo_do_ciclo(c, dia), meio=m, descricao=d, eficiente=ef, pagina_impressa=imp, quem=q,
             quando=rotas_turno._hhmm(em), corrigida=corr, motivo_correcao=mot, antes=a,
         )
         for i, t, c, m, d, ef, imp, q, em, corr, mot, a in con.execute(ITENS_SQL, (turno_id, dia))
@@ -109,6 +111,8 @@ def _limpar(r: Registro) -> tuple[str, str, str | None, str | None]:
     ciclo = r.ciclo.strip()
     if not ciclo:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Informe o número do ciclo.")
+    if not re.fullmatch(r"\d{1,6}", ciclo):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Digite só o número do ciclo, com números (até 6 dígitos). Ex.: 1092.")
     meio = (r.meio or "").strip() or None if r.tipo == "Meio" else None
     descricao = (r.descricao or "").strip() or None if r.tipo == "Outro" else None
     if r.tipo == "Outro" and descricao is None:
@@ -151,6 +155,11 @@ def _resumo(tipo: str, ciclo: str, meio: str | None, descricao: str | None) -> s
     return f"{tipo}{f' ({meio})' if meio else ''}{f' ({descricao})' if descricao else ''}, ciclo {ciclo}"
 
 
+def _mesmo_ciclo(guardado: str, digitado: str) -> bool:
+    a, b = laudo_esterilizacao.numero_do_ciclo(guardado), laudo_esterilizacao.numero_do_ciclo(digitado)
+    return a == b if a and b else guardado.strip().lower() == digitado.strip().lower()
+
+
 class CicloExistente(BaseModel):
     tipo: str
     quem: str
@@ -167,14 +176,15 @@ def ciclo_existente(
     _, dia = rotas_atividades._turno_da_pessoa(con, pessoa)
     return [
         CicloExistente(tipo=t, quem=q, quando=rotas_turno._hhmm(em))
-        for t, q, em in con.execute(
+        for t, q, em, c in con.execute(
             """
-            SELECT e.tipo, coalesce(u.nome, c.usuario), e.feita_em FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
+            SELECT e.tipo, coalesce(u.nome, c.usuario), e.feita_em, e.ciclo FROM app.esterilizacoes e JOIN usuarios u ON u.id = coalesce(e.responsavel_id, e.feita_por)
             LEFT JOIN app.credenciais c ON c.usuario_id = coalesce(e.responsavel_id, e.feita_por)
-            WHERE e.excluida_em IS NULL AND e.dia = %s AND lower(trim(e.ciclo)) = lower(trim(%s)) ORDER BY e.feita_em
+            WHERE e.excluida_em IS NULL AND e.dia = %s ORDER BY e.feita_em
             """,
-            (dia, ciclo),
+            (dia,),
         )
+        if _mesmo_ciclo(c, ciclo)
     ]
 
 
@@ -200,8 +210,8 @@ def eficiencia(
         """
         UPDATE app.esterilizacoes
            SET eficiente = %s, antes = %s, corrigida_por = %s, corrigida_em = clock_timestamp(), motivo_correcao = %s
-         WHERE excluida_em IS NULL AND dia = %s AND lower(trim(ciclo)) = lower(trim(%s)) AND eficiente <> %s
-        """,
+         WHERE excluida_em IS NULL AND dia = %s AND @A@ = @B@ AND eficiente <> %s
+        """.replace("@A@", laudo_esterilizacao.chave_sql("ciclo")).replace("@B@", laudo_esterilizacao.chave_sql("%s")),
         (
             pedido.eficiente, f"Eficiente: {'Não' if pedido.eficiente else 'Sim'}", pessoa.usuario_id,
             motivo or "Eficiente confirmado (Sim)", dia, ciclo, pedido.eficiente,

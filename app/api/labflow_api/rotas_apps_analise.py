@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.montagem_navio import TanqueRevisao, sugerir_compostas
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado
 
@@ -482,8 +483,8 @@ def fechar_desvio_drop(
 
 class Embarque(BaseModel):
     navio: str = Field(max_length=40)
-    linha: int = Field(ge=1, le=99)
-    fase: int = Field(ge=1, le=99)
+    linha: int = Field(ge=1, le=9)  # N09: Linha e Fase de 1 a 9 (registro antigo fora disso continua abrindo e leva composta)
+    fase: int = Field(ge=1, le=9)
     load: str = Field(max_length=60)  # "43783" ou vários (102): "43783/43784"
     item: str = Field(max_length=60)  # um por load, na mesma ordem, ou um só para todos
     amostras: str = Field(max_length=200)  # "1-5"
@@ -520,6 +521,36 @@ class CompostasDoEmbarque(BaseModel):
     tab: bool = False
     coliformes: bool = True
     howard: bool = False
+
+
+class CompostasSugeridas(BaseModel):
+    grupos: list[str]  # ["1-5", "6-10"]: faixas de amostras (A1 a A5...)
+    texto: str  # "(1-5)(6-10)", o formato que o campo Compostas aceita
+
+
+@roteador.get("/embarque/compostas-sugeridas", response_model=CompostasSugeridas)
+def compostas_sugeridas(
+    navio: str = Query(max_length=40),
+    linha: int = Query(ge=1, le=99),
+    fase: int = Query(ge=1, le=99),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> CompostasSugeridas:
+    """N10: as amostras do embarque que ainda não estão em composta, em grupos de 5 na ordem (sugestão: a pessoa ajusta e confirma)."""
+    numeros = [
+        n for (n,) in con.execute(
+            """
+            SELECT a.numero FROM embarque_amostras a JOIN embarques e ON e.id = a.embarque_id JOIN navios n ON n.id = e.navio_id
+            WHERE n.nome || ' ' || n.viagem = %s AND e.linha = %s AND e.fase = %s
+              AND NOT EXISTS (SELECT 1 FROM composta_lotes cl WHERE cl.embarque_amostra_id = a.id)
+            ORDER BY a.numero
+            """,
+            (navio.strip(), linha, fase),
+        ).fetchall()
+    ]
+    grupos = [[int(x) for x in g] for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros])]
+    faixas = [_faixas(g) for g in grupos]
+    return CompostasSugeridas(grupos=faixas, texto="".join(f"({f})" for f in faixas))
 
 
 @roteador.post("/embarque/compostas", response_model=Gravacao)

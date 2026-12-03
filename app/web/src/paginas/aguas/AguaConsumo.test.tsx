@@ -56,13 +56,31 @@ describe("Água de consumo (27/10)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Santos semanal" }));
     expect(within(screen.getByRole("form", { name: "Nova coleta da água de consumo" })).getAllByRole("button", { pressed: true })).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Registrar água do navio" }));
-    expect(screen.getByLabelText("Navio e viagem")).toBeInTheDocument();
+    expect(screen.getByLabelText("Navio")).toBeInTheDocument();
     expect(screen.getByText("Histórico dos navios")).toBeInTheDocument();
+  });
+
+  it("água do navio: escolhe navio e viagem na lista e grava o navio_viagem_id", async () => {
+    const api = abrir("/paginas/agua-consumo?unidade=Navio&tipo=mensal", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({
+        status: 200,
+        corpo: [{ id: 9, navio_id: 1, navio: "NAVIO EXEMPLO", navio_ativo: true, viagem: "5", destino: null, situacao: "em andamento", revisao: null, data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
+      }),
+      "POST /aguas/consumo/coletas": () => ({ status: 201, corpo: AGUA }),
+    });
+    const form = await screen.findByRole("form", { name: "Nova coleta da água de consumo" });
+    expect(within(form).getByRole("button", { name: /Salvar/ })).toBeDisabled();
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "9");
+    await userEvent.click(within(form).getByRole("button", { name: /Salvar/ }));
+    expect(await screen.findByText(/Coleta registrada/)).toBeInTheDocument();
+    expect(api.chamadas.find((c) => c.rota === "POST /aguas/consumo/coletas")?.corpo).toMatchObject({ unidade: "Navio", navio_viagem_id: 9 });
   });
 
   it("trocar de aba fica na água do navio (antes voltava para o TMG)", async () => {
     abrir("/paginas/agua-consumo?unidade=Navio&tipo=mensal");
-    expect(await screen.findByLabelText("Navio e viagem")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Navio")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Coletas" }));
     expect(screen.getByRole("button", { name: "Registrar água do navio" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Navios" })).toBeInTheDocument();
