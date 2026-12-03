@@ -182,12 +182,12 @@ def test_cadastro_tem_as_seis_fabricas(conexao):
 
 def test_quadro_lista_as_seis_e_sigla_exata_nao_cai_nele(cliente, logado):
     logado()
-    arq = _nfc([[RECENTE, 95911, "ITA", "FRESH", 1, 120, 10], [RECENTE, 95912, "Colina Teste", "FRESH", 1, 120, 10]])
+    arq = _nfc([[RECENTE, 95911, "ITA", "FRESH", 1, 120, 10], [RECENTE, 95912, "COLXYZ Teste", "FRESH", 1, 120, 10]])
     p = cliente.post(f"{BASE}/nfc/previa", content=arq).json()
     assert set(SEIS) <= set(p["fabricas_cadastro"])
     por = {f["como_veio"]: f for f in p["fabricas_a_conferir"]}
     assert "ITA" not in por  # a sigla exata é do sistema
-    assert por["COLINA TESTE"]["sugestao"] == "COL"  # o nome começa pela sigla: nunca CON
+    assert por["COLXYZ TESTE"]["sugestao"] == "COL"  # o nome começa pela sigla: nunca CON
 
 
 def test_ajuste_dos_importados_aceita_col_e_uch(cliente, logado, conexao):

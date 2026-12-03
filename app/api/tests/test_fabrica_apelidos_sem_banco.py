@@ -77,9 +77,9 @@ def test_desvios_tambem_usam_o_apelido_aprendido():
 
 def test_sugestao_por_inicio_da_sigla_nunca_escolhe_outra():
     cad = {n: n for n in ("AQA", "CON", "COL", "UCH", "ITA", "TMG")}
-    assert lab.sugerir_fabrica("Colina Teste", cad) == "COL"
-    assert lab.sugerir_fabrica("Uchoa Teste", cad) == "UCH"
-    assert lab.sugerir_fabrica("Itapolis Teste", cad) == "ITA"
+    assert lab.sugerir_fabrica("COLXYZ Teste", cad) == "COL"
+    assert lab.sugerir_fabrica("UCHABC Teste", cad) == "UCH"
+    assert lab.sugerir_fabrica("ITAQWE Teste", cad) == "ITA"
     assert lab.sugerir_fabrica("CO Qualquer", cad) is None  # "CO" não é sigla: sem sugestão, a pessoa escolhe
     sem_col = {n: n for n in ("AQA", "CON")}
-    assert lab.sugerir_fabrica("Colina Teste", sem_col) is None  # nunca CON por parecer
+    assert lab.sugerir_fabrica("COLXYZ Teste", sem_col) is None  # nunca CON por parecer
