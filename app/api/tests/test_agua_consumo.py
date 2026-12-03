@@ -46,6 +46,12 @@ def logado(cliente, criar_pessoa):
     return _logar
 
 
+def _viagem(con, nome="NAVIO TESTE 3 II", viagem="123", ativo=True):
+    """Navio e viagem fictícios da lista dos navios (migration 130); devolve o id da viagem."""
+    nid = con.execute("INSERT INTO app.navios_nossos (nome, ativo) VALUES (%s, %s) RETURNING id", (nome, ativo)).fetchone()[0]
+    return con.execute("INSERT INTO app.navio_viagens (navio_id, viagem) VALUES (%s, %s) RETURNING id", (nid, viagem)).fetchone()[0]
+
+
 def _coleta(cliente, **campos):
     corpo = {"unidade": "TMG", "tipo": "mensal", "dia": "2026-10-22", "hora": "08:30", **campos}
     r = cliente.post("/aguas/consumo/coletas", json=corpo)
@@ -92,9 +98,11 @@ def test_semanal_ph_e_cloro_na_hora_e_a_primeira_analise_vai_para_o_cabecalho(cl
     assert cliente.put(url, json={"itens": [{"ordem": 1, "ph": "15"}]}).status_code == 422
 
 
-def test_agua_do_navio_tec_e_coz_e_o_coletor_coleta_mas_nao_lanca(cliente, logado, agora):
+def test_agua_do_navio_tec_e_coz_e_o_coletor_coleta_mas_nao_lanca(cliente, logado, agora, conexao):
     logado("Coletor")
-    c = _coleta(cliente, unidade="Navio", navio="  navio teste 3 ii  - 123 ")
+    vid = _viagem(conexao)
+    c = _coleta(cliente, unidade="Navio", navio_viagem_id=vid)
+    assert conexao.execute("SELECT navio_viagem_id FROM app.coletas_agua_consumo WHERE id = %s", (c["id"],)).fetchone()[0] == vid
     assert c["navio"] == "NAVIO TESTE 3 II - 123" and [r["ponto"] for r in c["resultados"]] == ["TEC", "COZ"]
     assert cliente.post("/aguas/consumo/coletas", json={"unidade": "Navio", "dia": "2026-10-22", "hora": "08:30"}).status_code == 422
     assert cliente.put(f"/aguas/consumo/coletas/{c['id']}/resultados", json={"itens": [{"ordem": 1, "ct": "1"}]}).status_code == 403
@@ -149,15 +157,31 @@ def test_excluir_pede_motivo(cliente, logado, agora):
     assert all(x["id"] != c["id"] for x in r["coletas"])
 
 
-def test_laudos_mensal_por_unidade_navio_por_navio_e_semanal_em_blocos(cliente, logado, agora):
+def test_agua_do_navio_recusa_viagem_inexistente_navio_inativo_e_texto_livre(cliente, logado, agora, conexao):
+    logado()
+    inativo = _viagem(conexao, nome="NAVIO TESTE 9", ativo=False)
+    base = {"unidade": "Navio", "dia": "2026-10-22", "hora": "08:30"}
+    for extra in ({"navio_viagem_id": 999999}, {"navio_viagem_id": inativo}, {"navio": "NAVIO LIVRE - 1"}):
+        assert cliente.post("/aguas/consumo/coletas", json={**base, **extra}).status_code == 422
+    # coleta antiga (só o nome, sem viagem) continua aparecendo e entrando no histórico
+    conexao.execute(
+        """INSERT INTO app.coletas_agua_consumo (unidade, tipo, navio, coletada_em, coletada_por)
+           VALUES ('Navio', 'mensal', 'NAVIO ANTIGO - 7', %s, (SELECT id FROM usuarios LIMIT 1))""",
+        (em(20, 9),),
+    )
+    ver = cliente.get("/aguas/consumo").json()
+    assert "NAVIO ANTIGO - 7" in ver["navios"] and any(c["navio"] == "NAVIO ANTIGO - 7" for c in ver["coletas"])
+
+
+def test_laudos_mensal_por_unidade_navio_por_navio_e_semanal_em_blocos(cliente, logado, agora, conexao):
     logado()
     _coleta(cliente)  # TMG: 8 pontos
     _coleta(cliente, hora="09:00")  # mais 8
     folhas = cliente.get("/laudos/agua-consumo-mensal-TMG").json()["paginas"]
     assert [p["linhas"] for p in folhas] == [16]
     assert cliente.get("/laudos/agua-consumo-mensal-Santos").json()["paginas"] == []
-    _coleta(cliente, unidade="Navio", navio="NAVIO TESTE 3 II - 123")
-    _coleta(cliente, unidade="Navio", navio="NAVIO TESTE 1")
+    _coleta(cliente, unidade="Navio", navio_viagem_id=_viagem(conexao))
+    _coleta(cliente, unidade="Navio", navio_viagem_id=_viagem(conexao, nome="NAVIO TESTE 1", viagem="5"))
     navio = cliente.get("/laudos/agua-consumo-navio").json()["paginas"]
     assert sorted(p["linhas"] for p in navio) == [2, 2]  # uma folha por navio
     for _ in range(3):

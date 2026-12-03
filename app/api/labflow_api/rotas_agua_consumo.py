@@ -301,7 +301,7 @@ def pendencias(con: psycopg.Connection) -> list[tuple[str, str, int, int]]:
 class NovaColeta(BaseModel):
     unidade: Literal["Santos", "TMG", "Navio"]
     tipo: Tipo = "mensal"
-    navio: str = Field(default="", max_length=40)  # "NAVIO TESTE 3 II - 123"
+    navio_viagem_id: int | None = None  # navio + viagem escolhidos na lista dos navios (N11); vale só para unidade "Navio"
     dia: date
     hora: str
     pontos: list[int] = []  # ids dos pontos (vazio: todos os ativos); no navio, a ordem de TEC (1) e COZ (2)
@@ -314,14 +314,22 @@ def coletar(
 ) -> AguaDeConsumo:
     quando = _quando(con, pedido.dia, pedido.hora)
     if pedido.unidade == "Navio":
-        navio = " ".join(pedido.navio.split()).upper()
-        if not navio:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Diga o navio e a viagem (ex.: NAVIO TESTE 3 II - 123).")
+        if pedido.navio_viagem_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha o navio e a viagem.")
+        achou = con.execute(
+            """SELECT n.nome, v.viagem, n.ativo FROM app.navio_viagens v JOIN app.navios_nossos n ON n.id = v.navio_id
+               WHERE v.id = %s""",
+            (pedido.navio_viagem_id,),
+        ).fetchone()
+        if achou is None or not achou[2]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Navio ou viagem não encontrado (ou navio inativo).")
+        navio = f"{achou[0]} - {achou[1]}"  # o mesmo texto de antes ("NAVIO TESTE 3 II - 123"): o laudo e o histórico seguem iguais
         codigos = list(PONTOS_DO_NAVIO)
         escolhidos = [(i + 1, c, False) for i, c in enumerate(codigos) if not pedido.pontos or (i + 1) in pedido.pontos]
         tipo = "mensal"
     else:
         navio, tipo = None, pedido.tipo
+        pedido.navio_viagem_id = None
         ativos = con.execute(
             """SELECT id, nome, semanal FROM app.pontos_agua_consumo WHERE unidade = %s AND tipo = %s AND ativo
                ORDER BY ordem, nome""",
@@ -332,9 +340,9 @@ def coletar(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Marque os pontos coletados.")
     coletor = " ".join(pedido.coletado_por.split()) or None
     cid = con.execute(
-        """INSERT INTO app.coletas_agua_consumo (unidade, tipo, navio, coletada_em, coletada_por, coletor_nome)
-           VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-        (pedido.unidade, tipo, navio, quando, pessoa.usuario_id, coletor),
+        """INSERT INTO app.coletas_agua_consumo (unidade, tipo, navio, navio_viagem_id, coletada_em, coletada_por, coletor_nome)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (pedido.unidade, tipo, navio, pedido.navio_viagem_id, quando, pessoa.usuario_id, coletor),
     ).fetchone()[0]
     for ordem, nome, semanal in escolhidos:
         con.execute(
