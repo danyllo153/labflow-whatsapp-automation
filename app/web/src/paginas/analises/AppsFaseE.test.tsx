@@ -144,6 +144,19 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(within(form).queryByRole("button", { name: "Tanque 1C" })).toBeNull();
   });
 
+  it("Embarque: load montado com mais de 60 caracteres avisa e trava o Revisar", async () => {
+    const muitos = Array.from({ length: 8 }, (_, i) => tq(`7${i}`, "2001", [`9000${i}1`, `9000${i}2`], 1, "L07"));
+    const { form } = await abrirRegistrar([{ atual: true, tanques: muitos }]);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Amostra A1" }));
+    expect(await within(form).findByText(/Muitos loads: desmarque tanques ou use Digitar à mão/)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    for (const n of [0, 1, 2, 3, 4]) await userEvent.click(within(form).getByRole("button", { name: `Tanque 7${n}` }));
+    expect(within(form).queryByText(/Muitos loads/)).toBeNull();
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeEnabled();
+  });
+
   it("Embarque: sem revisão fica o formulário de hoje com aviso curto", async () => {
     const { form } = await abrirRegistrar([]);
     expect(await within(form).findByText(/não tem revisão cadastrada/)).toBeInTheDocument();

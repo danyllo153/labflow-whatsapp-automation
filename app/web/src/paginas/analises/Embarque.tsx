@@ -351,7 +351,8 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const loadsRev = unicos(marcados.flatMap((t) => t.loads)).join("/");
   const itensRev = unicos(marcados.map((t) => t.item ?? "")).join("/");
   const amostrasRev = faixas(numeros);
-  const pronto = !modoRevisao || (marcados.length > 0 && numeros.length > 0 && !!loadsRev && !!itensRev);
+  const longo = modoRevisao && (loadsRev.length > 60 || itensRev.length > 60);
+  const pronto = !modoRevisao || (marcados.length > 0 && numeros.length > 0 && !!loadsRev && !!itensRev && !longo);
   const aviso =
     viagemId === null || revisao === null || aMao
       ? ""
@@ -395,6 +396,11 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
             ))}
           </div>
         </div>
+      )}
+      {longo && (
+        <p className="mensagem-erro" role="alert">
+          Muitos loads: desmarque tanques ou use Digitar à mão.
+        </p>
       )}
       {modoRevisao && (
         <div className="campo campo-escolha" role="group" aria-label="Tanques da revisão">

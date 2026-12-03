@@ -71,3 +71,10 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 /* Registrar do embarque: Linha | Fase lado a lado, topos alinhados; tanques da revisão como chips que quebram linha */
 :root .conteudo .linha-formulario.linha-fase { align-items: start; }
 .chips-tanques { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
+
+/* planta do PDF: o casco cresce para conter todas as caixas (tamanho vem do cálculo), com rolagem se a tela for estreita */
+.planta-rolagem { overflow-x: auto; }
+:root .planta-casco.planta-casco-livre { width: max-content; max-width: none; }
+.planta-livre { min-height: 0; }
+.planta-posicionada { box-sizing: border-box; }
+.planta-posicionada .planta-caixa { height: 100%; min-height: 0; overflow: hidden; }
