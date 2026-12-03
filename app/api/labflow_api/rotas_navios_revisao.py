@@ -1054,7 +1054,7 @@ def amostras(
     _viagem(con, viagem_id)
     atual = _revisao_atual(con, viagem_id)
     linhas = con.cursor(row_factory=dict_row).execute(
-        """SELECT a.id, a.tq_navio, a.tipo, a.numero, a.fora_da_revisao_atual, a.coleta_id, a.tt AS tt_amostra,
+        """SELECT a.id, a.tq_navio, a.tipo, a.numero, a.fora_da_revisao_atual, a.coleta_id, a.tt AS tt_amostra, a.item AS item_amostra,
                   c.data_coleta, c.registrado_em AS coletada_em,
                   EXISTS (SELECT 1 FROM public.analises x WHERE x.coleta_id = a.coleta_id AND x.frasco = a.tipo) AS analisada,
                   t.produto, t.toneladas, t.loads, t.item, t.tt, t.destino, t.fase, t.linha, t.origem, t.vazio, t.itens, t.tts,
@@ -1082,9 +1082,9 @@ def amostras(
                 "total": total_por_tanque[(a["tq_navio"], a["tipo"])],
                 "produto": a["produto"],
                 "ton": int(a["toneladas"]) if a["toneladas"] is not None else None,
-                "item": "/".join(a["itens"]) or a["item"],
-                "loads": a["loads"],
-                "tt": "/".join(a["tts"]) or a["tt"] or a["tt_amostra"],
+                "item": "/".join(a["itens"] or []) or a["item"] or a["item_amostra"],
+                "loads": a["loads"] or [],
+                "tt": "/".join(a["tts"] or []) or a["tt"] or a["tt_amostra"],
                 "destino": a["destino_nome"] or a["destino"],
                 "destino_cor": a["destino_cor"],
                 "coleta_id": a["coleta_id"],
