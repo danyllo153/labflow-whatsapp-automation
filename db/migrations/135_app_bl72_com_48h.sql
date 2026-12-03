@@ -19,7 +19,16 @@ CREATE TABLE IF NOT EXISTS app.leituras_drop_previa (
     lido_por  bigint NOT NULL REFERENCES usuarios (id),
     lido_em   timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-GRANT SELECT, INSERT, UPDATE ON app.leituras_drop_previa TO labflow_app_web;
+ALTER TABLE app.leituras_drop_previa ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS app_web_ler ON app.leituras_drop_previa;
+CREATE POLICY app_web_ler ON app.leituras_drop_previa FOR SELECT TO labflow_app_web USING (drop_id IS NOT NULL);
+DROP POLICY IF EXISTS app_web_incluir ON app.leituras_drop_previa;
+CREATE POLICY app_web_incluir ON app.leituras_drop_previa FOR INSERT TO labflow_app_web WITH CHECK (lido_por IS NOT NULL);
+DROP POLICY IF EXISTS app_web_editar ON app.leituras_drop_previa;
+CREATE POLICY app_web_editar ON app.leituras_drop_previa FOR UPDATE TO labflow_app_web
+    USING (drop_id IS NOT NULL) WITH CHECK (lido_por IS NOT NULL);
+GRANT SELECT, INSERT ON app.leituras_drop_previa TO labflow_app_web;
+GRANT UPDATE (resultado, lido_por, lido_em) ON app.leituras_drop_previa TO labflow_app_web;
 
 CREATE OR REPLACE VIEW bi.contagens AS
 SELECT CASE vp.origem WHEN 'recebimento' THEN 'Recebimento' ELSE 'Embarque' END AS origem,
