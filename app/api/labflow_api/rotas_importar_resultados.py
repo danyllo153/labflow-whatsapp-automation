@@ -21,6 +21,7 @@ from labflow_api import importar_planilhas_lab as lab
 from labflow_api import importar_resultados as imp
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import resposta_xlsx
+from labflow_api import rotas_fabrica_apelidos as apelidos
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_turno import FUSO
 
@@ -158,7 +159,7 @@ def _analisar(con: psycopg.Connection, teste: str, conteudo: bytes, a_partir_de:
     cadastro = _fabricas(con)
     _conferir_ajustes(ajustes or {}, cadastro)
     try:
-        lido = lab.ler_qualquer(conteudo, teste, set(cadastro), _hoje(), a_partir_de, ajustes)
+        lido = lab.ler_qualquer(conteudo, teste, set(cadastro), _hoje(), a_partir_de, ajustes, apelidos.carregar(con))
     except imp.ArquivoRecusado as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
     if not lido.validas:
@@ -211,7 +212,7 @@ def _a_conferir(novas: list, cadastro: list[str]) -> list[FabricaAConferir]:
         if veio:
             contados[veio] = contados.get(veio, 0) + 1
     mapa = {imp.normalizar(f): f for f in cadastro}
-    return [FabricaAConferir(como_veio=v, linhas=n, sugestao=lab.sugerir_fabrica(v, mapa)) for v, n in sorted(contados.items(), key=lambda kv: -kv[1])]
+    return [FabricaAConferir(como_veio=v, linhas=n, sugestao=lab.sugerir_fabrica(v, mapa)) for v, n in sorted(contados.items(), key=lambda kv: -kv[1])]  # os apelidos já resolveram o que sabiam
 
 
 def _montar_previa(teste: str, lido, novas: list, ja_importadas: int, ja_no_app: int, repetidas: int, cadastro: list[str] | None = None) -> Previa:
@@ -309,7 +310,7 @@ async def gravar(
         if not novas:
             return Gravado(importacao_id=None, importadas=0, ja_existem=ja_existem, com_erro=len(lido.erros), texto="Nada novo para importar.")
         try:
-            return _gravar(con, nome, nome_do_arquivo, pessoa, novas, ja_existem, len(lido.erros))
+            return _gravar(con, nome, nome_do_arquivo, pessoa, novas, ja_existem, len(lido.erros), ajustes)
         except _NadaNovo:
             return Gravado(importacao_id=None, importadas=0, ja_existem=ja_existem + len(novas), com_erro=len(lido.erros), texto="Nada novo para importar.")
 
@@ -320,9 +321,10 @@ class _NadaNovo(Exception):
     pass
 
 
-def _gravar(con, nome, nome_do_arquivo, pessoa, novas, ja_existem, com_erro) -> Gravado:
+def _gravar(con, nome, nome_do_arquivo, pessoa, novas, ja_existem, com_erro, ajustes=None) -> Gravado:
     nfc = nome == lab.NFC
     with con.transaction():
+        apelidos.aprender(con, ajustes, pessoa.usuario_id)  # cada escolha do quadro de fábricas vira apelido para as próximas importações
         lote = con.execute(
             "INSERT INTO app.importacoes_resultados (teste, arquivo, linhas, importado_por) VALUES (%s, %s, 0, %s) RETURNING id",
             (nome, nome_do_arquivo, pessoa.usuario_id),
@@ -413,10 +415,10 @@ def fabricas_importadas(
         (*params, cadastro),
     ).fetchall()
     mapa = {imp.normalizar(f): f for f in cadastro}
+    aprendidos = apelidos.carregar(con)
     itens = []
     for veio, n in linhas:
-        alias = lab.ALIAS_FABRICA.get(imp.normalizar(veio))
-        sugestao = mapa[alias] if alias in mapa else lab.sugerir_fabrica(veio, mapa)
+        sugestao = lab.sugerir_fabrica(veio, mapa, aprendidos)
         itens.append(FabricaAConferir(como_veio=veio, linhas=n, sugestao=sugestao))
     return FabricasImportadas(a_conferir=itens, fabricas_cadastro=cadastro)
 
@@ -437,6 +439,7 @@ def ajustar_fabricas_importadas(
     tabela, filtro, params = _tabela_importados(_teste(teste))
     total = 0
     with con.transaction():
+        apelidos.aprender(con, ajustes, pessoa.usuario_id)
         for veio, destino in ajustes.items():
             if veio in cadastro:
                 continue  # uma fábrica do cadastro nunca é trocada por aqui

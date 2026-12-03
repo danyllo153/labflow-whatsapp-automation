@@ -123,7 +123,10 @@ function TabelaDeFabricas({
   return (
     <div className="tabela-rolagem importar-fabricas">
       <table className="tabela-dados">
-        <caption>Fábricas fora do padrão do sistema: confirme a sugestão ou escolha a certa (nenhuma fábrica nova é criada)</caption>
+        <caption>
+          Fábricas fora do padrão do sistema: confirme a sugestão ou escolha a certa (nenhuma fábrica nova é criada). Ao importar, a escolha
+          fica guardada como apelido e as próximas planilhas já entram certas (Apelidos de fábrica, no menu).
+        </caption>
         <thead>
           <tr>
             <th>Veio na planilha</th>

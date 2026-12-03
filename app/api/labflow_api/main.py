@@ -37,6 +37,7 @@ from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_destinos import roteador as roteador_destinos
 from labflow_api.rotas_email_relatorio import roteador as roteador_email_relatorio
+from labflow_api.rotas_fabrica_apelidos import roteador as roteador_fabrica_apelidos
 from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
 from labflow_api.rotas_navios import roteador as roteador_navios
@@ -149,5 +150,6 @@ app.include_router(roteador_destinos)  # cadastro de Destinos dos navios (133); 
 app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_navio_anexos)  # Navios: aba Anexos da viagem (N14, 132)
 app.include_router(roteador_navios_revisao)  # Navios: viagens, revisoes, montagem, pagina do navio e planta (N06/N07/N15)
+app.include_router(roteador_fabrica_apelidos)  # apelidos de fábrica aprendidos na importação (140)
 app.include_router(roteador_email_relatorio)  # Destinatários e .eml do Relatório do dia (129)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz

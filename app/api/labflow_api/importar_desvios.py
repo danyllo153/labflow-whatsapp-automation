@@ -78,6 +78,7 @@ class LidoDesvios:
     abas_lidas: list[str] = field(default_factory=list)
     abas_ignoradas: list[str] = field(default_factory=list)
     lidas_total: int = 0
+    ajustadas: dict[str, tuple[str, int]] = field(default_factory=dict)  # fábrica como veio -> (a do cadastro, linhas): ajuste automático
 
 
 # ---------------------------------------------------------------- utilidades
@@ -259,7 +260,8 @@ def _ler_linhas(lido: LidoDesvios, aba: str, col: dict[str, int], n_cab: int, li
         lido.validas.append(nova)
 
 
-def ler(conteudo: bytes, cadastro: dict[str, str], hoje: date, ajustes: dict[str, str | None] | None = None) -> LidoDesvios:
+def ler(conteudo: bytes, cadastro: dict[str, str], hoje: date, ajustes: dict[str, str | None] | None = None,
+        apelidos: dict[str, str] | None = None) -> LidoDesvios:
     """Confere o arquivo, lê as abas reconhecidas e valida cada linha. Nunca grava."""
     conferir_arquivo(conteudo)
     lido = LidoDesvios()
@@ -285,5 +287,5 @@ def ler(conteudo: bytes, cadastro: dict[str, str], hoje: date, ajustes: dict[str
         livro.close()
     if len(lido.validas) + len(lido.erros) > LIMITE_LINHAS:
         raise ArquivoRecusado(f"A planilha tem mais de {LIMITE_LINHAS:,} linhas. Divida em partes menores.".replace(",", "."))
-    resolver_fabricas(lido, cadastro, ajustes)
+    resolver_fabricas(lido, cadastro, ajustes, apelidos)
     return lido

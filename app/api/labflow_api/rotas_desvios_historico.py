@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from labflow_api import importar_desvios as imp
 from labflow_api import importar_resultados as base
 from labflow_api import laudo_desvio, laudo_esterilizacao
+from labflow_api import rotas_fabrica_apelidos as apelidos
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir, pode
@@ -170,7 +171,7 @@ def _analisar(con: psycopg.Connection, conteudo: bytes, ajustes_texto: str):
     cadastro = _cadastro(con)
     ajustes = _ajustes(ajustes_texto, cadastro)
     try:
-        lido = imp.ler(conteudo, cadastro, _hoje(), ajustes)
+        lido = imp.ler(conteudo, cadastro, _hoje(), ajustes, apelidos.carregar(con))
     except base.ArquivoRecusado as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
     importadas = {c for (c,) in con.execute("SELECT chave FROM app.desvios_importados").fetchall()} if lido.validas else set()
@@ -264,21 +265,24 @@ async def gravar(
     nome = "".join(c for c in arquivo if c.isprintable() and c not in "\\/")[:120].strip() or None
 
     def trabalhar() -> Gravado:
-        lido, novas, ja_i, rep, _ = _analisar(con, conteudo, ajustes_fabricas)
+        lido, novas, ja_i, rep, cadastro = _analisar(con, conteudo, ajustes_fabricas)
         ja_existem = ja_i + rep
         nada = Gravado(importacao_id=None, importadas=0, ja_existem=ja_existem, com_erro=len(lido.erros), texto="Nada novo para importar.")
         if not novas:
             return nada
         try:
-            return _gravar(con, nome, pessoa, novas, ja_existem, len(lido.erros))
+            return _gravar(con, nome, pessoa, novas, ja_existem, len(lido.erros), _ajustes(ajustes_fabricas, cadastro))
         except _NadaNovo:
             return nada.model_copy(update={"ja_existem": ja_existem + len(novas)})
 
     return await run_in_threadpool(trabalhar)
 
 
-def _gravar(con: psycopg.Connection, nome: str | None, pessoa: PessoaLogada, novas: list, ja_existem: int, com_erro: int) -> Gravado:
+def _gravar(
+    con: psycopg.Connection, nome: str | None, pessoa: PessoaLogada, novas: list, ja_existem: int, com_erro: int, ajustes: dict | None = None
+) -> Gravado:
     with con.transaction():
+        apelidos.aprender(con, ajustes, pessoa.usuario_id)  # a escolha do quadro de fábricas vira apelido
         lote = con.execute(
             "INSERT INTO app.importacoes_desvios (arquivo, linhas, importado_por) VALUES (%s, 0, %s) RETURNING id", (nome, pessoa.usuario_id)
         ).fetchone()[0]

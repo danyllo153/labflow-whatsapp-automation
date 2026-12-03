@@ -77,6 +77,7 @@ const FORMAS: Record<string, JSX.Element> = {
   ),
   "/admin/limites": <path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4" />,
   "/admin/email-destinatarios": <path d="M3 6h18v12H3zM3 7l9 6 9-6" />,
+  "/admin/fabrica-apelidos": <path d="M4 7h10M4 12h16M4 17h10M17 5l3 2-3 2M17 15l3 2-3 2" />,
   "/admin/pessoas": (
     <>
       <circle cx="9" cy="8" r="3.5" />
