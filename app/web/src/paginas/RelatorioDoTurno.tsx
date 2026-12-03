@@ -40,7 +40,7 @@ export interface Relatorio {
   atividades_nao_feitas: string[];
   estufas_nao_ok: string[];
   realizadas: { texto: string; quem: string; quando: string }[];
-  esterilizacoes: { id: number; tipo: string; ciclo: string; meio: string | null; descricao: string | null; quem: string; quando: string }[];
+  esterilizacoes: { id: number; tipo: string; ciclo: string; rotulo?: string; meio: string | null; descricao: string | null; quem: string; quando: string }[];
   adiantados: { total: number; itens: { tipo: string; referencia: string; prevista: string; quem: string | null }[] };
   pendentes: {
     vence_hoje: number;
@@ -205,7 +205,7 @@ export default function RelatorioDoTurno() {
                 <li key={e.id}>
                   {e.tipo}
                   {e.meio && ` (${e.meio})`}
-                  {e.descricao && ` (${e.descricao})`} · ciclo {e.ciclo} · {e.quem} às {e.quando}
+                  {e.descricao && ` (${e.descricao})`} · ciclo {e.rotulo ?? e.ciclo} · {e.quem} às {e.quando}
                 </li>
               ))}
             </ul>

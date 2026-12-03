@@ -8,6 +8,7 @@ O PDF oficial (confidencial) fica no banco, enviado pelo Admin; a geometria da t
 """
 
 import io
+import re
 from datetime import date
 
 import psycopg
@@ -16,6 +17,24 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from labflow_api.rotas_turno import FUSO
+
+_CICLO_RE = re.compile(r"^\s*A?\s*(\d{1,6})(?:\s*/\s*(\d{2}|\d{4}))?\s*$", re.IGNORECASE)
+
+
+def numero_do_ciclo(ciclo: str) -> str | None:
+    """Só o número ("1092") de um ciclo novo ("1092") ou antigo ("A1092/26", "A 1092/26", "1092/26"); None se não for esse formato."""
+    m = _CICLO_RE.match(ciclo or "")
+    return m.group(1) if m else None
+
+
+def rotulo_do_ciclo(ciclo: str, dia: date) -> str:
+    """Como o ciclo sai no laudo: "A" + número + "/" + ano com 2 dígitos. Registro antigo com ano mantém o ano dele; texto livre sai como está."""
+    m = _CICLO_RE.match(ciclo or "")
+    if not m:
+        return (ciclo or "").strip()
+    ano = m.group(2)[-2:] if m.group(2) else f"{dia.year % 100:02d}"
+    return f"A{m.group(1)}/{ano}"
+
 
 CAPACIDADE = 35  # linhas por página do laudo
 NOME_DO_MODELO = "laudo-esterilizacao"
@@ -158,7 +177,7 @@ def gerar_pdf(linhas: list[dict], modelo: bytes | None) -> bytes:
     for i, l in enumerate(linhas[:CAPACIDADE]):
         _escrever(c, l["data"].strftime("%d.%m.%y"), 0, i)
         _escrever(c, l["material"], 1, i)
-        _escrever(c, l["ciclo"], 2, i)
+        _escrever(c, rotulo_do_ciclo(l["ciclo"], l["dia"]), 2, i)
         _escrever(c, "OK" if l["eficiente"] else "-", 3, i)
         _escrever(c, "-" if l["eficiente"] else "OK", 4, i)
         _escrever(c, l["analista"], 5, i)
