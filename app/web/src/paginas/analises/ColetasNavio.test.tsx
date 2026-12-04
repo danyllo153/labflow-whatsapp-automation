@@ -167,6 +167,59 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     expect([c[0].tipo_tt, c[0].viagem_id]).toEqual(["definitivo", 7]);
   });
 
+  it("Navio que vai embarcar: escolhe o navio, digita a viagem (até 20) e manda navio + viagem sem viagem_id", async () => {
+    const { posts } = abrir("/paginas/coletas?aba=registrar", rotas);
+    const form = await preencher();
+    await userEvent.click(within(form).getByRole("button", { name: "Navio de destino" }));
+    // as duas opções ficam dentro de "Navio de destino"; a de navio atracado é a que já existia
+    expect(within(form).getByRole("button", { name: "Navio atracado (com revisão)" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(form).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio que vai embarcar"), "1");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled(); // falta a viagem
+    const viagem = within(form).getByLabelText("Viagem");
+    expect(viagem).toHaveAttribute("maxlength", "20");
+    await userEvent.type(viagem, "   ");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled(); // só espaços não vale
+    await userEvent.type(viagem, "V001");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await within(form).findByText(/1 coleta/);
+    const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number | null; destino_navio_id: number; destino_viagem: string }[];
+    expect([c[0].tipo_tt, c[0].viagem_id, c[0].destino_navio_id, c[0].destino_viagem]).toEqual(["definitivo", null, 1, "V001"]);
+  });
+
+  it("voltar para Navio atracado manda a viagem escolhida e nenhum campo do navio que vai embarcar", async () => {
+    const { posts } = abrir("/paginas/coletas?aba=registrar", rotas);
+    const form = await preencher();
+    await userEvent.click(within(form).getByRole("button", { name: "Navio de destino" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio que vai embarcar"), "1");
+    await userEvent.type(within(form).getByLabelText("Viagem"), "V001");
+    await userEvent.click(within(form).getByRole("button", { name: "Navio atracado (com revisão)" }));
+    await escolherViagem(within(form));
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await within(form).findByText(/1 coleta/);
+    const c = posts("POST /analises/tanques/coleta") as Record<string, unknown>[];
+    expect(c[0].viagem_id).toBe(7);
+    expect(c[0]).not.toHaveProperty("destino_navio_id");
+    expect(c[0]).not.toHaveProperty("destino_viagem");
+  });
+
+  it("detalhe: mostra 'NAVIO · viagem X (sem revisão)' como texto", async () => {
+    abrir("/paginas/coletas/42", {
+      "GET /coletas/42": () => ({
+        status: 200,
+        corpo: {
+          coleta_id: 42, origem: "Terra", tanque: "44", navio_id: null, navio: null, data_coleta: "2026-12-01", coletado_por: null, digitado_por: "Ana",
+          registrado_em: "2026-12-01T13:00:00+00:00", com_analise: false, com_drop_concluido: false, com_tab: false, navios: [], tipo_tt: "definitivo",
+          destino: "NAVIO TESTE · viagem V001 (sem revisão)", destino_sem_revisao: true, virou_definitiva_por: null, virou_definitiva_em: null,
+        },
+      }),
+      "GET /paginas/coletas": () => ({ status: 200, corpo: { total: 0, pagina: 1, por_pagina: 50, linhas: [] } }),
+    });
+    expect(await screen.findByText(/Definitivo · NAVIO TESTE · viagem V001 \(sem revisão\)/)).toBeInTheDocument();
+  });
+
   it("editar: a prévia vira definitiva escolhendo o destino", async () => {
     const COLETA: Coleta = {
       coleta_id: 41, origem: "Terra", tanque: "44", navio_id: null, navio: null, data_coleta: "2026-12-01", coletado_por: null, digitado_por: "Ana",

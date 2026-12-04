@@ -183,6 +183,108 @@ def test_terra_definitivo_funciona_com_viagem_sem_revisao(cliente, logado, viage
     assert _terra(cliente, "9973", hoje, tipo_tt="definitivo", viagem_id=999999).status_code == 404
 
 
+# ---------------------------------------------------------------------------------------------- 145: navio que vai embarcar, sem revisão
+def _navio(cliente, nome="NAVIO TESTE"):
+    return cliente.post("/navios", json={"nome": nome}).json()["id"]
+
+
+def _destino_futuro(conexao, tanque):
+    return conexao.execute(
+        "SELECT tipo_tt, navio_viagem_id, destino_navio_id, destino_viagem_texto FROM coletas WHERE tanque = %s", (tanque,)
+    ).fetchone()
+
+
+def test_terra_para_navio_que_vai_embarcar_grava_navio_e_viagem_sem_revisao(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente)
+    r = _terra(cliente, "9990", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="  V001  ")
+    assert r.status_code == 200, r.text
+    assert _destino_futuro(conexao, "9990") == ("definitivo", None, nid, "V001")  # sem espaço nas pontas
+    cid = _um(conexao, "SELECT id FROM coletas WHERE tanque = '9990'")
+    d = cliente.get(f"/coletas/{cid}").json()
+    assert d["tipo_tt"] == "definitivo" and d["destino_sem_revisao"] is True
+    assert d["destino"] == "NAVIO TESTE · viagem V001 (sem revisão)"
+
+
+def test_terra_navio_que_vai_embarcar_o_servidor_recusa_dados_ruins(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente)
+    antes = _um(conexao, "SELECT count(*) FROM coletas")
+    ruins = [
+        {"destino_navio_id": nid},  # sem viagem
+        {"destino_navio_id": nid, "destino_viagem": ""},
+        {"destino_navio_id": nid, "destino_viagem": "   "},
+        {"destino_navio_id": nid, "destino_viagem": "V" * 21},  # passou de 20
+        {"destino_navio_id": nid, "destino_viagem": "<b>V1</b>"},
+        {"destino_navio_id": nid, "destino_viagem": "V1\nV2"},
+        {"destino_viagem": "V001"},  # sem navio
+        {"destino_navio_id": nid, "destino_viagem": "V001", "viagem_id": 1},  # os dois destinos juntos
+    ]
+    for extra in ruins:
+        r = _terra(cliente, "9991", hoje, tipo_tt="definitivo", **extra)
+        assert r.status_code == 422, (extra, r.status_code, r.text)
+    assert _terra(cliente, "9991", hoje, tipo_tt="definitivo", destino_navio_id=999999, destino_viagem="V001").status_code == 404
+    assert _terra(cliente, "9991", hoje, tipo_tt="previa", destino_navio_id=nid, destino_viagem="V001").status_code == 422
+    assert _um(conexao, "SELECT count(*) FROM coletas") == antes
+    assert _terra(cliente, "9991", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V" * 20).status_code == 200  # 20 cabe
+
+
+def test_terra_navio_desativado_nao_recebe_destino(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente)
+    conexao.execute("UPDATE app.navios_nossos SET ativo = false WHERE id = %s", (nid,))
+    assert _terra(cliente, "9992", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V001").status_code == 422
+
+
+def test_viagem_digitada_que_ja_existe_vira_a_propria_viagem(cliente, viagem, hoje, conexao):
+    nid = _um(conexao, "SELECT navio_id FROM app.navio_viagens WHERE id = %s", viagem)
+    assert _terra(cliente, "9993", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="0999").status_code == 200
+    assert _destino_futuro(conexao, "9993") == ("definitivo", viagem, None, None)
+
+
+def test_criar_a_revisao_depois_liga_o_tanque_coletado_antes_sem_redigitar(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente, "NAVIO EXEMPLO")
+    # o lab coleta o TT 36 e outro TT antes de existir a revisão; uma coleta de OUTRA viagem não pode ser levada junto
+    assert _terra(cliente, "36", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="0999").status_code == 200
+    assert _terra(cliente, "9994", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V888").status_code == 200
+    assert _um(conexao, "SELECT count(*) FROM app.navio_tt_ligacoes") == 0
+    cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b", "grupo": "EUA"})
+    cliente.post("/navios/destinos", json={"nome": "DESTINO B", "cor": "#d9534f", "tab_individual": True})
+    lido = cliente.post("/navios/revisao/ler", json={"texto": FIXTURE.read_text(encoding="utf-8")}).json()
+    r = cliente.post(
+        "/navios/viagens",
+        json={"navio_id": nid, "viagem": "999", "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": lido["tanques"]},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["tt_adotados"] == 1
+    vid = r.json()["viagem_id"]
+    assert _destino_futuro(conexao, "36") == ("definitivo", vid, None, None)  # agora aponta para a viagem criada
+    assert _destino_futuro(conexao, "9994")[1:] == (None, nid, "V888")  # outra viagem continua esperando
+    ligados = conexao.execute(
+        """SELECT t.tq_navio FROM app.navio_tt_ligacoes l JOIN app.navio_revisao_tanques t ON t.id = l.revisao_tanque_id ORDER BY t.tq_navio"""
+    ).fetchall()
+    assert ligados == [("2P",), ("2S",)]  # o TT 36 encheu o 2P e o 2S, sem ninguém redigitar
+    corpo = cliente.get(f"/analises/tanques-navio/viagens/{vid}/coleta").json()
+    assert "36" in {c["tt"] for c in corpo["tt"]["coletados"]}
+
+
+def test_banco_recusa_destino_sem_revisao_torto(conexao, cliente, logado, hoje):
+    import psycopg
+
+    logado()
+    nid = _navio(cliente)
+    assert _terra(cliente, "9995", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V001").status_code == 200
+    for sql in (
+        "UPDATE coletas SET destino_viagem_texto = ' V001' WHERE tanque = '9995'",  # espaço na ponta
+        "UPDATE coletas SET destino_viagem_texto = repeat('V', 21) WHERE tanque = '9995'",
+        "UPDATE coletas SET destino_viagem_texto = NULL WHERE tanque = '9995'",  # navio sem viagem
+    ):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with conexao.transaction():
+                conexao.execute(sql)
+
+
 def test_previa_vira_definitiva_uma_vez_e_registra_quem_e_quando(cliente, logado, viagem_sem_revisao, hoje, conexao):
     logado()
     assert _terra(cliente, "9974", hoje, tipo_tt="previa").status_code == 200

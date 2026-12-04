@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import NavioQueVaiEmbarcar, { viagemSemRevisaoValida, type NavioQueVaiEmbarcarValor } from "../../componentes/NavioQueVaiEmbarcar";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
@@ -316,18 +317,29 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
   const [campos, setCampos] = useState({ origem: "terra", navio: "", tanques: "", data: hojeEmSaoPaulo(), coletado_por: "" });
   const [tipo, setTipo] = useState<"" | "previa" | "definitivo">("");
   const [viagemId, setViagemId] = useState<number | null>(null);
+  // dentro de "Navio de destino": navio atracado (já tem revisão) ou navio que vai embarcar (sem revisão ainda: navio + viagem digitada)
+  const [modoNavio, setModoNavio] = useState<"atracado" | "embarcar">("atracado");
+  const [embarcar, setEmbarcar] = useState<NavioQueVaiEmbarcarValor>({ navioId: null, viagem: "" });
   const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
   const [confirmouFuturo, setConfirmouFuturo] = useState(false);
   const futura = !!campos.data && campos.data > hojeEmSaoPaulo();
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), c.data !== undefined && setConfirmouFuturo(false), g.voltar());
-  const destinoOk = tipo === "previa" || (tipo === "definitivo" && viagemId !== null);
+  const destinoOk =
+    tipo === "previa" ||
+    (tipo === "definitivo" && (modoNavio === "atracado" ? viagemId !== null : embarcar.navioId !== null && viagemSemRevisaoValida(embarcar.viagem)));
+  const destino =
+    tipo !== "definitivo"
+      ? { viagem_id: null }
+      : modoNavio === "atracado"
+        ? { viagem_id: viagemId }
+        : { viagem_id: null, destino_navio_id: embarcar.navioId, destino_viagem: embarcar.viagem.trim() };
   return (
     <form
       className="cartao"
       aria-label="Registrar coleta"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        void g.ver({ ...campos, tipo_tt: tipo, viagem_id: tipo === "definitivo" ? viagemId : null });
+        void g.ver({ ...campos, tipo_tt: tipo, ...destino });
       }}
     >
       <h2>Registrar coleta</h2>
@@ -353,7 +365,33 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
             Navio de destino
           </button>
         </div>
-        {tipo === "definitivo" && <SeletorNavioViagem valor={viagemId} onChange={(v) => (setViagemId(v ? v.id : null), g.voltar())} />}
+        {tipo === "definitivo" && (
+          <>
+            <div className="botoes-lado" role="group" aria-label="Navio atracado ou navio que vai embarcar">
+              <button
+                type="button"
+                className={modoNavio === "atracado" ? "botao botao-principal" : "botao botao-simples"}
+                aria-pressed={modoNavio === "atracado"}
+                onClick={() => (setModoNavio("atracado"), g.voltar())}
+              >
+                Navio atracado (com revisão)
+              </button>
+              <button
+                type="button"
+                className={modoNavio === "embarcar" ? "botao botao-principal" : "botao botao-simples"}
+                aria-pressed={modoNavio === "embarcar"}
+                onClick={() => (setModoNavio("embarcar"), g.voltar())}
+              >
+                Navio que vai embarcar (sem revisão ainda)
+              </button>
+            </div>
+            {modoNavio === "atracado" ? (
+              <SeletorNavioViagem valor={viagemId} onChange={(v) => (setViagemId(v ? v.id : null), g.voltar())} />
+            ) : (
+              <NavioQueVaiEmbarcar valor={embarcar} onChange={(v) => (setEmbarcar(v), g.voltar())} />
+            )}
+          </>
+        )}
         {tipo === "" && <p className="texto-secundario">Escolha um dos dois: depois dá para editar a prévia e escolher o navio.</p>}
       </fieldset>
       {futura && (

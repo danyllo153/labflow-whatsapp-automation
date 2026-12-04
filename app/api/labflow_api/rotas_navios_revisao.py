@@ -726,6 +726,17 @@ def _ligar_tt(con: psycopg.Connection, viagem_id: int, revisao_id: int, pessoa: 
     return n
 
 
+def _adotar_coletas_sem_revisao(con: psycopg.Connection, navio_id: int, viagem_id: int, viagem: str) -> int:
+    """Coletas de tanque terra feitas para "este navio + esta viagem" quando ainda não havia revisão: passam a apontar para a viagem
+    criada agora (letras sem diferenciar maiúscula; zeros à esquerda não contam, como no resto do app). Devolve quantas."""
+    return con.execute(
+        """UPDATE public.coletas SET navio_viagem_id = %s, destino_navio_id = NULL, destino_viagem_texto = NULL
+           WHERE tipo_tt = 'definitivo' AND navio_viagem_id IS NULL AND destino_navio_id = %s
+             AND upper(regexp_replace(destino_viagem_texto, '^0+(?=.)', '')) = upper(regexp_replace(%s, '^0+(?=.)', ''))""",
+        (viagem_id, navio_id, viagem),
+    ).rowcount
+
+
 @roteador.post("/viagens", status_code=status.HTTP_201_CREATED)
 def criar_navio_e_montar(
     corpo: CorpoCriar,
@@ -772,9 +783,12 @@ def criar_navio_e_montar(
             "INSERT INTO app.navio_viagens (navio_id, viagem, destino, criado_por) VALUES (%s, %s, %s, %s) RETURNING id",
             (navio_id, corpo.viagem, corpo.destino, pessoa.usuario_id),
         ).fetchone()[0]
+        # migration 145: os tanques terra coletados antes, "para o navio + viagem sem revisão", passam a apontar para esta viagem;
+        # a revisão logo abaixo liga os TT aos tanques sozinha (_ligar_tt lê as coletas da viagem)
+        adotadas = _adotar_coletas_sem_revisao(con, navio_id, viagem_id, corpo.viagem)
         _gravar_revisao(con, pessoa, viagem_id, corpo.numero, corpo.data, corpo.nome_arquivo, tanques)
         n = con.execute("SELECT count(*) FROM app.navio_amostras WHERE viagem_id = %s", (viagem_id,)).fetchone()[0]
-    return {"viagem_id": viagem_id, "navio_id": navio_id, "tanques": len(tanques), "amostras": n}
+    return {"viagem_id": viagem_id, "navio_id": navio_id, "tanques": len(tanques), "amostras": n, "tt_adotados": adotadas}
 
 
 # ------------------------------------------------------------------------------------------------ sobrescrever e excluir revisão

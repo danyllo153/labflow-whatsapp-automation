@@ -74,6 +74,9 @@ class Coleta(BaseModel):
     # N13: a coleta NOVA de tanque terra diz se é "previa" ou "definitivo" (este com a viagem do navio de destino)
     tipo_tt: Literal["previa", "definitivo"] | None = None
     viagem_id: int | None = None
+    # migration 145: navio que vai embarcar (ainda sem revisão) + viagem digitada (até 20 caracteres; o servidor confere de novo)
+    destino_navio_id: int | None = None
+    destino_viagem: str | None = Field(default=None, max_length=200)
 
 
 @roteador.post("/tanques/coleta", response_model=Gravacao)
@@ -85,7 +88,11 @@ def registrar_coleta(
     tanques = _tanques(pedido.tanques)
     if pedido.origem == "navio":
         exigir_revisao_do_navio(con, pedido.navio)
-    destino = definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id) if pedido.origem == "terra" else None
+    destino = (
+        definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id, pedido.destino_navio_id, pedido.destino_viagem)
+        if pedido.origem == "terra"
+        else None
+    )
     valores = (pessoa.usuario_id, pedido.origem, pedido.navio, tanques, pedido.data, pedido.coletado_por or None, pedido.previa)
     if pedido.origem == "terra" and not pedido.previa:
         try:

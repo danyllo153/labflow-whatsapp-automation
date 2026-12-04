@@ -36,6 +36,7 @@ export interface Coleta {
   tipo_tt?: "previa" | "definitivo" | null;
   destino_viagem_id?: number | null;
   destino?: string | null;
+  destino_sem_revisao?: boolean; // navio + viagem digitada: a revisão desta viagem ainda não foi cadastrada
   virou_definitiva_por?: string | null;
   virou_definitiva_em?: string | null;
 }
