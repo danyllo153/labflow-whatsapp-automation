@@ -399,6 +399,19 @@ a.cartao-pagina:hover {
   margin-top: 14px;
 }
 
+/* Respiro: botões de tanque abaixo de "Registrar todos / Desmarcar"; seletor abaixo das duas opções de navio (Virar definitiva); "Revisar" abaixo do último campo */
+.botoes-lado + .botoes-tipo {
+  margin-top: 12px;
+}
+
+.botoes-lado + .seletor-navio-viagem {
+  margin-top: 14px;
+}
+
+:root .conteudo form.cartao > label.campo + button[type="submit"] {
+  margin-top: 12px;
+}
+
 .etiquetas-filtro {
   list-style: none;
   display: flex;
