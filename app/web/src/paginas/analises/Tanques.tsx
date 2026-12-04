@@ -319,6 +319,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
   const [viagemId, setViagemId] = useState<number | null>(null);
   // dentro de "Navio de destino": navio atracado (já tem revisão) ou navio que vai embarcar (sem revisão ainda: navio + viagem digitada)
   const [modoNavio, setModoNavio] = useState<"atracado" | "embarcar">("atracado");
+  const [atracado, setAtracado] = useState<{ navio: string; viagem: string } | null>(null);
   const [embarcar, setEmbarcar] = useState<NavioQueVaiEmbarcarValor>({ navioId: null, viagem: "" });
   const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
   const [confirmouFuturo, setConfirmouFuturo] = useState(false);
@@ -327,6 +328,12 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
   const destinoOk =
     tipo === "previa" ||
     (tipo === "definitivo" && (modoNavio === "atracado" ? viagemId !== null : embarcar.navioId !== null && viagemSemRevisaoValida(embarcar.viagem)));
+  const textoDestino =
+    tipo === "previa"
+      ? "Destino: Prévia (sem navio)"
+      : modoNavio === "atracado"
+        ? atracado && viagemId !== null && `Destino: ${atracado.navio} · viagem ${atracado.viagem}`
+        : embarcar.navioNome && `Destino: ${embarcar.navioNome} · viagem ${embarcar.viagem.trim()} (sem revisão)`;
   const destino =
     tipo !== "definitivo"
       ? { viagem_id: null }
@@ -386,7 +393,10 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
               </button>
             </div>
             {modoNavio === "atracado" ? (
-              <SeletorNavioViagem valor={viagemId} onChange={(v) => (setViagemId(v ? v.id : null), g.voltar())} />
+              <SeletorNavioViagem
+                valor={viagemId}
+                onChange={(v) => (setViagemId(v ? v.id : null), setAtracado(v ? { navio: v.navio, viagem: v.viagem } : null), g.voltar())}
+              />
             ) : (
               <NavioQueVaiEmbarcar valor={embarcar} onChange={(v) => (setEmbarcar(v), g.voltar())} />
             )}
@@ -420,7 +430,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} detalhe={textoDestino || undefined} />
     </form>
   );
 }

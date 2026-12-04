@@ -8,6 +8,7 @@ export const MAX_VIAGEM_SEM_REVISAO = 20;
 
 export interface NavioQueVaiEmbarcarValor {
   navioId: number | null;
+  navioNome?: string; // para a caixa "O que vai ser criado" dizer o destino
   viagem: string;
 }
 
@@ -44,7 +45,7 @@ export default function NavioQueVaiEmbarcar({ valor, onChange }: { valor: NavioQ
         <select
           value={valor.navioId ?? ""}
           title={navios.find((n) => n.id === valor.navioId)?.nome}
-          onChange={(e) => onChange({ ...valor, navioId: e.target.value ? Number(e.target.value) : null })}
+          onChange={(e) => onChange({ ...valor, navioId: e.target.value ? Number(e.target.value) : null, navioNome: navios.find((n) => String(n.id) === e.target.value)?.nome })}
         >
           <option value="">Escolha o navio</option>
           {navios.map((n) => (

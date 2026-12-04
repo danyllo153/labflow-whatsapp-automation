@@ -163,6 +163,7 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     await escolherViagem(within(form));
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
     await within(form).findByText(/1 coleta/);
+    expect(await within(form).findByText("Destino: NAVIO EXEMPLO · viagem 999")).toBeInTheDocument();
     const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number }[];
     expect([c[0].tipo_tt, c[0].viagem_id]).toEqual(["definitivo", 7]);
   });
@@ -184,6 +185,7 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     await userEvent.type(viagem, "V001");
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
     await within(form).findByText(/1 coleta/);
+    expect(await within(form).findByText("Destino: NAVIO EXEMPLO · viagem V001 (sem revisão)")).toBeInTheDocument();
     const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number | null; destino_navio_id: number; destino_viagem: string }[];
     expect([c[0].tipo_tt, c[0].viagem_id, c[0].destino_navio_id, c[0].destino_viagem]).toEqual(["definitivo", null, 1, "V001"]);
   });
