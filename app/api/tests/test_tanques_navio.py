@@ -269,6 +269,24 @@ def test_criar_a_revisao_depois_liga_o_tanque_coletado_antes_sem_redigitar(clien
     assert "36" in {c["tt"] for c in corpo["tt"]["coletados"]}
 
 
+def test_outro_navio_com_a_mesma_viagem_digitada_nao_e_adotado(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente, "NAVIO EXEMPLO")
+    outro = _navio(cliente, "NAVIO TESTE")
+    assert _terra(cliente, "36", hoje, tipo_tt="definitivo", destino_navio_id=outro, destino_viagem="999").status_code == 200
+    cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b", "grupo": "EUA"})
+    cliente.post("/navios/destinos", json={"nome": "DESTINO B", "cor": "#d9534f", "tab_individual": True})
+    lido = cliente.post("/navios/revisao/ler", json={"texto": FIXTURE.read_text(encoding="utf-8")}).json()
+    r = cliente.post(
+        "/navios/viagens",
+        json={"navio_id": nid, "viagem": "999", "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": lido["tanques"]},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["tt_adotados"] == 0
+    assert _destino_futuro(conexao, "36") == ("definitivo", None, outro, "999")  # continua esperando o navio dele
+    assert _um(conexao, "SELECT count(*) FROM app.navio_tt_ligacoes") == 0
+
+
 def test_banco_recusa_destino_sem_revisao_torto(conexao, cliente, logado, hoje):
     import psycopg
 
