@@ -4556,11 +4556,20 @@ h2 {
 
 .pendencias-proximo-turno .linha-do-tempo li {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) auto auto;
+  grid-template-columns: 90px minmax(0, 1fr) auto auto 9rem; /* a última é do "Já resolvi": sempre na mesma coluna e na mesma linha */
   align-items: center;
   gap: 14px;
   padding: 6px 2px;
   border-bottom: 1px solid var(--linha-suave);
+}
+
+.pendencias-proximo-turno .linha-do-tempo li .botao {
+  grid-column: 5;
+  min-height: 36px;
+  padding-inline: 10px;
+  white-space: nowrap;
+  min-width: 0;
+  width: 100%;
 }
 
 .registros-turno .linha-do-tempo .texto-registro,
