@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,9 +81,22 @@ describe("Desvios: aba Desvio em análise", () => {
       expect(pos, r).toBeGreaterThan(ultimo);
       ultimo = pos;
     }
+    // o select existe antes de a lista de pessoas chegar: espera as opções e o valor (a lista vem de outra chamada)
     const analista = await within(form).findByLabelText("Analista");
-    expect(analista).toHaveValue("1");
+    await waitFor(() => expect(within(analista).getAllByRole("option")).toHaveLength(2));
+    await waitFor(() => expect(analista).toHaveValue("1"));
     expect(within(analista).getAllByRole("option").map((o) => o.textContent)).toEqual(["Analista Teste", "Outra Analista"]);
+  });
+
+  it("sem trocar o Analista, o rascunho vai com quem está logado (mesmo com a lista chegando depois da tela)", async () => {
+    const chamadas = abrir();
+    const form = await screen.findByRole("form", { name: "Desvio em análise" });
+    const analista = await within(form).findByLabelText("Analista");
+    await waitFor(() => expect(analista).toHaveValue("1"));
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar rascunho" }));
+    await screen.findByText(/Rascunho salvo/);
+    const post = chamadas.find((c) => c.metodo === "POST" && c.url === "/paginas/desvios-analise");
+    expect(post?.corpo.analista_id).toBe(1);
   });
 
   it("salva como rascunho, volta a editar e a lista mostra o texto como texto", async () => {
@@ -91,7 +104,9 @@ describe("Desvios: aba Desvio em análise", () => {
     const form = await screen.findByRole("form", { name: "Desvio em análise" });
     await userEvent.type(within(form).getByLabelText("Local da ocorrência"), "NAVIO TESTE");
     await userEvent.type(within(form).getByLabelText("Ocorrência (resumo)"), "<b>Colônia</b> fictícia");
-    await userEvent.selectOptions(await within(form).findByLabelText("Analista"), "2");
+    const sel = await within(form).findByLabelText("Analista");
+    await waitFor(() => expect(within(sel).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(sel, "2");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar rascunho" }));
     expect(await screen.findByText(/Rascunho salvo/)).toBeInTheDocument();
     const post = chamadas.find((c) => c.metodo === "POST" && c.url === "/paginas/desvios-analise");
