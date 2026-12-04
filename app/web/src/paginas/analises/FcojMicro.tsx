@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { zeroParaMenorQue } from "./zeroUfc";
 import { enviarJson, lerJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import { formatar } from "../dados/formatos";
@@ -305,7 +306,7 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
                         {b[x.campo] !== null ? (
                           <span className={classeDoValorMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
                         ) : lista.pode_lancar && b.id !== null ? (
-                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} aoSalvar={aoMudar} aoErro={aoErro} />
+                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} swab={b.swab} aoSalvar={aoMudar} aoErro={aoErro} />
                         ) : (
                           "—"
                         )}
@@ -327,9 +328,9 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
 
 /** O resultado que ainda não foi lido: digita e salva só o que estava vazio. */
 function Completar({
-  id, campo, rotulo, nome, aoSalvar, aoErro,
+  id, campo, rotulo, nome, swab, aoSalvar, aoErro,
 }: {
-  id: number; campo: Campo; rotulo: string; nome: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
+  id: number; swab: boolean; campo: Campo; rotulo: string; nome: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
 }) {
   const [valor, setValor] = useState("");
   async function salvar(evento: FormEvent) {
@@ -349,7 +350,7 @@ function Completar({
   }
   return (
     <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
-      <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} />
+      <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={(e) => setValor(zeroParaMenorQue(e.target.value, swab ? "<1" : "<10"))} />
       <button type="submit" className="botao-secundario">
         Salvar
       </button>

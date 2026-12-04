@@ -999,9 +999,12 @@ def mudar_situacao(
     pessoa: PessoaLogada = Depends(exigir("registrar_coleta")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> dict:
-    """Encerrar ou reabrir a viagem."""
-    _viagem(con, viagem_id)
+    """Encerrar ou reabrir a viagem. Reabrir também reativa o navio dela: o seletor "Navio" só lista navio ativo, e a viagem reaberta
+    com o navio ainda desativado ficava fora de Embarque e Coletas (o cliente reativava a revisão e o navio não voltava)."""
+    v = _viagem(con, viagem_id)
     con.execute("UPDATE app.navio_viagens SET situacao = %s WHERE id = %s", (corpo.situacao, viagem_id))
+    if corpo.situacao == "em andamento":
+        con.execute("UPDATE app.navios_nossos SET ativo = true WHERE id = %s AND NOT ativo", (v["navio_id"],))
     return {"id": viagem_id, "situacao": corpo.situacao}
 
 

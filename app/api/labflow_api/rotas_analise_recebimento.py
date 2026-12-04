@@ -75,6 +75,18 @@ def _resultado(texto: str) -> tuple[str, float]:
     return m.group(1) or "=", float(m.group(2).replace(",", "."))
 
 
+def _resultado_ufc(texto: str, swab: bool = False, nfc: bool = False) -> tuple[str, float]:
+    """Resultado de CONTAGEM em UFC (C.T 48h, B.L 72h, B.L 120h): digitar 0 grava "<10" (com SWAB, "<1"). Pedido do cliente, 04/12/2026.
+    Só 0 muda: "<10", "<1", 5, 12 e ">300" ficam como foram digitados. Não vale para presença/ausência (coliformes, TAB), temperatura,
+    pH, Brix nem quantidade: esses não chamam esta função. O que já está gravado como 0 não é mexido.
+    NFC (`nfc=True`): o valor digitado é o LIDO na placa e o banco grava lido x 10^diluição (a diluição é do lote, em recebimento_nfc).
+    Então 0 vira "<1" lido, e o banco entrega "<1" (10^0), "<10" (10^1), "<100" (10^2)... sempre pela diluição usada."""
+    sinal, valor = _resultado(texto)
+    if sinal == "=" and valor == 0:
+        return "<", (1.0 if (swab or nfc) else 10.0)
+    return sinal, valor
+
+
 def _chamar(con: psycopg.Connection, sql: str, valores: tuple) -> dict:
     try:
         with con.transaction():
@@ -430,7 +442,7 @@ def lancar(
 ) -> Resposta:
     itens = []
     for i in pedido.itens:
-        sinal, valor = _resultado(i.resultado)
+        sinal, valor = _resultado_ufc(i.resultado)
         itens.append({"recebimento_lote_id": i.recebimento_lote_id, "sinal": sinal, "valor": valor})
     r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
     return Resposta(ok=r["ok"], previa=r["previa"], texto=r["texto"], gravados=r.get("gravados", 0), alarmes=r.get("alarmes", 0))
@@ -792,7 +804,7 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
     linhas = con.execute(
         """
         SELECT l.id, l.numero, f.nome, i.codigo, r.lote, r.amostra, r.diluicao, r.data_recebimento,
-               (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', c.valor_lido))
+               (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', CASE WHEN c.sinal = '<' THEN c.valor ELSE c.valor_lido END))  -- "<" sai pelo final (<10, <100): o 0 digitado
                 FROM contagens_nfc c WHERE c.recebimento_nfc_id = r.id),
                coalesce(u.nome, cr.usuario)
         FROM app.recebimento_nfc_laudo x JOIN recebimento_nfc r ON r.id = x.recebimento_nfc_id

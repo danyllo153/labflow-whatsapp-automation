@@ -35,7 +35,7 @@ from labflow_api.rotas_analise_recebimento import (
     NOME_DO_LAUDO as MODELO_DO_RECEBIMENTO,
     TABELA,
     _demonstracao,
-    _resultado,
+    _resultado_ufc,
     modelo_deitado_valido,
 )
 from labflow_api.rotas_paginas import _barrar_coletor
@@ -170,13 +170,13 @@ class Resultados(BaseModel):
     bl120: ValorLido = None
 
 
-def _ler(valor: str | float | None) -> tuple[str | None, Decimal | None]:
+def _ler(valor: str | float | None, swab: bool = False) -> tuple[str | None, Decimal | None]:
     """(sinal, valor) pela regra comum `_resultado` (<N, >N, =N ou só N); None se o campo veio vazio. Recusa texto e negativo."""
     if valor is None or (isinstance(valor, str) and not valor.strip()):
         return None, None
     if len(str(valor)) > MAX_TEXTO:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado inválido. Use <1, um número ou >300.")
-    sinal, numero = _resultado(str(valor))
+    sinal, numero = _resultado_ufc(str(valor), swab)
     if numero > MAX_VALOR:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Resultado grande demais.")
     return sinal, _decimal(numero)
@@ -285,7 +285,9 @@ def completar(
 ) -> Lista:
     """Preenche o que ainda está vazio (C.T 48h, B.L 72h ou B.L 120h lido depois). Valor já gravado não se troca por aqui."""
     _barrar_coletor(pessoa)
-    lidos = [_ler(v) for v in (pedido.ct48, pedido.bl72, pedido.bl120)]
+    achada = con.execute("SELECT swab FROM app.tanquinhos_bombas WHERE id = %s", (bomba_id,)).fetchone()
+    swab = bool(achada and achada[0])  # bomba com Swab: 0 vira "<1" (sem Swab, "<10")
+    lidos = [_ler(v, swab) for v in (pedido.ct48, pedido.bl72, pedido.bl120)]
     if all(n is None for _, n in lidos):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Preencha o resultado que falta.")
     atual = con.execute("SELECT ct48, bl72, bl120 FROM app.tanquinhos_bombas WHERE id = %s FOR UPDATE", (bomba_id,)).fetchone()

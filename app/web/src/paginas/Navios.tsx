@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { lerJson } from "../api";
 import { useSessao } from "../sessao";
-import { DestinoColorido, useCoresDeDestino } from "./navios/CoresDeDestino";
+
 import NovoNavio from "./navios/NovoNavio";
 import { formatarData, type ViagemResumo } from "./navios/tipos";
 
@@ -12,7 +12,6 @@ import { formatarData, type ViagemResumo } from "./navios/tipos";
  * analisadas), filtro "Em andamento", botões "Nossos navios" e "Destinos" e a janela "Novo navio". Textos só pelo React.
  */
 export default function Navios() {
-  const corDe = useCoresDeDestino();
   const { pessoa } = useSessao();
   const podeEscrever = !!pessoa?.pode.includes("registrar_coleta");
   const navegar = useNavigate();
@@ -74,7 +73,6 @@ export default function Navios() {
               <span className={v.situacao === "em andamento" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-neutra"}>
                 {v.situacao === "em andamento" ? "Em andamento" : "Encerrada"}
               </span>
-               {v.destino && <DestinoColorido nome={v.destino} cor={corDe(v.destino)} rotulo="Destino: " />}
             </p>
             <p className="texto-secundario">{v.revisao ? `Revisão ${v.revisao} de ${formatarData(v.data_revisao)}` : "Sem revisão"}</p>
             <p>{v.amostras} amostras</p>

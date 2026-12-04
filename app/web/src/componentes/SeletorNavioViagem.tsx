@@ -23,9 +23,9 @@ interface Props {
   todasAsViagens?: boolean;
 }
 
-/** Texto completo da viagem ("999 (DESTINO)"): vai na lista e no title do campo, para não ficar cortado sem dica. */
+/** Rótulo da viagem: só o número. O destino é por tanque (uma viagem leva tanques a destinos diferentes), nunca da viagem inteira. */
 function rotuloDaViagem(v: ViagemResumo | undefined): string | undefined {
-  return v ? `${v.viagem}${v.destino ? ` (${v.destino})` : ""}` : undefined;
+  return v ? v.viagem : undefined;
 }
 
 export default function SeletorNavioViagem({

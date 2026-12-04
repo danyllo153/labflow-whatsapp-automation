@@ -14,7 +14,7 @@ import IconeApp from "./IconeApp";
  * a pessoa abriu ou fechou fica lembrado neste aparelho. No celular é o mesmo menu, numa gaveta.
  */
 
-const NO_TOPO = ["/", "/turno", "/leituras", "/paginas/coletas", "/navios"];
+const NO_TOPO = ["/", "/turno", "/leituras", "/paginas/coletas", "/navios", "/analises/desvios"];
 const ICONE_DO_GRUPO: Record<Grupo, string> = {
   Geral: "visao-geral",
   NFC: "tanques",
@@ -61,7 +61,7 @@ export default function MenuNavegacao() {
     : MENU.filter((i) => NO_TOPO.includes(i.caminho) && pode(i.pode));
   const admin = coletor ? [] : MENU.filter((i) => i.caminho.startsWith("/admin") && pode(i.pode));
   const breve = coletor ? [] : MENU.filter((i) => !i.pronto && pode(i.pode));
-  const apps = coletor ? [] : APPS;
+  const apps = coletor ? [] : APPS.filter((a) => a.caminho !== "/analises/desvios"); // Desvios tem item próprio no topo
   const grupos = GRUPOS.map((g) => ({ ...g, apps: apps.filter((a) => a.grupo === g.grupo) })).filter((g) => g.apps.length > 0);
   const grupoDaTela = grupos.find((g) => g.apps.some((a) => semConsulta(a.caminho) === pathname))?.grupo;
 
