@@ -1,5 +1,20 @@
 # LabFlow — histórico do handoff
 
+> **03/12/2026 (tarde) — sessão do APP (nuvem), onde paramos (leva 03/12 do lab; Microbiologia App, só a Lite).** **Na `main` (PRs #444 a #449 mesclados; migrations 139 a 142; pacotes final15, final16 e final17):**
+> - **Embarque:** Registrar pela revisão do navio (escolhe Linha e Fase e acha os tanques; FCOJ pela linha e fase, NFC só pela fase; Load e Item automáticos; amostras A1 a A5 em botões; "Digitar à mão" mantém o formulário antigo; aviso de load acima de 60 caracteres).
+> - **Planta do navio:** loop infinito corrigido; grade simétrica; quadros no formato da revisão; painel lateral mostra a origem.
+> - **Telas:** botão "← Voltar" nas páginas internas; formulários alinhados; cor do destino em Navios.
+> - **Desvios:** aba "Desvio em análise" (rascunho; Finalizar vai para Laudo e Histórico; analista escolhido entre os usuários do app). Migration 139 (trigger trava registro finalizado). Drops: parte de desvios removida; desvios dos drops vão para Desvios > Em repetição.
+> - **Tanquinhos e Bombas:** amarelo = alerta, vermelho = ação, no app e no Excel exportado.
+> - **Importação de planilhas:** apelidos de fábrica guardados no banco e tela "Apelidos de fábrica" (migration 140).
+> - **Navios:** sobrescrever revisão com número repetido (pergunta antes) e "Excluir revisão" (recusa se já há amostra coletada; migration 141 impede apagar amostra coletada). Corrigido erro 500 na lista de amostras após sobrescrever.
+> - **Arquivo:** contra-amostras em "Selecionar várias" > "Descartar e liberar" (migration 142: funções sem checagem de cargo).
+> - **Decisões do dono:** app sem níveis (tudo liberado para todos); LabFlow só PC (2560, 1920 e 1366), sem celular; migrations 139 a 142 já saíram em pacote e **não se editam mais**.
+> - **Revisão e QA:** segurança aprovou tudo; QA com Postgres temporário ok.
+> - **Pacote:** final17 (versão `lite-20261203-1431-d337d7b`) está no OneDrive do dono para teste no lab (fora do Git). Substitui o final14 da manhã.
+> - **Pendente:** o dono testa o final17 no lab; compostas do embarque ainda não pulam tanques de destino sem análise; trocar nome real abreviado de navio em mensagens e testes antigos; regras por item (o dono define); opcional: registrar quem remove um apelido de fábrica; rodar de novo com banco o `test_caixas_embarque.py` (ajustado para o app sem níveis).
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva 03/12" do `docs/backlog.md`; histórico de pacotes em `CHANGELOG.md` (03/12).
+
 > **03/12/2026 — sessão do APP (nuvem), onde paramos (leva 02/12 do lab fechada; Microbiologia App, só a Lite).** **Na `main` (PRs #413 a #429, #431, #432 e #434 a #442 mesclados; #430 e #433 fechados e substituídos; migrations 120 a 138; nada publicado no servidor):**
 > - **Recebimento e usuários:** faixas do recebimento; arquivado só à mão; usuários editar e excluir; "quem leu" nas leituras; estufas Painel/Field; NFC desde 2018 e fábricas.
 > - **Laudos e telas:** Coliformes, água, meios e contra amostra; CIPs; Tanquinhos/Swab e Admin › Limites; Desvios (laudo novo e histórico); Bombas (importar/exportar); Água FQ (pH/CRL); e-mail do Relatório pelo Outlook; número do ciclo; B.L 72h aos 48h; TAB estriado; drops prévia.

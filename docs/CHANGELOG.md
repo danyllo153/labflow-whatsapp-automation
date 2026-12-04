@@ -13,6 +13,12 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Adicionado
+- **Coleta de tanque terra e navio (04/12, PR #454, migration 145):** destino "navio que vai embarcar (sem revisão)" com navio da lista e viagem digitada, coleta ligada sozinha ao criar a revisão; coleta de tanque navio lista só os tanques com item 129 (NFC)
+- **Pendências do turno (04/12, PR #454):** "Já resolvi" para pendência passada no próprio turno, com quem e quando no relatório e no Excel
+- **Apagar folha TAB/Coliformes (04/12, PR #454, migration 146):** aviso com as amostras em caldo e "Só a folha" ou "Folha e análises" (a segunda oculta das listas; a Lixeira restaura)
+- **Formulários de registro (04/12, PR #454):** voltam limpos depois de gravar, com "Registrado" no topo
+- **Correção (04/12, PR #454):** load e item com ponto de milhar gravados sem o ponto, no embarque
+- **Correção (04/12, PR #455):** teste instável de DesvioEmAnalise corrigido (era o teste, não o código)
 - **Embarque e navios (03/12, PRs #444 a #449):** Registrar pela revisão do navio (Linha e Fase, tanques, amostras A1 a A5, "Digitar à mão"); planta com grade simétrica e quadros no formato da revisão; sobrescrever revisão e "Excluir revisão" (migration 141)
 - **Desvios (03/12, migration 139):** aba "Desvio em análise" (rascunho; Finalizar vai para Laudo e Histórico); desvios dos drops vão para Em repetição
 - **Apelidos de fábrica (03/12, migration 140):** guardados no banco e tela "Apelidos de fábrica" na importação de planilhas
