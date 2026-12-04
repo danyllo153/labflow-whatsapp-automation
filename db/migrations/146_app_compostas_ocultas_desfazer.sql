@@ -1,7 +1,30 @@
 -- Desfaz a 146: volta a view vw_pendencias_do_dia da 106 e apaga as marcas. As compostas ocultas voltam a aparecer em "Para fazer".
 --   psql -U $POSTGRES_USER -d labflow -v ON_ERROR_STOP=1 -f 146_app_compostas_ocultas_desfazer.sql
 
+-- Com compostas escondidas (marcas), o script PARA com erro e mostra quantas são. Para seguir mesmo assim, acrescente:
+-- -v forcar=1. Forçado, ele antes copia as marcas para app.backup_146_compostas_ocultas (a tabela fica).
+
+\if :{?forcar}
+\else
+\set forcar 0
+\endif
+
 BEGIN;
+
+SELECT set_config('labflow.forcar', :'forcar', true);
+DO $$
+DECLARE n integer;
+BEGIN
+    SELECT count(*) INTO n FROM public.compostas_ocultas;
+    IF n > 0 AND current_setting('labflow.forcar') <> '1' THEN
+        RAISE EXCEPTION '% composta(s) escondida(s) por "Folha e análises": desfazer perderia essas marcas. Faça o backup e rode de novo com -v forcar=1.', n;
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS app.backup_146_compostas_ocultas AS
+    SELECT composta_id, tipo, lixeira_id, criado_em, now() AS copiado_em FROM public.compostas_ocultas WHERE false;
+INSERT INTO app.backup_146_compostas_ocultas (composta_id, tipo, lixeira_id, criado_em)
+    SELECT composta_id, tipo, lixeira_id, criado_em FROM public.compostas_ocultas;
 
 CREATE OR REPLACE VIEW vw_pendencias_do_dia AS
 WITH hoje AS (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS d),
