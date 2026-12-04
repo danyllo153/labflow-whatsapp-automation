@@ -317,6 +317,8 @@ export function tanquesDaRevisao(tanques: TanqueDaRevisao[], linha: string, fase
 }
 
 const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
+/** "43.865" -> "43865": a revisão escreve load e item com ponto de milhar; o servidor só aceita letras e números (igual aos registros antigos). */
+export const semPontoDeMilhar = (t: string) => t.replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, "");
 
 function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
@@ -351,8 +353,8 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const lista = achados && grupoAtivo ? achados[grupoAtivo] : [];
   const modoRevisao = !aMao && lista.length > 0;
   const marcados = lista.filter((t) => !desmarcados.includes(t.codigo));
-  const loadsRev = unicos(marcados.flatMap((t) => t.loads)).join("/");
-  const itensRev = unicos(marcados.map((t) => t.item ?? "")).join("/");
+  const loadsRev = unicos(marcados.flatMap((t) => t.loads).map(semPontoDeMilhar)).join("/");
+  const itensRev = unicos(marcados.map((t) => semPontoDeMilhar(t.item ?? ""))).join("/");
   const amostrasRev = faixas(numeros);
   const longo = modoRevisao && (loadsRev.length > 60 || itensRev.length > 60);
   const pronto = !modoRevisao || (marcados.length > 0 && numeros.length > 0 && !!loadsRev && !!itensRev && !longo);
@@ -371,7 +373,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
-        const varios = (t: string) => t.trim().replace(/\s*[,;/\s]\s*/g, "/");
+        const varios = (t: string) => semPontoDeMilhar(t).trim().replace(/\s*[,;/\s]\s*/g, "/");
         if (!campos.navio || !campos.linha || !campos.fase || !pronto) return;
         const { viagemId: _v, ...resto } = campos;
         const load = modoRevisao ? loadsRev : varios(campos.load);

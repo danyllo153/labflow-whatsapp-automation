@@ -515,9 +515,15 @@ class Embarque(BaseModel):
     previa: bool = True
 
 
+def sem_ponto_de_milhar(texto: str) -> str:
+    """"43.865/43.866" -> "43865/43866" (a revisão do navio escreve load e item com ponto de milhar; o banco guarda só letras e
+    números). Só tira o ponto entre dígitos seguido de exatamente 3 dígitos; "1.5" e qualquer outro sinal continuam recusados."""
+    return re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", texto)
+
+
 def _varios(texto: str) -> str:
-    """"43783, 43784" ou "43783 43784" vira "43783/43784", como a registrar_embarque (102) entende."""
-    return "/".join(p for p in re.split(r"[\s,;/]+", texto.strip()) if p)
+    """"43783, 43784" ou "43783 43784" vira "43783/43784", como a registrar_embarque (102) entende. Tira o ponto de milhar."""
+    return "/".join(p for p in re.split(r"[\s,;/]+", sem_ponto_de_milhar(texto).strip()) if p)
 
 
 @roteador.post("/embarque/registrar", response_model=Gravacao)
@@ -865,7 +871,7 @@ def registrar_nfc(
     if repetidos:  # a função do banco (ON CONFLICT) não aceita a mesma linha duas vezes no pedido: era erro 500 na tela
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Lote repetido no pedido: " + ", ".join(repetidos) + ". Cada lote e amostra entra uma vez.")
     blocos = [{
-        "load": pedido.load.strip(), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
+        "load": sem_ponto_de_milhar(pedido.load.strip()), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
         "itens": [{**l.model_dump(), "data": pedido.data.strftime("%d/%m/%Y")} for l in pedido.lotes],
     }]
     r = _chamar(con, "SELECT registrar_recebimento_nfc(%s, %s, %s)", (pessoa.usuario_id, Jsonb(blocos), pedido.previa))
@@ -875,7 +881,7 @@ def registrar_nfc(
         for g in r.get("gravados") or []
     ]
     conflito = "; ".join(f"load {c['load']} já é da fábrica {c['cadastrada']}" for c in r.get("conflitos") or [])
-    texto = (f"Load {pedido.load.strip()} ({pedido.fabrica.strip().upper()}), recebido em {pedido.data:%d/%m/%Y}: "
+    texto = (f"Load {sem_ponto_de_milhar(pedido.load.strip())} ({pedido.fabrica.strip().upper()}), recebido em {pedido.data:%d/%m/%Y}: "
              + ", ".join(linhas) + "." + (f" ⚠️ Fica de fora: {conflito}." if conflito else ""))
     return _resposta(r, pedido.previa, texto)
 

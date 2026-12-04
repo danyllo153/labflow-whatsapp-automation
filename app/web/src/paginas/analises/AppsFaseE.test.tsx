@@ -126,6 +126,20 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/embarque/registrar")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 7, fase: 1, load: "90001", item: "2001", amostras: "1-3", previa: true });
   });
 
+  it("Embarque: load e item com ponto de milhar da revisão chegam sem o ponto (43.865/43.866 vira 43865/43866)", async () => {
+    const { posts, form } = await abrirRegistrar([
+      { atual: true, tanques: [tq("8C", "2.796", ["43.865", "43.866"], 1, "L08")] },
+    ]);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 8" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    expect(await within(form).findByRole("button", { name: "Tanque 8C" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByLabelText("Load")).toHaveValue("43865/43866");
+    expect(within(form).getByLabelText("Item")).toHaveValue("2796");
+    for (const n of [1, 2]) await userEvent.click(within(form).getByRole("button", { name: `Amostra A${n}` }));
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(posts("POST /analises/embarque/registrar")[0]).toMatchObject({ load: "43865/43866", item: "2796", previa: true });
+  });
+
   it("Embarque: NFC casa só pela fase e o conflito com FCOJ pede escolha", async () => {
     const { form } = await abrirRegistrar(REVISAO);
     await userEvent.click(within(form).getByRole("button", { name: "Linha 5" }));
