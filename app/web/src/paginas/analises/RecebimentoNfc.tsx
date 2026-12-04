@@ -1,5 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useRef, useState, type FormEvent } from "react";
 
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
@@ -11,8 +11,10 @@ import {
   Busca,
   dm,
   hojeEmSaoPaulo,
+  focarPrimeiro,
   Numeros,
   PreviaDaGravacao,
+  RegistradoNoTopo,
   Resultados,
   SoQuemGrava,
   useGravacao,
@@ -127,11 +129,14 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const vazia = (): LinhaDeLote => ({ lote: "", amostra: "fresh", diluicao: "0" });
   const [campos, setCampos] = useState({ load: "", fabrica: "", data: hojeEmSaoPaulo() });
   const [linhas, setLinhas] = useState<LinhaDeLote[]>([vazia()]);
-  const g = useGravacao("/analises/recebimento-nfc/registrar", () => (setLinhas([vazia()]), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  // volta limpa para o próximo recebimento: fábrica e data ficam; load e lotes saem
+  const g = useGravacao("/analises/recebimento-nfc/registrar", () => (setCampos({ ...campos, load: "" }), setLinhas([vazia()]), focarPrimeiro(formulario.current), aoGravar()));
   const mudarLinha = (i: number, c: Partial<LinhaDeLote>) => (setLinhas(linhas.map((l, j) => (j === i ? { ...l, ...c } : l))), g.voltar());
   const validas = linhas.filter((l) => l.lote.trim());
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar recebimento NFC"
       onSubmit={(e: FormEvent) => {
@@ -140,10 +145,11 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       }}
     >
       <h2>Registrar recebimento NFC</h2>
+      <RegistradoNoTopo g={g} />
       <div className="linha-formulario">
         <label className="campo">
           Load
-          <input required maxLength={10} inputMode="numeric" value={campos.load} onChange={(e) => (setCampos({ ...campos, load: e.target.value }), g.voltar())} />
+          <input required maxLength={10} inputMode="numeric" data-primeiro="" value={campos.load} onChange={(e) => (setCampos({ ...campos, load: e.target.value }), g.voltar())} />
         </label>
         <label className="campo">
           Fábrica
@@ -198,7 +204,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           </button>
         )}
       </div>
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }

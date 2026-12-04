@@ -140,6 +140,29 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/embarque/registrar")[0]).toMatchObject({ load: "43865/43866", item: "2796", previa: true });
   });
 
+  it("Embarque: depois de gravar volta limpo (navio, viagem, linha, fase e data ficam) e mostra o Registrado no topo", async () => {
+    const { posts, form } = await abrirRegistrar([{ atual: true, tanques: [tq("8C", "2.796", ["43.865", "43.866"], 1, "L08")] }]);
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 8" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    await within(form).findByRole("button", { name: "Tanque 8C" });
+    for (const n of [1, 2]) await userEvent.click(within(form).getByRole("button", { name: `Amostra A${n}` }));
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Salvar" }));
+    expect(await within(form).findByRole("status")).toHaveTextContent("3 amostras.");
+    expect(posts("POST /analises/embarque/registrar").map((c) => c.previa)).toEqual([true, false]);
+    // o que muda a cada registro saiu; o contexto ficou
+    expect(within(form).getByLabelText("Load")).toHaveValue("");
+    expect(within(form).getByLabelText("Item")).toHaveValue("");
+    expect(within(form).getByRole("button", { name: "Tanque 8C" })).toHaveAttribute("aria-pressed", "false");
+    for (const n of [1, 2]) expect(within(form).getByRole("button", { name: `Amostra A${n}` })).toHaveAttribute("aria-pressed", "false");
+    expect(within(form).getByLabelText("Navio")).toHaveValue("1");
+    expect(within(form).getByLabelText("Viagem")).toHaveValue("7");
+    expect(within(form).getByRole("button", { name: "Linha 8" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    // o foco vai para o primeiro campo que muda: o primeiro tanque
+    await vi.waitFor(() => expect(within(form).getByRole("button", { name: "Tanque 8C" })).toHaveFocus());
+  });
+
   it("Embarque: NFC casa só pela fase e o conflito com FCOJ pede escolha", async () => {
     const { form } = await abrirRegistrar(REVISAO);
     await userEvent.click(within(form).getByRole("button", { name: "Linha 5" }));

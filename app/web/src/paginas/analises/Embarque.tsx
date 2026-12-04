@@ -1,5 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
@@ -13,8 +13,10 @@ import {
   Busca,
   dm,
   hojeEmSaoPaulo,
+  focarPrimeiro,
   mensagem,
   PreviaDaGravacao,
+  RegistradoNoTopo,
   Resultados,
   SoQuemGrava,
   useGravacao,
@@ -327,7 +329,15 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const [grupo, setGrupo] = useState<"fcoj" | "nfc" | null>(null);
   const [desmarcados, setDesmarcados] = useState<string[]>([]);
   const [numeros, setNumeros] = useState<number[]>([]);
-  const g = useGravacao("/analises/embarque/registrar", () => (setCampos({ ...campos, amostras: "" }), setNumeros([]), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  // volta limpa para o próximo load: navio, viagem, linha, fase e data ficam; load, item, amostras e tanques marcados saem
+  const g = useGravacao("/analises/embarque/registrar", () => {
+    setCampos({ ...campos, load: "", item: "", amostras: "" });
+    setNumeros([]);
+    setDesmarcados(lista.map((t) => t.codigo));
+    focarPrimeiro(formulario.current);
+    aoGravar();
+  });
   const mudar = (c: Partial<typeof campos>) => {
     if ("viagemId" in c || "linha" in c || "fase" in c) (setGrupo(null), setDesmarcados([]));
     setCampos({ ...campos, ...c });
@@ -368,6 +378,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           : "";
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar embarque"
       onSubmit={(e: FormEvent) => {
@@ -382,6 +393,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       }}
     >
       <h2>Registrar amostras do embarque</h2>
+      <RegistradoNoTopo g={g} />
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
       {doisGrupos && (
@@ -405,6 +417,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
               <button
                 key={t.codigo}
                 type="button"
+                data-primeiro={t === lista[0] ? "" : undefined}
                 className="botao-secundario botao-tipo"
                 style={corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : undefined}
                 title={t.destino ?? undefined}
@@ -427,6 +440,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           <input
             required
             maxLength={60}
+            data-primeiro=""
             readOnly={modoRevisao}
             title={modoRevisao ? loadsRev : campos.load}
             value={modoRevisao ? loadsRev : campos.load}
@@ -482,7 +496,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }

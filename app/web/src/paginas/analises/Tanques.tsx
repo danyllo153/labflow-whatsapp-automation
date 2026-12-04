@@ -1,5 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
@@ -13,7 +13,9 @@ import {
   dm,
   hojeEmSaoPaulo,
   Numeros,
+  focarPrimeiro,
   PreviaDaGravacao,
+  RegistradoNoTopo,
   Resultados,
   SoQuemGrava,
   useGravacao,
@@ -297,6 +299,7 @@ function CamposDeTanque({
           <input
             required
             maxLength={200}
+            data-primeiro=""
             value={campos.tanques}
             placeholder={campos.origem === "navio" ? "1C, 2P, 2S (até 16)" : "44, 45 (até 8)"}
             onChange={(e) => mudar({ tanques: e.target.value })}
@@ -321,7 +324,9 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
   const [modoNavio, setModoNavio] = useState<"atracado" | "embarcar">("atracado");
   const [atracado, setAtracado] = useState<{ navio: string; viagem: string } | null>(null);
   const [embarcar, setEmbarcar] = useState<NavioQueVaiEmbarcarValor>({ navioId: null, viagem: "" });
-  const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  // volta limpa: navio de destino, tipo e data ficam; tanques e "coletado por" saem, e o foco vai para Tanques
+  const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "", coletado_por: "" }), focarPrimeiro(formulario.current), aoGravar()));
   const [confirmouFuturo, setConfirmouFuturo] = useState(false);
   const futura = !!campos.data && campos.data > hojeEmSaoPaulo();
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), c.data !== undefined && setConfirmouFuturo(false), g.voltar());
@@ -342,6 +347,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
         : { viagem_id: null, destino_navio_id: embarcar.navioId, destino_viagem: embarcar.viagem.trim() };
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar coleta"
       onSubmit={(e: FormEvent) => {
@@ -350,6 +356,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
       }}
     >
       <h2>Registrar coleta</h2>
+      <RegistradoNoTopo g={g} />
       <p className="texto-secundario">Cria os drops D5, D10 e D15 e a amostra de arquivo (bag na terra).</p>
       <CamposDeTanque campos={campos} mudar={mudar} permitirFuturo />
       <fieldset className="campo-grupo">
@@ -430,7 +437,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} detalhe={textoDestino || undefined} />
+      <PreviaDaGravacao g={g} detalhe={textoDestino || undefined} feitoNoTopo />
     </form>
   );
 }
@@ -446,10 +453,12 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
     data: hojeEmSaoPaulo(),
     frasco: frascoDoEndereco,
   });
-  const g = useGravacao("/analises/tanques/analise", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  const g = useGravacao("/analises/tanques/analise", () => (setCampos({ ...campos, tanques: "" }), focarPrimeiro(formulario.current), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar análise"
       onSubmit={(e: FormEvent) => {
@@ -458,6 +467,7 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
       }}
     >
       <h2>Registrar análise</h2>
+      <RegistradoNoTopo g={g} />
       <p className="texto-secundario">
         4 leituras por tanque: C.T Prof. 48 h; B.L Prof. pré 3 e final 5 dias; WORT Prof. e Sup. pré 5 e final 10 dias.
       </p>
@@ -479,7 +489,7 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }

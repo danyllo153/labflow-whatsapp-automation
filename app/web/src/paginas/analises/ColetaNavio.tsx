@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { lerJson } from "../../api";
@@ -6,7 +6,7 @@ import { CampoData } from "../../componentes/CampoData";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { formatar } from "../dados/formatos";
 import { corSegura, type ViagemResumo } from "../navios/tipos";
-import { hojeEmSaoPaulo, PreviaDaGravacao, useGravacao } from "./comum";
+import { focarPrimeiro, hojeEmSaoPaulo, PreviaDaGravacao, RegistradoNoTopo, useGravacao } from "./comum";
 
 /**
  * Coleta de tanque do navio (N08, pedido de 02/12): navio + viagem pelo seletor (ninguém digita o nome), os tanques da REVISÃO ATUAL
@@ -67,11 +67,15 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
     if (viagemId !== null) void carregar(viagemId);
   }, [viagemId, carregar]);
 
+  const formulario = useRef<HTMLFormElement>(null);
+  // depois de gravar a tela volta limpa: navio, viagem e data ficam; tanques e "coletado por" saem
   const g = useGravacao("/analises/tanques-navio/coleta", () => {
     setMarcados([]);
-    if (viagemId !== null) void carregar(viagemId);
+    setColetadoPor("");
+    if (viagemId !== null) void carregar(viagemId).then(() => focarPrimeiro(formulario.current));
     aoGravar();
   });
+  const primeiroLivre = (disp?.tanques ?? []).find((t) => !t.coletado)?.codigo;
 
   const livres = (disp?.tanques ?? []).filter((t) => !t.coletado).map((t) => t.codigo);
   const alternar = (codigo: string) => {
@@ -81,6 +85,7 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
 
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar coleta do navio"
       onSubmit={(e: FormEvent) => {
@@ -89,6 +94,7 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
       }}
     >
       <h2>Registrar coleta do navio</h2>
+      <RegistradoNoTopo g={g} />
       <p className="texto-secundario">
         Escolha o navio e a viagem: os tanques da revisão atual aparecem como botões. Cada tanque é uma coleta (cria os drops D5, D10 e D15
         e o pote no arquivo).
@@ -135,6 +141,7 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
                 type="button"
                 className="botao-secundario botao-tipo"
                 aria-pressed={marcados.includes(t.codigo)}
+                data-primeiro={t.codigo === primeiroLivre ? "" : undefined}
                 disabled={t.coletado}
                 title={t.coletado ? `Já coletado em ${formatar(t.data_coleta, "data")}` : (t.destino ?? undefined)}
                 style={{ ...(t.coletado ? { textDecoration: "line-through" } : {}), ...(corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : {}) }}
@@ -165,7 +172,7 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
           <QuadroTTDaViagem tt={disp.tt} />
         </>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }
