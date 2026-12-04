@@ -385,6 +385,20 @@ a.cartao-pagina:hover {
   flex: 1;
 }
 
+/* Bloco "Para onde vai este tanque terra?": respiro entre as duas fileiras de botões, entre os botões e os campos, e antes do campo seguinte */
+.campo-grupo {
+  margin-bottom: 14px;
+}
+
+.campo-grupo .botoes-lado + .botoes-lado {
+  margin-top: 8px;
+}
+
+.campo-grupo .botoes-lado + .seletor-navio-viagem,
+.campo-grupo .botoes-lado + p {
+  margin-top: 14px;
+}
+
 .etiquetas-filtro {
   list-style: none;
   display: flex;
