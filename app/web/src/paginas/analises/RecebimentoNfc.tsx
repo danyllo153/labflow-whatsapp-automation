@@ -1,4 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
+import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, useRef, useState, type FormEvent } from "react";
 
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
@@ -267,6 +268,7 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
                       maxLength={12}
                       value={valores[chave(p)] ?? ""}
                       onChange={(e) => (setValores({ ...valores, [chave(p)]: e.target.value }), g.voltar())}
+                      onBlur={(e) => setValores({ ...valores, [chave(p)]: zeroParaMenorQue(e.target.value, "<1") })}
                     />
                   </td>
                 )}

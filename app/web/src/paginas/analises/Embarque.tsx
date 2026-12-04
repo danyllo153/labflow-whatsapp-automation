@@ -1,4 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
+import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
@@ -777,6 +778,7 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                         maxLength={12}
                         value={valores[am.id] ?? ""}
                         onChange={(e) => (setValores({ ...valores, [am.id]: e.target.value }), g.voltar())}
+                        onBlur={(e) => setValores({ ...valores, [am.id]: zeroParaMenorQue(e.target.value) })}
                       />
                     </td>
                   ) : (

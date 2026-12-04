@@ -1,4 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
+import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -789,6 +790,7 @@ function Resultados({
                             value={valores[l.id] ?? ""}
                             placeholder={leitura.prevista < hoje ? "atrasado" : "hoje"}
                             onChange={(e) => (setValores({ ...valores, [l.id]: e.target.value }), setPrevia(null))}
+                            onBlur={(e) => setValores({ ...valores, [l.id]: zeroParaMenorQue(e.target.value) })}
                           />
                         </td>
                       );

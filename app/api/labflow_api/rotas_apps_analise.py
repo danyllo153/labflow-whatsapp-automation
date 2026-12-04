@@ -19,7 +19,7 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.montagem_navio import TanqueRevisao, sugerir_compostas
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
-from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado
+from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado, _resultado_ufc
 
 roteador = APIRouter(prefix="/analises", tags=["apps de análise (Fase E)"])
 
@@ -839,7 +839,7 @@ def lancar_no_embarque(
 ) -> Gravacao:
     itens = []
     for i in pedido.itens:
-        sinal, valor = _resultado(str(i.get("resultado", "")))
+        sinal, valor = _resultado_ufc(str(i.get("resultado", "")))
         itens.append({"embarque_amostra_id": int(i["embarque_amostra_id"]), "sinal": sinal, "valor": valor})
     r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
     return _resposta(r, pedido.previa)
@@ -941,7 +941,7 @@ def lancar_nfc(
     for i in pedido.itens:
         if str(i.get("analise", "")).upper() not in ("CT", "BL72", "BL120"):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Análise inválida: CT, BL72 ou BL120.")
-        sinal, valor = _resultado(str(i.get("resultado", "")))
+        sinal, valor = _resultado_ufc(str(i.get("resultado", "")), nfc=True)
         itens.append({"id": int(i["id"]), "analise": str(i["analise"]).upper(), "sinal": sinal, "lido": valor})
     r = _chamar(con, "SELECT lancar_contagem_nfc(%s, %s, %s)", (pessoa.usuario_id, Jsonb(itens), pedido.previa))
     lotes = {
