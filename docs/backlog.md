@@ -7,6 +7,17 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final20 (04/12, Microbiologia App, Lite; pacote final20)
+- [x] Viagem: o rótulo mostra só o número, sem destino (o destino é por tanque) (PR #456)
+- [x] Reabrir a viagem reativa o navio nos selects do Embarque e da Coletas de tanque navio (migration 147, PR #456)
+- [x] 0 em contagem UFC vira "<10" (Recebimento FCOJ, Embarque, Tanquinhos) e "<1" (swab dos Tanquinhos); NFC segue a diluição (PR #456)
+- [x] Menu: Desvios vira item próprio abaixo de Navios, com ícone "gráfico caindo" (PR #456)
+- [x] Teste de tela: `asyncUtilTimeout` de 5 s em `testes-preparo.ts` (PR #456)
+- [ ] O dono testa o final20 no lab (substitui o final19)
+- [ ] A 147 também reativa navio que o cliente desativou de propósito, se ainda tiver viagem aberta: observar
+- [ ] O 0 → "<10" ainda não vale nas placas TAB/Coliformes, nem em Águas e importações: perguntar ao cliente se deve valer
+- [ ] O Excel e o PDF dos Tanquinhos com "<1" não têm teste automático
+
 ### Leva 04/12 (pedidos do lab, Microbiologia App, Lite; pacote final19)
 - [x] Coleta de tanque terra: destino "navio que vai embarcar (sem revisão)" e coleta ligada sozinha na revisão (migration 145; PR #454)
 - [x] Coleta de tanque navio: só tanques com item 129 (NFC); "2001/129" conta, "129A" e "1290" não (PR #454)
