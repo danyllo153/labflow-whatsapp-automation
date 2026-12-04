@@ -1,5 +1,41 @@
 # LabFlow — histórico do handoff
 
+> **03/12/2026 (tarde) — sessão do APP (nuvem), onde paramos (leva 03/12 do lab; Microbiologia App, só a Lite).** **Na `main` (PRs #444 a #449 mesclados; migrations 139 a 142; pacotes final15, final16 e final17):**
+> - **Embarque:** Registrar pela revisão do navio (escolhe Linha e Fase e acha os tanques; FCOJ pela linha e fase, NFC só pela fase; Load e Item automáticos; amostras A1 a A5 em botões; "Digitar à mão" mantém o formulário antigo; aviso de load acima de 60 caracteres).
+> - **Planta do navio:** loop infinito corrigido; grade simétrica; quadros no formato da revisão; painel lateral mostra a origem.
+> - **Telas:** botão "← Voltar" nas páginas internas; formulários alinhados; cor do destino em Navios.
+> - **Desvios:** aba "Desvio em análise" (rascunho; Finalizar vai para Laudo e Histórico; analista escolhido entre os usuários do app). Migration 139 (trigger trava registro finalizado). Drops: parte de desvios removida; desvios dos drops vão para Desvios > Em repetição.
+> - **Tanquinhos e Bombas:** amarelo = alerta, vermelho = ação, no app e no Excel exportado.
+> - **Importação de planilhas:** apelidos de fábrica guardados no banco e tela "Apelidos de fábrica" (migration 140).
+> - **Navios:** sobrescrever revisão com número repetido (pergunta antes) e "Excluir revisão" (recusa se já há amostra coletada; migration 141 impede apagar amostra coletada). Corrigido erro 500 na lista de amostras após sobrescrever.
+> - **Arquivo:** contra-amostras em "Selecionar várias" > "Descartar e liberar" (migration 142: funções sem checagem de cargo).
+> - **Decisões do dono:** app sem níveis (tudo liberado para todos); LabFlow só PC (2560, 1920 e 1366), sem celular; migrations 139 a 142 já saíram em pacote e **não se editam mais**.
+> - **Revisão e QA:** segurança aprovou tudo; QA com Postgres temporário ok.
+> - **Pacote:** final17 (versão `lite-20261203-1431-d337d7b`) está no OneDrive do dono para teste no lab (fora do Git). Substitui o final14 da manhã.
+> - **Pendente:** o dono testa o final17 no lab; compostas do embarque ainda não pulam tanques de destino sem análise; trocar nome real abreviado de navio em mensagens e testes antigos; regras por item (o dono define); opcional: registrar quem remove um apelido de fábrica; rodar de novo com banco o `test_caixas_embarque.py` (ajustado para o app sem níveis).
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva 03/12" do `docs/backlog.md`; histórico de pacotes em `CHANGELOG.md` (03/12).
+
+> **03/12/2026 — sessão do APP (nuvem), onde paramos (leva 02/12 do lab fechada; Microbiologia App, só a Lite).** **Na `main` (PRs #413 a #429, #431, #432 e #434 a #442 mesclados; #430 e #433 fechados e substituídos; migrations 120 a 138; nada publicado no servidor):**
+> - **Recebimento e usuários:** faixas do recebimento; arquivado só à mão; usuários editar e excluir; "quem leu" nas leituras; estufas Painel/Field; NFC desde 2018 e fábricas.
+> - **Laudos e telas:** Coliformes, água, meios e contra amostra; CIPs; Tanquinhos/Swab e Admin › Limites; Desvios (laudo novo e histórico); Bombas (importar/exportar); Água FQ (pH/CRL); e-mail do Relatório pelo Outlook; número do ciclo; B.L 72h aos 48h; TAB estriado; drops prévia.
+> - **Navios (N00 a N16):** cadastro; revisão por PDF/Word/texto com leitor; montagem de amostras por destino; Destinos; aba Navios; página do navio (Planta, Revisões, Anexos); coleta por botões; tanque terra prévia/definitivo; embarque Fase/Linha 1 a 9; compostas sugeridas; água dos navios; filtros TAB/Coli; contra amostra automática.
+> - **Migrations e QA:** 120 a 138 na `main`. Atualização testada de 119 para 138 sem perda (contagens iguais); pytest api 1275, lite 112, vitest 510, build ok; PDF e .docx gravam com o nome. **Segurança:** aprovou tudo.
+> - **Pacotes:** final13 (`lite-20261202-2335-266eb1d`) saiu com erro no envio da revisão por arquivo e foi renomeado "NAO INSTALAR". **final14 (`lite-20261203-0127-43b5c29`) é o principal**; traz os modelos novos de laudo (o lab troca pela tela "Trocar o modelo (PDF)").
+> - **Pendente (com o dono):** testar o final14 no lab e atualizar o PC; depois apagar os `.bat`/`.vbs` antigos.
+> - **Pendências de código:** compostas do embarque ainda não pulam os tanques ligados à amostra do embarque; nomes reais de navio em mensagens e testes antigos (leva própria); regras por item (o dono define depois).
+> - **Backlog:** seção "Leva 02/12 (pedidos do lab)" em `docs/backlog.md`. Histórico: `CHANGELOG.md` (02/12 e 03/12).
+
+> **28/11/2026 (noite) — sessão do APP (nuvem), onde paramos (varredura desktop da Lite fechada).** **Na `main` (mesclados com o ok do dono; `main` = `a8544c1`, árvore igual ao commit testado `e99d175`; nada publicado no servidor):**
+> - **#402:** PostgreSQL esquecido de abertura anterior travava a abertura; API órfã; religar a API até 3x em 10 min.
+> - **#403:** Coletas só em Colunas; Desvios sem IT e Vídeo.
+> - **#404:** botão "Adicionar" ao turno; Lite sem WhatsApp e sem app mobile; Início reorganizado; "Sair do turno" ao lado do Adicionar, escolhendo quem sai.
+> - **#405:** varredura de densidade para desktop (levas A a E; guia em `auditoria-desktop.md`, nas prévias do hub); estufas em 2 colunas (1 4 / 2 5 / 3 6); Administração recolhível; logo, ícones e bolinhas do menu mantidos.
+> - **Segurança:** aprovou todos (o #402 teve veto, corrigido e depois aprovado). **QA:** pytest `app/api` 732, pytest `app/lite` 47, vitest 321, build e fumaça 6/6 ok.
+> - **Aceite** (partindo da versão de 27/11): backup feito, 4 migrations, Admin vira o nome digitado sem senha, dados mantidos.
+> - **Instalador:** `LabFlow - instalador 28-11.zip` no OneDrive trocado para `lite-20261128-1326-e99d175` (conteúdo igual à `main` a8544c1). **Pendente do dono:** atualizar o PC do laboratório e apagar os `.bat`/`.vbs` antigos.
+> - **Próxima leva:** aplicar o visual do Kit I/EA no app, mantendo a logo de `dados\marca`, os ícones e as bolinhas do menu.
+> - **Backlog:** seção "Varredura desktop da Lite (28/11)" em `docs/backlog.md`. Histórico: `CHANGELOG.md` (28/11).
+
 > **28/11/2026 — sessão do APP (nuvem), onde paramos (leva "Lite simples" fechada).** **Na `main` (mesclados com o ok do dono; nesta leva nada foi publicado no servidor):**
 > - **#393** onda 0: PostgreSQL 17.12 como padrão do pacote, com trava de versão do banco; a Lite escuta só em 127.0.0.1.
 > - **#396** onda 1: entrar por nome, sem senha, só no modo Lite (a Completa segue com login e senha). O Admin vira o nome digitado (migration **088**); equipe do turno com quem colocou (**089**, `colocado_por`); nomes no laudo (**086** e **087**, nome com no máximo 40).
