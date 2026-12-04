@@ -54,9 +54,14 @@ def _nome_para_a_funcao(viagem: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ N08: coleta do navio
 def _tem_item_nfc(tanque: dict) -> bool:
-    """O tanque tem o item 129 (NFC) em QUALQUER dos itens (ex.: "2001/129"); o número é o começo do item ("129 SCL" vale)."""
-    numeros = (re.match(r"\s*\d+", i or "") for i in tanque["itens"])
-    return tanque["produto"] == "NFC" or any(eh_nfc(m.group(0).strip()) for m in numeros if m)
+    """O tanque tem o item 129 (NFC) em QUALQUER dos itens. Cada item é dividido por "/" ("2001/129"); o número é o começo da parte
+    e tem de ser seguido de espaço ou do fim ("129 SCL" vale; "129A" e "1290" não). Lê os itens, não o `produto` gravado."""
+    for item in tanque["itens"]:
+        for parte in (item or "").split("/"):
+            m = re.match(r"\s*(\d+)(?=\s|$)", parte)
+            if m and eh_nfc(m.group(1)):
+                return True
+    return False
 
 
 def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:

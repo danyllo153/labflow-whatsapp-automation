@@ -77,16 +77,16 @@ def test_disponiveis_sao_so_os_tanques_da_revisao_atual(cliente, viagem):
     assert {x["tt"] for x in corpo["tt"]["faltando"]} >= {"36", "35"}  # quadro TT: ninguém coletado ainda
 
 
-def _revisao_so_com(cliente, itens_que_ficam, viagem="777", itens_do_9c=None):
+def _revisao_so_com(cliente, itens_que_ficam, viagem="777", itens_por_tanque=None, navio="NAVIO EXEMPLO"):
     """Cria NAVIO EXEMPLO com a revisão da fixture, deixando só os tanques cujo item está em `itens_que_ficam`."""
     cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b", "grupo": "EUA"})
     cliente.post("/navios/destinos", json={"nome": "DESTINO B", "cor": "#d9534f", "tab_individual": True})
-    nid = _navio(cliente, "NAVIO EXEMPLO")
+    nid = _navio(cliente, navio)
     lido = cliente.post("/navios/revisao/ler", json={"texto": FIXTURE.read_text(encoding="utf-8")}).json()
     tanques = [t for t in lido["tanques"] if str(t.get("item") or "").split(" ")[0] in itens_que_ficam]
     for t in tanques:
-        if itens_do_9c and t["tq_navio"] == "9C":
-            t["itens"] = itens_do_9c  # um tanque com vários itens
+        if itens_por_tanque and t["tq_navio"] in itens_por_tanque:
+            t["itens"] = itens_por_tanque[t["tq_navio"]]  # um tanque com vários itens
     r = cliente.post(
         "/navios/viagens",
         json={"navio_id": nid, "viagem": viagem, "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": tanques},
@@ -108,9 +108,25 @@ def test_lista_de_coleta_so_tem_129_mesmo_com_8c_e_9c_na_revisao(cliente, logado
 
 def test_tanque_com_varios_itens_que_inclui_129_aparece_na_lista(cliente, logado):
     logado()
-    vid = _revisao_so_com(cliente, {"2001", "2002"}, viagem="779", itens_do_9c=["2001", "129"])
+    vid = _revisao_so_com(cliente, {"2001", "2002"}, viagem="779", itens_por_tanque={"9C": ["2001", "129"], "8C": ["2002"]})
     codigos = {t["codigo"] for t in cliente.get(f"/analises/tanques-navio/viagens/{vid}/coleta").json()["tanques"]}
-    assert codigos == {"9C"}  # 9C tem 2001/129: aparece; 8C (só 2002) fica de fora
+    assert codigos == {"9C"}  # 9C tem 2001 e 129: aparece; 8C (só 2002) fica de fora
+    # o item escrito "2001/129" (uma só string) é dividido por "/"; "129A" não é 129
+    vid = _revisao_so_com(cliente, {"2001", "2002"}, viagem="780", itens_por_tanque={"9C": ["2001/129"], "8C": ["129A"]}, navio="NAVIO TESTE")
+    codigos = {t["codigo"] for t in cliente.get(f"/analises/tanques-navio/viagens/{vid}/coleta").json()["tanques"]}
+    assert codigos == {"9C"}
+
+
+def test_tem_item_nfc_le_cada_parte_e_exige_fim_ou_espaco():
+    from labflow_api.rotas_tanques_navio import _tem_item_nfc
+
+    def t(*itens):
+        return {"itens": list(itens)}
+
+    assert _tem_item_nfc(t("129")) and _tem_item_nfc(t("129 SCL")) and _tem_item_nfc(t(" 129 "))
+    assert _tem_item_nfc(t("2001/129")) and _tem_item_nfc(t("2001", "129")) and _tem_item_nfc(t("129/2001"))
+    assert not _tem_item_nfc(t("129A")) and not _tem_item_nfc(t("1290")) and not _tem_item_nfc(t("2001/129B"))
+    assert not _tem_item_nfc(t("2001", "2002")) and not _tem_item_nfc(t()) and not _tem_item_nfc(t(None, ""))
 
 
 def test_revisao_sem_nenhum_129_devolve_lista_vazia_e_mensagem(cliente, logado, conexao):
