@@ -53,6 +53,12 @@ def _nome_para_a_funcao(viagem: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ N08: coleta do navio
+def _tem_item_nfc(tanque: dict) -> bool:
+    """O tanque tem o item 129 (NFC) em QUALQUER dos itens (ex.: "2001/129"); o número é o começo do item ("129 SCL" vale)."""
+    numeros = (re.match(r"\s*\d+", i or "") for i in tanque["itens"])
+    return tanque["produto"] == "NFC" or any(eh_nfc(m.group(0).strip()) for m in numeros if m)
+
+
 def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:
     v = _viagem(con, viagem_id)
     atual = _revisao_atual(con, viagem_id)
@@ -82,7 +88,9 @@ def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:
             "data_coleta": coletados[r["tq_navio"]]["data_coleta"] if r["tq_navio"] in coletados else None,
         }
         for r in db
-        if not r["vazio"] and r["produto"] == "NFC"  # pedido do cliente (03/12): a lista de coleta mostra só o item 129 (NFC)
+        # pedido do cliente (03/12): a lista de coleta mostra só os tanques com o item 129 (NFC); lê TODOS os itens do tanque
+        # ("2001/129" aparece: mostrar a mais é mais seguro do que esconder um NFC)
+        if not r["vazio"] and _tem_item_nfc(r)
     ]
     return {
         **base,
