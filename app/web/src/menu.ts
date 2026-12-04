@@ -19,6 +19,7 @@ export const MENU: ItemDoMenu[] = [
   { caminho: "/leituras", rotulo: "Leituras", pronto: true, pode: "ver_paginas" },
   { caminho: "/paginas/coletas", rotulo: "Coletas", pronto: true, soNoMenuLateral: true }, // página própria (26/10), também do Coletor // o relatório do dia, na barra do celular
   { caminho: "/navios", rotulo: "Navios", pronto: true, pode: "ver_paginas", soNoMenuLateral: true }, // cadastro "Nossos navios" (N03); embaixo de Coletas
+  { caminho: "/analises/desvios", rotulo: "Desvios", pronto: true, pode: "ver_paginas", soNoMenuLateral: true }, // item próprio, logo abaixo de Navios (antes ficava no grupo NFC)
   { caminho: "/arquivo", rotulo: "Arquivo", pronto: true, pode: "ver_paginas", soNoMenuLateral: true }, // contra-amostras (PB21)
   { caminho: "/assistente", rotulo: "Assistente", pronto: false, tarefa: "Fase D", soNoMenuLateral: true },
   { caminho: "/admin/turnos", rotulo: "Turnos e estufas", pronto: true, pode: "configurar_turnos", soNoMenuLateral: true },

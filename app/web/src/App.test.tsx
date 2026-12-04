@@ -38,6 +38,13 @@ describe("moldura do app (APP-012)", () => {
     expect(nfc).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(nfc);
     expect(within(lateral).getByRole("link", { name: /Drops/ })).toHaveAttribute("href", "/analises/drops");
+    // Desvios saiu do grupo NFC: item próprio do topo, logo abaixo de Navios; o NFC fica com Drops, Recebimento NFC, Tanques terra e navio
+    const grupoNfc = nfc.parentElement as HTMLElement;
+    expect(within(grupoNfc).queryByRole("link", { name: /Desvios/ })).not.toBeInTheDocument();
+    expect(within(grupoNfc).getAllByRole("link").map((l) => l.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Drops/), expect.stringMatching(/Recebimento NFC/)]));
+    const topo = within(lateral).getAllByRole("link").map((l) => l.textContent?.trim());
+    expect(topo.indexOf("Desvios")).toBe(topo.indexOf("Navios") + 1);
+    expect(within(lateral).getByRole("link", { name: "Desvios" })).toHaveAttribute("href", "/analises/desvios");
     await userEvent.click(within(barra).getByRole("button", { name: "Análises" }));
     expect(lateral).toHaveClass("aberta");
   });
