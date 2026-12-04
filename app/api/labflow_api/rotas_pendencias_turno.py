@@ -44,6 +44,20 @@ def passar(
     return _caixa(con, pessoa)
 
 
+@roteador.put("/{pendencia_id}/retirar", response_model=pt.PendenciasDoTurno)
+def retirar(
+    pendencia_id: int,
+    pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> pt.PendenciasDoTurno:
+    """"Já resolvi": a pendência passada NESTE turno foi resolvida ainda dentro dele e não chega ao próximo. Nada se apaga:
+    grava quem e quando (as colunas de resolução da 143; não precisa de migration nova)."""
+    turno, dia = _turno_da_pessoa(con, pessoa)
+    if not pt.retirar(con, pendencia_id, turno, dia, pessoa.usuario_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Essa pendência não foi passada neste turno (ou já foi resolvida).")
+    return _caixa(con, pessoa)
+
+
 @roteador.put("/{pendencia_id}/resolver", response_model=AtividadesDoTurno)
 def resolver(
     pendencia_id: int,

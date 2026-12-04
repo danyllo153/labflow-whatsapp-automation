@@ -104,7 +104,7 @@ describe("Laudo de esterilização (APP-035)", () => {
     await userEvent.click(within(doAdmin).getByRole("button", { name: "Apagar a página 1" }));
     expect(within(doAdmin).getByRole("group", { name: "Confirmar: apagar a página 1" })).toHaveTextContent("Vai para a Lixeira");
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(0);
-    await userEvent.click(within(doAdmin).getByRole("button", { name: "Apagar só a folha" }));
+    await userEvent.click(within(doAdmin).getByRole("button", { name: "Só a folha" }));
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar")).toBe(1);
   });
 
@@ -119,11 +119,45 @@ describe("Laudo de esterilização (APP-035)", () => {
     await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
     const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
     expect(grupo).toHaveTextContent("35 linhas voltam a ficar sem folha");
-    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises dela" }));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Folha e análises" }));
     expect(await within(grupo).findByText(/saem junto 35 esterilizações/)).toBeInTheDocument();
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(0); // nada sai antes de confirmar
     await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises" }));
     expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(1);
+  });
+
+  it("folha de TAB/Coliformes: o aviso conta as amostras em caldo/incubadas e oferece as duas opções", async () => {
+    const ADMIN = { ...ANA, cargo: "Admin", pode: ["ver_paginas", "registrar_analise", "gerenciar_pessoas"] };
+    const api = abrir({
+      "GET /me": () => ({ status: 200, corpo: ADMIN }),
+      "GET /esterilizacao/laudos/1/em-andamento": () => ({ status: 200, corpo: { aplica: true, em_andamento: 3 } }),
+      "GET /esterilizacao/laudos/1/apagar-previa": () => ({ status: 200, corpo: { junto: [{ o_que: "testes", quantidade: 3 }] } }),
+      "POST /esterilizacao/laudos/1/apagar?com_analises=true": () => ({ status: 200, corpo: { ...LAUDOS, paginas: LAUDOS.paginas.slice(0, 1) } }),
+    });
+    const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
+    await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
+    const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
+    expect(await within(grupo).findByText(/Esta folha tem 3 amostras ainda em caldo\/incubadas/)).toBeInTheDocument();
+    expect(within(grupo).getByRole("button", { name: "Só a folha" })).toBeInTheDocument();
+    await userEvent.click(within(grupo).getByRole("button", { name: "Folha e análises" }));
+    expect(await within(grupo).findByText(/saem junto 3 testes/)).toBeInTheDocument();
+    expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(0);
+    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises" }));
+    expect(api.vezes("POST /esterilizacao/laudos/1/apagar?com_analises=true")).toBe(1);
+  });
+
+  it("folha de TAB sem amostras em andamento mostra os mesmos dois botões, com o texto adequado", async () => {
+    const ADMIN = { ...ANA, cargo: "Admin", pode: ["ver_paginas", "registrar_analise", "gerenciar_pessoas"] };
+    abrir({
+      "GET /me": () => ({ status: 200, corpo: ADMIN }),
+      "GET /esterilizacao/laudos/1/em-andamento": () => ({ status: 200, corpo: { aplica: true, em_andamento: 0 } }),
+    });
+    const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
+    await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
+    const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
+    expect(await within(grupo).findByText(/Esta folha não tem amostras em andamento/)).toBeInTheDocument();
+    expect(within(grupo).getByRole("button", { name: "Só a folha" })).toBeInTheDocument();
+    expect(within(grupo).getByRole("button", { name: "Folha e análises" })).toBeInTheDocument();
   });
 
   it("se um registro é usado em outra tela, a prévia explica e o botão fica travado", async () => {
@@ -134,7 +168,7 @@ describe("Laudo de esterilização (APP-035)", () => {
     const laudo = await screen.findByRole("region", { name: "Laudo de esterilização" });
     await userEvent.click(within(laudo).getByRole("button", { name: "Apagar a página 1" }));
     const grupo = within(laudo).getByRole("group", { name: "Confirmar: apagar a página 1" });
-    await userEvent.click(within(grupo).getByRole("button", { name: "Apagar a folha e as análises dela" }));
+    await userEvent.click(within(grupo).getByRole("button", { name: "Folha e análises" }));
     expect(await within(grupo).findByRole("alert")).toHaveTextContent("já foi usado");
     expect(within(grupo).getByRole("button", { name: "Apagar a folha e as análises" })).toBeDisabled();
   });

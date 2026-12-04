@@ -8,12 +8,13 @@ Tudo liberado para todos (ler = `ver_paginas`, gravar = `registrar_coleta`).
   amostras previstas do tanque (`navio_amostras.coleta_id`). Prévia e Confirmar, como as outras telas de coleta.
 - Coleta de tanque terra: `tipo_tt` 'previa' ou 'definitivo' (obrigatório na coleta nova). Definitivo exige a viagem de destino e
   não exige revisão; prévia pode virar definitiva depois, uma única vez (quem e quando ficam no banco). Com revisão cadastrada, o TT
-  é ligado aos tanques que ele encheu na hora.
+  é ligado aos tanques que ele encheu na hora. Migration 145: o destino também pode ser "navio que vai embarcar + viagem digitada"
+  (sem revisão ainda); quando a viagem nasce (revisão 1), a coleta passa a apontar para ela e o TT liga aos tanques sozinho.
 """
 
-from datetime import date, timedelta
-
 import re
+from datetime import date, timedelta
+from typing import NamedTuple
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -52,6 +53,17 @@ def _nome_para_a_funcao(viagem: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ N08: coleta do navio
+def _tem_item_nfc(tanque: dict) -> bool:
+    """O tanque tem o item 129 (NFC) em QUALQUER dos itens. Cada item é dividido por "/" ("2001/129"); o número é o começo da parte
+    e tem de ser seguido de espaço ou do fim ("129 SCL" vale; "129A" e "1290" não). Lê os itens, não o `produto` gravado."""
+    for item in tanque["itens"]:
+        for parte in (item or "").split("/"):
+            m = re.match(r"\s*(\d+)(?=\s|$)", parte)
+            if m and eh_nfc(m.group(1)):
+                return True
+    return False
+
+
 def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:
     v = _viagem(con, viagem_id)
     atual = _revisao_atual(con, viagem_id)
@@ -81,13 +93,17 @@ def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:
             "data_coleta": coletados[r["tq_navio"]]["data_coleta"] if r["tq_navio"] in coletados else None,
         }
         for r in db
-        if not r["vazio"]
+        # pedido do cliente (03/12): a lista de coleta mostra só os tanques com o item 129 (NFC); lê TODOS os itens do tanque
+        # ("2001/129" aparece: mostrar a mais é mais seguro do que esconder um NFC)
+        if not r["vazio"] and _tem_item_nfc(r)
     ]
     return {
         **base,
         "tem_revisao": True,
         "revisao": {"numero": atual["numero"], "data": atual["data_revisao"]},
         "tanques": tanques,
+        "sem_nfc": not tanques,  # a revisão não tem nenhum tanque NFC (item 129): a tela mostra a mensagem
+        "mensagem": None if tanques else "Esta revisão não tem tanques NFC (129).",
         "tt": _quadro_tt(_como_entrada(db), _coletas_tt(con, viagem_id)),
     }
 
@@ -98,7 +114,7 @@ def tanques_para_coletar(
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> dict:
-    """Os tanques da revisão atual (viram botões), o que já foi coletado e o quadro TT coletados × faltando (só leitura)."""
+    """Os tanques NFC (item 129) da revisão atual (viram botões), o que já foi coletado e o quadro TT coletados × faltando (só leitura)."""
     return _disponiveis(con, viagem_id)
 
 
@@ -248,24 +264,74 @@ def recomendado_para_analisar(
 
 
 # ------------------------------------------------------------------------------------------------ N13: tanque terra
-def definir_tipo_da_coleta_terra(con: psycopg.Connection, tipo_tt: str | None, viagem_id: int | None) -> int | None:
-    """Valida o "prévia ou destino" da coleta de tanque terra NOVA. Devolve a viagem de destino (ou None para a prévia)."""
+MAX_VIAGEM_SEM_REVISAO = 20
+_PROIBIDO_VIAGEM = re.compile(r"[\x00-\x1f\x7f<>]")
+
+
+class DestinoTT(NamedTuple):
+    """Para onde vai a coleta de tanque terra NOVA: viagem cadastrada, ou navio + viagem digitada (sem revisão ainda), ou prévia."""
+
+    viagem_id: int | None = None
+    navio_id: int | None = None
+    viagem_texto: str | None = None
+
+
+def limpar_viagem_sem_revisao(texto: str | None) -> str:
+    """A viagem digitada: sem espaço nas pontas, de 1 a 20 caracteres, sem < > nem caractere de controle (o banco repete a regra)."""
+    t = (texto or "").strip()
+    if not t or len(t) > MAX_VIAGEM_SEM_REVISAO or _PROIBIDO_VIAGEM.search(t):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Viagem: de 1 a {MAX_VIAGEM_SEM_REVISAO} caracteres, sem os sinais < e > nem quebra de linha.",
+        )
+    return t
+
+
+def definir_tipo_da_coleta_terra(
+    con: psycopg.Connection,
+    tipo_tt: str | None,
+    viagem_id: int | None,
+    navio_id: int | None = None,
+    viagem_texto: str | None = None,
+) -> DestinoTT:
+    """Valida o "prévia ou destino" da coleta de tanque terra NOVA. O destino é a viagem cadastrada OU navio + viagem digitada."""
     if tipo_tt not in ("previa", "definitivo"):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Coleta de tanque terra: escolha o navio de destino ou marque Prévia."
         )
+    sem_revisao = navio_id is not None or viagem_texto is not None
     if tipo_tt == "previa":
-        if viagem_id is not None:
+        if viagem_id is not None or sem_revisao:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Prévia não tem navio de destino: escolha um dos dois.")
-        return None
-    if viagem_id is None:
+        return DestinoTT()
+    if viagem_id is not None and sem_revisao:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha só um destino: navio atracado ou navio que vai embarcar.")
+    if viagem_id is not None:
+        _viagem(con, viagem_id)  # 404 se não existe
+        return DestinoTT(viagem_id=viagem_id)
+    if not sem_revisao:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha o navio e a viagem de destino do tanque terra.")
-    _viagem(con, viagem_id)  # 404 se não existe
-    return viagem_id
+    if navio_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha o navio que vai embarcar.")
+    texto = limpar_viagem_sem_revisao(viagem_texto)
+    achado = con.execute("SELECT ativo FROM app.navios_nossos WHERE id = %s", (navio_id,)).fetchone()
+    if achado is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Navio não encontrado.")
+    if not achado[0]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Navio desativado: reative em Nossos navios.")
+    # se a viagem digitada já existe para o navio (a revisão já foi criada), o destino é ela mesma, sem esperar
+    existente = con.execute(
+        """SELECT id FROM app.navio_viagens
+           WHERE navio_id = %s AND upper(regexp_replace(viagem, '^0+(?=.)', '')) = upper(regexp_replace(%s, '^0+(?=.)', ''))""",
+        (navio_id, texto),
+    ).fetchone()
+    if existente:
+        return DestinoTT(viagem_id=existente[0])
+    return DestinoTT(navio_id=navio_id, viagem_texto=texto)
 
 
 def gravar_tipo_da_coleta_terra(
-    con: psycopg.Connection, pessoa: PessoaLogada, tanques: list[str], data: date, tipo_tt: str, viagem_id: int | None
+    con: psycopg.Connection, pessoa: PessoaLogada, tanques: list[str], data: date, tipo_tt: str, destino: DestinoTT
 ) -> int:
     """Depois da função do banco: marca as coletas de terra recém-criadas e, com revisão, liga o TT aos tanques do navio."""
     ids = [
@@ -278,8 +344,11 @@ def gravar_tipo_da_coleta_terra(
     ]
     if len(ids) != len(tanques):
         raise HTTPException(status.HTTP_409_CONFLICT, "Não foi possível marcar a coleta como prévia ou definitiva: nada foi gravado.")
-    con.execute("UPDATE public.coletas SET tipo_tt = %s, navio_viagem_id = %s WHERE id = ANY(%s)", (tipo_tt, viagem_id, ids))
-    return _ligar_se_tiver_revisao(con, pessoa, viagem_id)
+    con.execute(
+        "UPDATE public.coletas SET tipo_tt = %s, navio_viagem_id = %s, destino_navio_id = %s, destino_viagem_texto = %s WHERE id = ANY(%s)",
+        (tipo_tt, destino.viagem_id, destino.navio_id, destino.viagem_texto, ids),
+    )
+    return _ligar_se_tiver_revisao(con, pessoa, destino.viagem_id)
 
 
 def _ligar_se_tiver_revisao(con: psycopg.Connection, pessoa: PessoaLogada, viagem_id: int | None) -> int:
@@ -290,7 +359,10 @@ def _ligar_se_tiver_revisao(con: psycopg.Connection, pessoa: PessoaLogada, viage
 
 
 class Definitiva(BaseModel):
-    viagem_id: int
+    viagem_id: int | None = None
+    # navio que vai embarcar (sem revisão ainda) + viagem digitada: a mesma regra do registro da coleta (migration 145)
+    destino_navio_id: int | None = None
+    destino_viagem: str | None = Field(default=None, max_length=200)
 
 
 @roteador.post("/coletas/{coleta_id}/definitiva")
@@ -311,14 +383,15 @@ def virar_definitiva(
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta coleta já é definitiva.")
     if tipo != "previa":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Só coleta marcada como prévia vira definitiva.")
-    _viagem(con, corpo.viagem_id)
+    destino = definir_tipo_da_coleta_terra(con, "definitivo", corpo.viagem_id, corpo.destino_navio_id, corpo.destino_viagem)
     with con.transaction():
         # AND tipo_tt = 'previa': dois pedidos juntos não trocam o destino (o segundo não muda linha nenhuma)
         mudou = con.execute(
-            "UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, virou_definitiva_por = %s WHERE id = %s AND tipo_tt = 'previa'",
-            (corpo.viagem_id, pessoa.usuario_id, coleta_id),
+            """UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, destino_navio_id = %s, destino_viagem_texto = %s,
+                      virou_definitiva_por = %s WHERE id = %s AND tipo_tt = 'previa'""",
+            (destino.viagem_id, destino.navio_id, destino.viagem_texto, pessoa.usuario_id, coleta_id),
         ).rowcount
         if mudou == 0:
             raise HTTPException(status.HTTP_409_CONFLICT, "Esta coleta já é definitiva.")
-        ligadas = _ligar_se_tiver_revisao(con, pessoa, corpo.viagem_id)
-    return {"coleta_id": coleta_id, "tipo_tt": "definitivo", "viagem_id": corpo.viagem_id, "ligadas": ligadas}
+        ligadas = _ligar_se_tiver_revisao(con, pessoa, destino.viagem_id)
+    return {"coleta_id": coleta_id, "tipo_tt": "definitivo", "viagem_id": destino.viagem_id, "sem_revisao": destino.navio_id is not None, "ligadas": ligadas}

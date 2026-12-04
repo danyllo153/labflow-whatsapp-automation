@@ -32,6 +32,7 @@ export interface PendenciaDoRelatorio {
   passada_as: string;
   resolvida_por?: string | null;
   resolvida_as?: string | null;
+  resolvida_no_proprio_turno?: boolean;
 }
 
 export interface Relatorio {
@@ -216,6 +217,7 @@ export default function RelatorioDoTurno() {
               {r.pendencias_passadas.map((p, n) => (
                 <li key={n}>
                   {p.texto} · {p.passada_por ?? "sem nome"} às {p.passada_as}
+                  {p.resolvida_no_proprio_turno && ` · resolvida no próprio turno por ${p.resolvida_por ?? "sem nome"} às ${p.resolvida_as}`}
                 </li>
               ))}
             </ul>

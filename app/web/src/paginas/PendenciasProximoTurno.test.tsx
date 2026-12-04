@@ -104,6 +104,28 @@ describe("Turno: pendências para o próximo turno", () => {
     expect(within(c).queryByRole("button", { name: "Passar como pendência" })).not.toBeInTheDocument();
   });
 
+  it("Já resolvi: resolve a pendência passada neste turno (sem apagar) e o botão some nas já resolvidas", async () => {
+    const passadas = [
+      { id: 1, texto: "Preparar OSA", quem: "Ana Souza", quando: "09:00", resolvida: false },
+      { id: 2, texto: "Esterilizar Frascos", quem: "Ana Souza", quando: "09:05", resolvida: true },
+    ];
+    const api = abrir({ ...BASE, passadas }, {
+      "PUT /turno/pendencias/1/retirar": () => ({ status: 200, corpo: { ...BASE, passadas: passadas.map((p) => ({ ...p, resolvida: true })) } }),
+    });
+    const c = await cartao();
+    expect(within(c).getAllByRole("button", { name: /^Já resolvi/ })).toHaveLength(1); // a resolvida não tem o botão
+    await userEvent.click(within(c).getByRole("button", { name: "Já resolvi: Preparar OSA" }));
+    expect(api.chamadas.some((x) => x.rota === "PUT /turno/pendencias/1/retirar")).toBe(true);
+    expect(await within(c).findAllByText("Resolvida")).toHaveLength(2);
+    expect(within(c).queryByRole("button", { name: /^Já resolvi/ })).not.toBeInTheDocument();
+  });
+
+  it("quem só consulta não vê o Já resolvi", async () => {
+    abrir({ ...BASE, pode_passar: false, passadas: [{ id: 1, texto: "Preparar OSA", quem: "Ana Souza", quando: "09:00", resolvida: false }] });
+    const c = await cartao();
+    expect(within(c).queryByRole("button", { name: /^Já resolvi/ })).not.toBeInTheDocument();
+  });
+
   it("mostra o erro do servidor ao gravar", async () => {
     abrir(BASE, { "POST /turno/pendencias": () => ({ status: 422, corpo: { detail: "Escreva a pendência." } }) });
     const c = await cartao();

@@ -74,6 +74,9 @@ class Coleta(BaseModel):
     # N13: a coleta NOVA de tanque terra diz se é "previa" ou "definitivo" (este com a viagem do navio de destino)
     tipo_tt: Literal["previa", "definitivo"] | None = None
     viagem_id: int | None = None
+    # migration 145: navio que vai embarcar (ainda sem revisão) + viagem digitada (até 20 caracteres; o servidor confere de novo)
+    destino_navio_id: int | None = None
+    destino_viagem: str | None = Field(default=None, max_length=200)
 
 
 @roteador.post("/tanques/coleta", response_model=Gravacao)
@@ -85,7 +88,11 @@ def registrar_coleta(
     tanques = _tanques(pedido.tanques)
     if pedido.origem == "navio":
         exigir_revisao_do_navio(con, pedido.navio)
-    destino = definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id) if pedido.origem == "terra" else None
+    destino = (
+        definir_tipo_da_coleta_terra(con, pedido.tipo_tt, pedido.viagem_id, pedido.destino_navio_id, pedido.destino_viagem)
+        if pedido.origem == "terra"
+        else None
+    )
     valores = (pessoa.usuario_id, pedido.origem, pedido.navio, tanques, pedido.data, pedido.coletado_por or None, pedido.previa)
     if pedido.origem == "terra" and not pedido.previa:
         try:
@@ -330,6 +337,7 @@ LEFT JOIN embarques e ON e.id = c.embarque_id LEFT JOIN navios n ON n.id = e.nav
 LEFT JOIN app.compostas_testes p ON p.composta_id = c.id
 WHERE c.criada_em >= now() - interval '60 days' AND (%(tipo)s <> 'HOWARD' OR c.embarque_id IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM testes t WHERE t.composta_id = c.id AND t.tipo = %(tipo)s)
+  AND NOT EXISTS (SELECT 1 FROM public.compostas_ocultas o WHERE o.composta_id = c.id AND o.tipo = %(tipo)s)  -- 146: folha e análises apagadas
   AND (%(todas)s OR {pede})
 ORDER BY c.id DESC LIMIT 200
 """
@@ -508,9 +516,15 @@ class Embarque(BaseModel):
     previa: bool = True
 
 
+def sem_ponto_de_milhar(texto: str) -> str:
+    """"43.865/43.866" -> "43865/43866" (a revisão do navio escreve load e item com ponto de milhar; o banco guarda só letras e
+    números). Só tira o ponto entre dígitos seguido de exatamente 3 dígitos; "1.5" e qualquer outro sinal continuam recusados."""
+    return re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", texto)
+
+
 def _varios(texto: str) -> str:
-    """"43783, 43784" ou "43783 43784" vira "43783/43784", como a registrar_embarque (102) entende."""
-    return "/".join(p for p in re.split(r"[\s,;/]+", texto.strip()) if p)
+    """"43783, 43784" ou "43783 43784" vira "43783/43784", como a registrar_embarque (102) entende. Tira o ponto de milhar."""
+    return "/".join(p for p in re.split(r"[\s,;/]+", sem_ponto_de_milhar(texto).strip()) if p)
 
 
 @roteador.post("/embarque/registrar", response_model=Gravacao)
@@ -858,7 +872,7 @@ def registrar_nfc(
     if repetidos:  # a função do banco (ON CONFLICT) não aceita a mesma linha duas vezes no pedido: era erro 500 na tela
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Lote repetido no pedido: " + ", ".join(repetidos) + ". Cada lote e amostra entra uma vez.")
     blocos = [{
-        "load": pedido.load.strip(), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
+        "load": sem_ponto_de_milhar(pedido.load.strip()), "fabrica": pedido.fabrica.strip().upper(), "item": "129",
         "itens": [{**l.model_dump(), "data": pedido.data.strftime("%d/%m/%Y")} for l in pedido.lotes],
     }]
     r = _chamar(con, "SELECT registrar_recebimento_nfc(%s, %s, %s)", (pessoa.usuario_id, Jsonb(blocos), pedido.previa))
@@ -868,7 +882,7 @@ def registrar_nfc(
         for g in r.get("gravados") or []
     ]
     conflito = "; ".join(f"load {c['load']} já é da fábrica {c['cadastrada']}" for c in r.get("conflitos") or [])
-    texto = (f"Load {pedido.load.strip()} ({pedido.fabrica.strip().upper()}), recebido em {pedido.data:%d/%m/%Y}: "
+    texto = (f"Load {sem_ponto_de_milhar(pedido.load.strip())} ({pedido.fabrica.strip().upper()}), recebido em {pedido.data:%d/%m/%Y}: "
              + ", ".join(linhas) + "." + (f" ⚠️ Fica de fora: {conflito}." if conflito else ""))
     return _resposta(r, pedido.previa, texto)
 

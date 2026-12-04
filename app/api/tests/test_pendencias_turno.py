@@ -138,6 +138,57 @@ def test_nao_resolve_a_do_proprio_turno(cliente, logado, agora):
     assert cliente.put(f"/turno/pendencias/{nova['id']}/resolver").status_code == 404
 
 
+def test_ja_resolvi_resolve_no_proprio_turno_e_nao_chega_ao_proximo(cliente, logado, agora, conexao):
+    agora(em(22, 9))
+    logado(usuario="ana.passa")
+    passadas = _passar(cliente, LIVRE, {"tipo": "esterilizar", "item": "Conexões"}).json()["passadas"]
+    pid = passadas[0]["id"]
+    agora(em(22, 10))
+    logado(usuario="bia.resolve")  # outra pessoa do mesmo turno também pode marcar; fica registrado quem
+    r = cliente.put(f"/turno/pendencias/{pid}/retirar")
+    assert r.status_code == 200, r.text
+    assert [(p["texto"], p["resolvida"]) for p in r.json()["passadas"]] == [
+        ("Conferir a balança da bancada 2", True), ("Esterilizar Conexões", False)
+    ]
+    por, turno_id, dia = conexao.execute("SELECT resolvida_por, resolvida_turno_id, resolvida_dia FROM app.pendencias_turno WHERE id = %s", (pid,)).fetchone()
+    assert por is not None and turno_id == 1 and str(dia) == "2026-10-22"
+    assert conexao.execute("SELECT count(*) FROM app.pendencias_turno").fetchone()[0] == 2  # nada foi apagado
+    # de novo: 404; uma que não existe: 404
+    assert cliente.put(f"/turno/pendencias/{pid}/retirar").status_code == 404
+    assert cliente.put("/turno/pendencias/999999/retirar").status_code == 404
+    # no turno seguinte só a não resolvida chega
+    agora(em(22, 17))
+    assert [p["texto"] for p in cliente.get("/turno/atividades").json()["pendencias"]] == ["Esterilizar Conexões"]
+
+
+def test_ja_resolvi_nao_vale_para_pendencia_de_outro_turno_nem_sem_login(cliente, logado, agora):
+    agora(em(22, 9))
+    logado(usuario="ana.passa")
+    pid = _passar(cliente, LIVRE).json()["passadas"][0]["id"]
+    agora(em(22, 17))  # outro turno: a pendência é herdada, não passada aqui (para ela existe o /resolver)
+    logado(usuario="bia.resolve")
+    assert cliente.put(f"/turno/pendencias/{pid}/retirar").status_code == 404
+    cliente.cookies.clear()
+    assert cliente.put(f"/turno/pendencias/{pid}/retirar").status_code == 401
+
+
+def test_relatorio_e_excel_mostram_resolvida_no_proprio_turno_e_por_quem(cliente, logado, agora, monkeypatch, tmp_path):
+    monkeypatch.setenv("LABFLOW_MODELOS_DIR", str(tmp_path))
+    agora(em(22, 9))
+    logado(cargo="Admin", usuario="admin.teste")
+    pid = _passar(cliente, LIVRE).json()["passadas"][0]["id"]
+    cliente.put(f"/turno/pendencias/{pid}/retirar")
+    rel = cliente.get("/turno/relatorio").json()
+    (p,) = rel["pendencias_passadas"]
+    assert p["resolvida_no_proprio_turno"] is True and p["resolvida_por"] == "admin.teste (teste)" and p["resolvida_as"] is not None
+    assert rel["pendencias_resolvidas"] == []  # não repete na lista das herdadas
+    aba = load_workbook(io.BytesIO(cliente.get("/relatorio-diario/excel", params={"dia": "2026-10-22"}).content))["22.10.26"]
+    assert aba["E63"].value == "Resolvida"
+    assert "resolvida por admin.teste (teste)" in aba["F63"].value and "no próprio turno" in aba["F63"].value
+    itens = cliente.get("/turno/registros").json()["itens"]
+    assert "Pendência resolvida: Conferir a balança da bancada 2" in [i["texto"] for i in itens if i["tipo"] == "pendencia"]
+
+
 def test_texto_longo_vazio_e_itens_fora_da_lista_sao_recusados(cliente, logado, agora, conexao):
     agora(em(22, 9))
     logado()

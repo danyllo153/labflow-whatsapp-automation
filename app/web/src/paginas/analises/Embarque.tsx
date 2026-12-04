@@ -1,5 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
@@ -13,8 +13,10 @@ import {
   Busca,
   dm,
   hojeEmSaoPaulo,
+  focarPrimeiro,
   mensagem,
   PreviaDaGravacao,
+  RegistradoNoTopo,
   Resultados,
   SoQuemGrava,
   useGravacao,
@@ -317,6 +319,8 @@ export function tanquesDaRevisao(tanques: TanqueDaRevisao[], linha: string, fase
 }
 
 const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
+/** "43.865" -> "43865": a revisão escreve load e item com ponto de milhar; o servidor só aceita letras e números (igual aos registros antigos). */
+export const semPontoDeMilhar = (t: string) => t.replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, "");
 
 function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
@@ -325,7 +329,15 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const [grupo, setGrupo] = useState<"fcoj" | "nfc" | null>(null);
   const [desmarcados, setDesmarcados] = useState<string[]>([]);
   const [numeros, setNumeros] = useState<number[]>([]);
-  const g = useGravacao("/analises/embarque/registrar", () => (setCampos({ ...campos, amostras: "" }), setNumeros([]), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  // volta limpa para o próximo load: navio, viagem, linha, fase e data ficam; load, item, amostras e tanques marcados saem
+  const g = useGravacao("/analises/embarque/registrar", () => {
+    setCampos({ ...campos, load: "", item: "", amostras: "" });
+    setNumeros([]);
+    setDesmarcados(lista.map((t) => t.codigo));
+    focarPrimeiro(formulario.current);
+    aoGravar();
+  });
   const mudar = (c: Partial<typeof campos>) => {
     if ("viagemId" in c || "linha" in c || "fase" in c) (setGrupo(null), setDesmarcados([]));
     setCampos({ ...campos, ...c });
@@ -351,8 +363,8 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const lista = achados && grupoAtivo ? achados[grupoAtivo] : [];
   const modoRevisao = !aMao && lista.length > 0;
   const marcados = lista.filter((t) => !desmarcados.includes(t.codigo));
-  const loadsRev = unicos(marcados.flatMap((t) => t.loads)).join("/");
-  const itensRev = unicos(marcados.map((t) => t.item ?? "")).join("/");
+  const loadsRev = unicos(marcados.flatMap((t) => t.loads).map(semPontoDeMilhar)).join("/");
+  const itensRev = unicos(marcados.map((t) => semPontoDeMilhar(t.item ?? ""))).join("/");
   const amostrasRev = faixas(numeros);
   const longo = modoRevisao && (loadsRev.length > 60 || itensRev.length > 60);
   const pronto = !modoRevisao || (marcados.length > 0 && numeros.length > 0 && !!loadsRev && !!itensRev && !longo);
@@ -366,12 +378,13 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           : "";
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar embarque"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
-        const varios = (t: string) => t.trim().replace(/\s*[,;/\s]\s*/g, "/");
+        const varios = (t: string) => semPontoDeMilhar(t).trim().replace(/\s*[,;/\s]\s*/g, "/");
         if (!campos.navio || !campos.linha || !campos.fase || !pronto) return;
         const { viagemId: _v, ...resto } = campos;
         const load = modoRevisao ? loadsRev : varios(campos.load);
@@ -380,6 +393,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       }}
     >
       <h2>Registrar amostras do embarque</h2>
+      <RegistradoNoTopo g={g} />
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
       {doisGrupos && (
@@ -403,6 +417,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
               <button
                 key={t.codigo}
                 type="button"
+                data-primeiro={t === lista[0] ? "" : undefined}
                 className="botao-secundario botao-tipo"
                 style={corSegura(t.destino_cor) ? { borderLeft: `5px solid ${corSegura(t.destino_cor)}` } : undefined}
                 title={t.destino ?? undefined}
@@ -425,6 +440,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           <input
             required
             maxLength={60}
+            data-primeiro=""
             readOnly={modoRevisao}
             title={modoRevisao ? loadsRev : campos.load}
             value={modoRevisao ? loadsRev : campos.load}
@@ -480,7 +496,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }

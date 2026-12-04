@@ -85,6 +85,20 @@ describe("N08: coleta de tanque do navio", () => {
     expect(quadro).toHaveTextContent("enche 2P, 2S");
   });
 
+  it("revisão sem nenhum 129: mostra a mensagem e não oferece tanque", async () => {
+    abrir("/paginas/coletas?aba=registrar", {
+      "GET /analises/tanques-navio/viagens/7/coleta": () => ({
+        status: 200,
+        corpo: { ...DISPONIVEIS, tanques: [], sem_nfc: true, mensagem: "Esta revisão não tem tanques NFC (129).", tt: { coletados: [], faltando: [] } },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Tanque navio" }));
+    const form = await screen.findByRole("form", { name: "Registrar coleta do navio" });
+    await escolherViagem(within(form));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Esta revisão não tem tanques NFC (129).");
+    expect(within(form).queryByRole("group", { name: "Tanques do navio" })).not.toBeInTheDocument();
+  });
+
   it("viagem sem revisão: avisa e não oferece tanque", async () => {
     abrir("/paginas/coletas?aba=registrar", {
       "GET /analises/tanques-navio/viagens/7/coleta": () => ({
@@ -163,8 +177,63 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     await escolherViagem(within(form));
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
     await within(form).findByText(/1 coleta/);
+    expect(await within(form).findByText("Destino: NAVIO EXEMPLO · viagem 999")).toBeInTheDocument();
     const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number }[];
     expect([c[0].tipo_tt, c[0].viagem_id]).toEqual(["definitivo", 7]);
+  });
+
+  it("Navio que vai embarcar: escolhe o navio, digita a viagem (até 20) e manda navio + viagem sem viagem_id", async () => {
+    const { posts } = abrir("/paginas/coletas?aba=registrar", rotas);
+    const form = await preencher();
+    await userEvent.click(within(form).getByRole("button", { name: "Navio de destino" }));
+    // as duas opções ficam dentro de "Navio de destino"; a de navio atracado é a que já existia
+    expect(within(form).getByRole("button", { name: "Navio atracado (com revisão)" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(form).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled();
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio que vai embarcar"), "1");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled(); // falta a viagem
+    const viagem = within(form).getByLabelText("Viagem");
+    expect(viagem).toHaveAttribute("maxlength", "20");
+    await userEvent.type(viagem, "   ");
+    expect(within(form).getByRole("button", { name: "Revisar" })).toBeDisabled(); // só espaços não vale
+    await userEvent.type(viagem, "V001");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await within(form).findByText(/1 coleta/);
+    expect(await within(form).findByText("Destino: NAVIO EXEMPLO · viagem V001 (sem revisão)")).toBeInTheDocument();
+    const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number | null; destino_navio_id: number; destino_viagem: string }[];
+    expect([c[0].tipo_tt, c[0].viagem_id, c[0].destino_navio_id, c[0].destino_viagem]).toEqual(["definitivo", null, 1, "V001"]);
+  });
+
+  it("voltar para Navio atracado manda a viagem escolhida e nenhum campo do navio que vai embarcar", async () => {
+    const { posts } = abrir("/paginas/coletas?aba=registrar", rotas);
+    const form = await preencher();
+    await userEvent.click(within(form).getByRole("button", { name: "Navio de destino" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio que vai embarcar"), "1");
+    await userEvent.type(within(form).getByLabelText("Viagem"), "V001");
+    await userEvent.click(within(form).getByRole("button", { name: "Navio atracado (com revisão)" }));
+    await escolherViagem(within(form));
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await within(form).findByText(/1 coleta/);
+    const c = posts("POST /analises/tanques/coleta") as Record<string, unknown>[];
+    expect(c[0].viagem_id).toBe(7);
+    expect(c[0]).not.toHaveProperty("destino_navio_id");
+    expect(c[0]).not.toHaveProperty("destino_viagem");
+  });
+
+  it("detalhe: mostra 'NAVIO · viagem X (sem revisão)' como texto", async () => {
+    abrir("/paginas/coletas/42", {
+      "GET /coletas/42": () => ({
+        status: 200,
+        corpo: {
+          coleta_id: 42, origem: "Terra", tanque: "44", navio_id: null, navio: null, data_coleta: "2026-12-01", coletado_por: null, digitado_por: "Ana",
+          registrado_em: "2026-12-01T13:00:00+00:00", com_analise: false, com_drop_concluido: false, com_tab: false, navios: [], tipo_tt: "definitivo",
+          destino: "NAVIO TESTE · viagem V001 (sem revisão)", destino_sem_revisao: true, virou_definitiva_por: null, virou_definitiva_em: null,
+        },
+      }),
+      "GET /paginas/coletas": () => ({ status: 200, corpo: { total: 0, pagina: 1, por_pagina: 50, linhas: [] } }),
+    });
+    expect(await screen.findByText(/Definitivo · NAVIO TESTE · viagem V001 \(sem revisão\)/)).toBeInTheDocument();
   });
 
   it("editar: a prévia vira definitiva escolhendo o destino", async () => {
@@ -191,6 +260,32 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     expect(screen.getByText(/Definitivo · NAVIO EXEMPLO · viagem 999/)).toBeInTheDocument();
     expect(api.chamadas.find((c) => c.rota === "POST /coletas/41/definitiva")?.corpo).toEqual({ viagem_id: 7 });
     expect(screen.queryByRole("button", { name: "Virar definitiva" })).not.toBeInTheDocument(); // só uma vez
+  });
+
+  it("editar: a prévia vira definitiva para o navio que vai embarcar (navio + viagem digitada)", async () => {
+    const COLETA: Coleta = {
+      coleta_id: 43, origem: "Terra", tanque: "44", navio_id: null, navio: null, data_coleta: "2026-12-01", coletado_por: null, digitado_por: "Ana",
+      registrado_em: "2026-12-01T13:00:00+00:00", com_analise: false, com_drop_concluido: false, com_tab: false, navios: [], tipo_tt: "previa",
+    };
+    let atual: Coleta = COLETA;
+    const { api } = abrir("/paginas/coletas/43", {
+      "GET /coletas/43": () => ({ status: 200, corpo: atual }),
+      "GET /paginas/coletas": () => ({ status: 200, corpo: { total: 0, pagina: 1, por_pagina: 50, linhas: [] } }),
+      "POST /coletas/43/definitiva": () => {
+        atual = { ...COLETA, tipo_tt: "definitivo", destino: "NAVIO EXEMPLO · viagem V001 (sem revisão)", virou_definitiva_por: "Ana", virou_definitiva_em: "2026-12-02T13:00:00+00:00" };
+        return { status: 200, corpo: { coleta_id: 43, tipo_tt: "definitivo", viagem_id: null, sem_revisao: true, ligadas: 0 } };
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Virar definitiva" }));
+    const caixa = await screen.findByRole("group", { name: "Virar definitiva" });
+    expect(within(caixa).getByRole("button", { name: "Navio atracado (com revisão)" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(caixa).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    expect(within(caixa).getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    await userEvent.selectOptions(await within(caixa).findByLabelText("Navio que vai embarcar"), "1");
+    await userEvent.type(within(caixa).getByLabelText("Viagem"), "V001");
+    await userEvent.click(within(caixa).getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText(/Definitivo · NAVIO EXEMPLO · viagem V001 \(sem revisão\)/)).toBeInTheDocument();
+    expect(api.chamadas.find((c) => c.rota === "POST /coletas/43/definitiva")?.corpo).toEqual({ destino_navio_id: 1, destino_viagem: "V001" });
   });
 
   it("coleta antiga, sem tipo, abre sem pedir tipo nem oferecer Virar definitiva", async () => {

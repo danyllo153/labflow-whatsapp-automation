@@ -198,6 +198,7 @@ export function useAcao(aoGravar?: (g: Gravacao) => void) {
 export function CaixaDeConfirmar({
   titulo = "O que vai ser criado",
   texto,
+  detalhe,
   aviso,
   rotulo = "Salvar",
   enviando,
@@ -206,6 +207,7 @@ export function CaixaDeConfirmar({
 }: {
   titulo?: string;
   texto: string;
+  detalhe?: string; // linha a mais embaixo do texto (ex.: "Destino: NAVIO TESTE · viagem V001 (sem revisão)")
   aviso?: string;
   rotulo?: string;
   enviando: boolean;
@@ -224,6 +226,7 @@ export function CaixaDeConfirmar({
     <div className="previa-app" role="status" aria-label={titulo}>
       <strong>{titulo}</strong>
       <p className="previa-texto">{texto}</p>
+      {detalhe && <p className="previa-texto">{detalhe}</p>}
       {aviso && <p className="aviso-pulo-texto">⚠️ {aviso}</p>}
       <div className="botoes-lado">
         <button ref={botao} type="button" className="botao botao-principal" disabled={enviando} onClick={aoConfirmar}>
@@ -254,14 +257,40 @@ export function Recados({ erro, feito }: { erro: string; feito: string }) {
   );
 }
 
-/** A caixa da prévia ligada a um useGravacao. */
-export function PreviaDaGravacao({ g, titulo, rotulo }: { g: ReturnType<typeof useGravacao>; titulo?: string; rotulo?: string }) {
+/** Depois de gravar: o formulário já limpo, com o foco no primeiro campo que muda (marcado com data-primeiro). */
+export function focarPrimeiro(form: HTMLElement | null) {
+  setTimeout(() => form?.querySelector<HTMLElement>("[data-primeiro]:not([disabled]):not([readonly])")?.focus(), 0);
+}
+
+/** O "Registrado: ..." fixo no topo do formulário, para a tela voltar limpa e a pessoa ver que gravou. */
+export function RegistradoNoTopo({ g }: { g: ReturnType<typeof useGravacao> }) {
+  return g.feito ? (
+    <p className="recado-feito" role="status">
+      ✓ {g.feito}
+    </p>
+  ) : null;
+}
+
+/** A caixa da prévia ligada a um useGravacao. `feitoNoTopo`: o recado de "gravado" vai para o topo do formulário (RegistradoNoTopo). */
+export function PreviaDaGravacao({
+  g,
+  titulo,
+  rotulo,
+  detalhe,
+  feitoNoTopo,
+}: {
+  g: ReturnType<typeof useGravacao>;
+  titulo?: string;
+  rotulo?: string;
+  detalhe?: string;
+  feitoNoTopo?: boolean;
+}) {
   return (
     <>
       {g.previa && (
-        <CaixaDeConfirmar titulo={titulo} rotulo={rotulo} texto={g.previa.texto} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} />
+        <CaixaDeConfirmar titulo={titulo} rotulo={rotulo} texto={g.previa.texto} detalhe={detalhe} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} />
       )}
-      <Recados erro={g.erro} feito={g.feito} />
+      <Recados erro={g.erro} feito={feitoNoTopo ? "" : g.feito} />
     </>
   );
 }
