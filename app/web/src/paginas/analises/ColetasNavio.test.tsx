@@ -262,6 +262,32 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     expect(screen.queryByRole("button", { name: "Virar definitiva" })).not.toBeInTheDocument(); // só uma vez
   });
 
+  it("editar: a prévia vira definitiva para o navio que vai embarcar (navio + viagem digitada)", async () => {
+    const COLETA: Coleta = {
+      coleta_id: 43, origem: "Terra", tanque: "44", navio_id: null, navio: null, data_coleta: "2026-12-01", coletado_por: null, digitado_por: "Ana",
+      registrado_em: "2026-12-01T13:00:00+00:00", com_analise: false, com_drop_concluido: false, com_tab: false, navios: [], tipo_tt: "previa",
+    };
+    let atual: Coleta = COLETA;
+    const { api } = abrir("/paginas/coletas/43", {
+      "GET /coletas/43": () => ({ status: 200, corpo: atual }),
+      "GET /paginas/coletas": () => ({ status: 200, corpo: { total: 0, pagina: 1, por_pagina: 50, linhas: [] } }),
+      "POST /coletas/43/definitiva": () => {
+        atual = { ...COLETA, tipo_tt: "definitivo", destino: "NAVIO EXEMPLO · viagem V001 (sem revisão)", virou_definitiva_por: "Ana", virou_definitiva_em: "2026-12-02T13:00:00+00:00" };
+        return { status: 200, corpo: { coleta_id: 43, tipo_tt: "definitivo", viagem_id: null, sem_revisao: true, ligadas: 0 } };
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Virar definitiva" }));
+    const caixa = await screen.findByRole("group", { name: "Virar definitiva" });
+    expect(within(caixa).getByRole("button", { name: "Navio atracado (com revisão)" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(caixa).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    expect(within(caixa).getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    await userEvent.selectOptions(await within(caixa).findByLabelText("Navio que vai embarcar"), "1");
+    await userEvent.type(within(caixa).getByLabelText("Viagem"), "V001");
+    await userEvent.click(within(caixa).getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText(/Definitivo · NAVIO EXEMPLO · viagem V001 \(sem revisão\)/)).toBeInTheDocument();
+    expect(api.chamadas.find((c) => c.rota === "POST /coletas/43/definitiva")?.corpo).toEqual({ destino_navio_id: 1, destino_viagem: "V001" });
+  });
+
   it("coleta antiga, sem tipo, abre sem pedir tipo nem oferecer Virar definitiva", async () => {
     abrir("/paginas/coletas/41", {
       "GET /coletas/41": () => ({

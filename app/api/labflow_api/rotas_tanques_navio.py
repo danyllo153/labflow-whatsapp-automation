@@ -359,7 +359,10 @@ def _ligar_se_tiver_revisao(con: psycopg.Connection, pessoa: PessoaLogada, viage
 
 
 class Definitiva(BaseModel):
-    viagem_id: int
+    viagem_id: int | None = None
+    # navio que vai embarcar (sem revisão ainda) + viagem digitada: a mesma regra do registro da coleta (migration 145)
+    destino_navio_id: int | None = None
+    destino_viagem: str | None = Field(default=None, max_length=200)
 
 
 @roteador.post("/coletas/{coleta_id}/definitiva")
@@ -380,14 +383,15 @@ def virar_definitiva(
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta coleta já é definitiva.")
     if tipo != "previa":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Só coleta marcada como prévia vira definitiva.")
-    _viagem(con, corpo.viagem_id)
+    destino = definir_tipo_da_coleta_terra(con, "definitivo", corpo.viagem_id, corpo.destino_navio_id, corpo.destino_viagem)
     with con.transaction():
         # AND tipo_tt = 'previa': dois pedidos juntos não trocam o destino (o segundo não muda linha nenhuma)
         mudou = con.execute(
-            "UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, virou_definitiva_por = %s WHERE id = %s AND tipo_tt = 'previa'",
-            (corpo.viagem_id, pessoa.usuario_id, coleta_id),
+            """UPDATE public.coletas SET tipo_tt = 'definitivo', navio_viagem_id = %s, destino_navio_id = %s, destino_viagem_texto = %s,
+                      virou_definitiva_por = %s WHERE id = %s AND tipo_tt = 'previa'""",
+            (destino.viagem_id, destino.navio_id, destino.viagem_texto, pessoa.usuario_id, coleta_id),
         ).rowcount
         if mudou == 0:
             raise HTTPException(status.HTTP_409_CONFLICT, "Esta coleta já é definitiva.")
-        ligadas = _ligar_se_tiver_revisao(con, pessoa, corpo.viagem_id)
-    return {"coleta_id": coleta_id, "tipo_tt": "definitivo", "viagem_id": corpo.viagem_id, "ligadas": ligadas}
+        ligadas = _ligar_se_tiver_revisao(con, pessoa, destino.viagem_id)
+    return {"coleta_id": coleta_id, "tipo_tt": "definitivo", "viagem_id": destino.viagem_id, "sem_revisao": destino.navio_id is not None, "ligadas": ligadas}

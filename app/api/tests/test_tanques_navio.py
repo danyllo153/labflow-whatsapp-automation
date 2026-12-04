@@ -382,6 +382,42 @@ def test_previa_vira_definitiva_uma_vez_e_registra_quem_e_quando(cliente, logado
     assert cliente.post(f"/coletas/{cid}/definitiva", json={"viagem_id": viagem_sem_revisao}).status_code == 409  # só uma vez
 
 
+def test_previa_vira_definitiva_para_navio_que_vai_embarcar_e_liga_quando_a_revisao_chegar(cliente, logado, hoje, conexao):
+    logado()
+    nid = _navio(cliente, "NAVIO EXEMPLO")
+    assert _terra(cliente, "36", hoje, tipo_tt="previa").status_code == 200
+    cid = _um(conexao, "SELECT id FROM coletas WHERE tanque = '36'")
+    # a mesma validação do registro
+    for extra in ({}, {"destino_navio_id": nid}, {"destino_navio_id": nid, "destino_viagem": "V" * 21}, {"destino_navio_id": nid, "destino_viagem": "<b>"},
+                  {"destino_navio_id": nid, "destino_viagem": "999", "viagem_id": 1}):
+        assert cliente.post(f"/coletas/{cid}/definitiva", json=extra).status_code == 422, extra
+    assert cliente.post(f"/coletas/{cid}/definitiva", json={"destino_navio_id": 999999, "destino_viagem": "999"}).status_code == 404
+    r = cliente.post(f"/coletas/{cid}/definitiva", json={"destino_navio_id": nid, "destino_viagem": " 999 "})
+    assert r.status_code == 200, r.text
+    assert r.json()["sem_revisao"] is True and r.json()["viagem_id"] is None
+    assert _destino_futuro(conexao, "36") == ("definitivo", None, nid, "999")
+    depois = cliente.get(f"/coletas/{cid}").json()
+    assert depois["destino"] == "NAVIO EXEMPLO · viagem 999 (sem revisão)" and depois["virou_definitiva_por"] and depois["virou_definitiva_em"]
+    assert cliente.post(f"/coletas/{cid}/definitiva", json={"destino_navio_id": nid, "destino_viagem": "999"}).status_code == 409  # só uma vez
+    # a revisão chega: a coleta é ligada sozinha
+    cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b", "grupo": "EUA"})
+    cliente.post("/navios/destinos", json={"nome": "DESTINO B", "cor": "#d9534f", "tab_individual": True})
+    lido = cliente.post("/navios/revisao/ler", json={"texto": FIXTURE.read_text(encoding="utf-8")}).json()
+    r = cliente.post("/navios/viagens", json={"navio_id": nid, "viagem": "999", "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": lido["tanques"]})
+    assert r.status_code == 201 and r.json()["tt_adotados"] == 1
+    assert _destino_futuro(conexao, "36") == ("definitivo", r.json()["viagem_id"], None, None)
+    assert _um(conexao, "SELECT count(*) FROM app.navio_tt_ligacoes") == 2  # 2P e 2S
+
+
+def test_previa_vira_definitiva_com_viagem_digitada_que_ja_existe_grava_como_viagem_normal(cliente, viagem, hoje, conexao):
+    nid = _um(conexao, "SELECT navio_id FROM app.navio_viagens WHERE id = %s", viagem)
+    assert _terra(cliente, "36", hoje, tipo_tt="previa").status_code == 200
+    cid = _um(conexao, "SELECT id FROM coletas WHERE tanque = '36'")
+    r = cliente.post(f"/coletas/{cid}/definitiva", json={"destino_navio_id": nid, "destino_viagem": "0999"})
+    assert r.status_code == 200 and r.json()["viagem_id"] == viagem and r.json()["sem_revisao"] is False and r.json()["ligadas"] == 2
+    assert _destino_futuro(conexao, "36") == ("definitivo", viagem, None, None)
+
+
 def test_coleta_antiga_sem_tipo_abre_e_edita_sem_exigir_tipo(cliente, logado, hoje, conexao):
     uid = logado() or _um(conexao, "SELECT id FROM usuarios ORDER BY id DESC LIMIT 1")
     cid = conexao.execute(

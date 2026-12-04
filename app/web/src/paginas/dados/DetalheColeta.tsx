@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
+import NavioQueVaiEmbarcar, { viagemSemRevisaoValida, type NavioQueVaiEmbarcarValor } from "../../componentes/NavioQueVaiEmbarcar";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
 import { formatar } from "./formatos";
@@ -198,15 +199,22 @@ export default function DetalheColeta() {
 /** N13: a prévia vira definitiva escolhendo o navio de destino (navio + viagem). Acontece uma vez; o app guarda quem e quando. */
 function VirarDefinitiva({ coleta: c, aoTerminar }: { coleta: Coleta; aoTerminar: (nova: Coleta | null) => void }) {
   const [viagemId, setViagemId] = useState<number | null>(null);
+  // as mesmas duas opções do registro da coleta: navio atracado (já tem revisão) ou navio que vai embarcar (navio + viagem digitada)
+  const [modoNavio, setModoNavio] = useState<"atracado" | "embarcar">("atracado");
+  const [embarcar, setEmbarcar] = useState<NavioQueVaiEmbarcarValor>({ navioId: null, viagem: "" });
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
+  const pronto = modoNavio === "atracado" ? viagemId !== null : embarcar.navioId !== null && viagemSemRevisaoValida(embarcar.viagem);
 
   async function confirmar() {
-    if (viagemId === null) return;
+    if (!pronto) return;
     setEnviando(true);
     setErro("");
     try {
-      await enviarJson(`/coletas/${c.coleta_id}/definitiva`, { viagem_id: viagemId });
+      await enviarJson(
+        `/coletas/${c.coleta_id}/definitiva`,
+        modoNavio === "atracado" ? { viagem_id: viagemId } : { destino_navio_id: embarcar.navioId, destino_viagem: embarcar.viagem.trim() },
+      );
       aoTerminar(await lerJson<Coleta>(`/coletas/${c.coleta_id}`));
     } catch (e) {
       setErro(mensagem(e, "Não foi possível transformar em definitiva."));
@@ -219,14 +227,36 @@ function VirarDefinitiva({ coleta: c, aoTerminar }: { coleta: Coleta; aoTerminar
     <div className="cartao" role="group" aria-label="Virar definitiva">
       <h2>Virar definitiva</h2>
       <p className="texto-secundario">Escolha o navio de destino do tanque {c.tanque}. Depois de definitiva, não volta a ser prévia.</p>
-      <SeletorNavioViagem valor={viagemId} onChange={(v) => setViagemId(v ? v.id : null)} />
+      <div className="botoes-lado" role="group" aria-label="Navio atracado ou navio que vai embarcar">
+        <button
+          type="button"
+          className={modoNavio === "atracado" ? "botao botao-principal" : "botao botao-simples"}
+          aria-pressed={modoNavio === "atracado"}
+          onClick={() => setModoNavio("atracado")}
+        >
+          Navio atracado (com revisão)
+        </button>
+        <button
+          type="button"
+          className={modoNavio === "embarcar" ? "botao botao-principal" : "botao botao-simples"}
+          aria-pressed={modoNavio === "embarcar"}
+          onClick={() => setModoNavio("embarcar")}
+        >
+          Navio que vai embarcar (sem revisão ainda)
+        </button>
+      </div>
+      {modoNavio === "atracado" ? (
+        <SeletorNavioViagem valor={viagemId} onChange={(v) => setViagemId(v ? v.id : null)} />
+      ) : (
+        <NavioQueVaiEmbarcar valor={embarcar} onChange={setEmbarcar} />
+      )}
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
       )}
       <div className="botoes-lado">
-        <button type="button" className="botao botao-principal" disabled={viagemId === null || enviando} onClick={() => void confirmar()}>
+        <button type="button" className="botao botao-principal" disabled={!pronto || enviando} onClick={() => void confirmar()}>
           Confirmar
         </button>
         <button type="button" className="botao botao-simples" onClick={() => aoTerminar(null)}>
