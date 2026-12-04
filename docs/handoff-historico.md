@@ -1,5 +1,18 @@
 # LabFlow — histórico do handoff
 
+> **04/12/2026 — sessão do APP (nuvem), onde paramos (leva 04/12 do lab; Microbiologia App, só a Lite).** **Na `main` (PRs #454 e #455 mesclados; migrations 145 e 146; pacote final19, versão `lite-20261204-1114-88530bf`, zip no armazenamento do cliente, fora do Git):**
+> - **Coleta de tanque terra:** destino "navio que vai embarcar (sem revisão)" = navio da lista + viagem digitada; a coleta liga sozinha quando a revisão do navio/viagem é criada (POST `/navios/viagens`); "Virar definitiva" aceita o mesmo (migration 145).
+> - **Coleta de tanque navio:** lista só tanques com item 129 (NFC). Item com vários produtos ("2001/129") conta; "129A" e "1290" não contam. O POST ainda aceita FCOJ (backlog).
+> - **Pendências do turno:** "Já resolvi" para pendência passada no próprio turno (quem e quando, no relatório e no Excel). Sem migration.
+> - **Embarque:** load/item com ponto de milhar gravado sem o ponto.
+> - **Apagar folha TAB/Coliformes:** aviso com o número de amostras em caldo e os botões "Só a folha" / "Folha e análises". A segunda opção oculta tudo das listas, e a Lixeira restaura (migration 146: `public.compostas_ocultas`; altera `vw_pendencias_do_dia`, que o robô também lê).
+> - **Formulários de registro** voltam limpos depois de gravar, com "Registrado" no topo.
+> - **Teste:** o teste instável de DesvioEmAnalise foi corrigido (era o teste; PR #455).
+> - **Migrations 145 e 146 CONGELADAS:** saíram no pacote; os `_desfazer` só seguem com `-v forcar=1`, com backup. A próxima é a **147**.
+> - **Revisão e QA:** segurança aprovou (ressalvas corrigidas); design antes × depois; QA pytest 1396/0 e vitest 577/0.
+> - **Pendente:** o dono testa o final19 no lab; itens novos na seção "Leva 04/12" do `docs/backlog.md`.
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva 04/12" do `docs/backlog.md`; histórico em `CHANGELOG.md` (04/12).
+
 > **03/12/2026 (tarde) — sessão do APP (nuvem), onde paramos (leva 03/12 do lab; Microbiologia App, só a Lite).** **Na `main` (PRs #444 a #449 mesclados; migrations 139 a 142; pacotes final15, final16 e final17):**
 > - **Embarque:** Registrar pela revisão do navio (escolhe Linha e Fase e acha os tanques; FCOJ pela linha e fase, NFC só pela fase; Load e Item automáticos; amostras A1 a A5 em botões; "Digitar à mão" mantém o formulário antigo; aviso de load acima de 60 caracteres).
 > - **Planta do navio:** loop infinito corrigido; grade simétrica; quadros no formato da revisão; painel lateral mostra a origem.

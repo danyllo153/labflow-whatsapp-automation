@@ -12,6 +12,15 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 
 ## [Não lançado]
 
+### Corrigido
+- **Viagem (04/12, PR #456):** o rótulo do navio mostra só o número da viagem; o destino fica por tanque
+- **Reabrir viagem (04/12, PR #456, migration 147):** reabrir a viagem reativa o navio nos selects do Embarque e das Coletas de tanque navio
+- **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
+
+### Alterado
+- **Resultado UFC (04/12, PR #456):** 0 em contagem vira "<10" (Recebimento FCOJ, Embarque, Tanquinhos) e "<1" (swab dos Tanquinhos); NFC segue a diluição
+- **Menu (04/12, PR #456):** Desvios vira item próprio abaixo de Navios
+
 ### Adicionado
 - **Coleta de tanque terra e navio (04/12, PR #454, migration 145):** destino "navio que vai embarcar (sem revisão)" com navio da lista e viagem digitada, coleta ligada sozinha ao criar a revisão; coleta de tanque navio lista só os tanques com item 129 (NFC)
 - **Pendências do turno (04/12, PR #454):** "Já resolvi" para pendência passada no próprio turno, com quem e quando no relatório e no Excel
