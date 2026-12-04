@@ -227,6 +227,59 @@ def test_restaurar_folha_recusa_se_uma_linha_ja_foi_para_outra_folha_e_nada_muda
     assert len(cliente.get("/lixeira").json()["itens"]) == 1
 
 
+def _folha_tab_com_amostras_em_caldo(conexao, quantas=2):
+    """Uma composta fictícia com `quantas` TAB 'No caldo' numa folha do TAB (dados criados aqui, nada real)."""
+    item = conexao.execute("INSERT INTO itens (codigo) VALUES ('99951') RETURNING id").fetchone()[0]
+    fab = conexao.execute("SELECT id FROM fabricas ORDER BY id LIMIT 1").fetchone()[0]
+    load = conexao.execute("INSERT INTO loads (numero, item_id, fabrica_id) VALUES ('90088', %s, %s) RETURNING id", (item, fab)).fetchone()[0]
+    compostas = [conexao.execute("INSERT INTO compostas (load_id) VALUES (%s) RETURNING id", (load,)).fetchone()[0] for _ in range(quantas)]
+    folha = conexao.execute("INSERT INTO app.paginas_laudo (laudo) VALUES ('tab') RETURNING id").fetchone()[0]
+    testes = []
+    for comp in compostas:
+        t = conexao.execute("INSERT INTO testes (tipo, composta_id, status, data_feito) VALUES ('TAB', %s, 'No caldo', current_date) RETURNING id", (comp,)).fetchone()[0]
+        conexao.execute("INSERT INTO app.laudo_linhas (laudo, ref, chave, pagina_id) VALUES ('tab', %s, %s, %s)", (str(t), f"t{t}", folha))
+        testes.append(t)
+    return folha, compostas, testes
+
+
+def _nas_listas(cliente):
+    """As listas de trabalho: testes pendentes, compostas por fazer, "Para fazer" de hoje e leituras pendentes."""
+    pend = {t["teste_id"] for t in cliente.get("/analises/testes/pendentes").json()}
+    comp = {c["composta_id"] for c in cliente.get("/analises/testes/compostas", params={"tipo": "TAB", "todas": True}).json()}
+    hoje = {repr(sorted(i.items())) for i in cliente.get("/pendencias-hoje").json()["itens"]}
+    leit = cliente.get("/leituras/pendentes").json()
+    return {"testes": pend, "compostas": comp, "hoje": hoje, "leituras": {repr(g) for g in leit["leituras"]} | {repr(g) for g in leit["analises"]}}
+
+
+def test_apagar_folha_tab_so_a_folha_nao_esconde_nada_e_conta_as_em_andamento(cliente, logado, criar_pessoa, conexao):
+    folha, compostas, testes = _folha_tab_com_amostras_em_caldo(conexao)
+    _entrar_admin(cliente, criar_pessoa, "admin.tab1")
+    assert cliente.get(f"/laudos/tab/{folha}/em-andamento").json() == {"aplica": True, "em_andamento": 2}
+    assert cliente.get(f"/laudos/howard/{cliente.get('/laudos/howard').json()['paginas'][0]['id']}/em-andamento").json()["aplica"] is False
+    assert cliente.post(f"/laudos/tab/{folha}/apagar").status_code == 200  # só a folha
+    assert conexao.execute("SELECT count(*) FROM public.compostas_ocultas").fetchone()[0] == 0
+    assert conexao.execute("SELECT count(*) FROM testes WHERE id = ANY(%s)", (testes,)).fetchone()[0] == 2  # os registros ficam
+
+
+def test_apagar_folha_tab_e_analises_tira_tudo_das_listas_e_restaurar_traz_de_volta(cliente, logado, criar_pessoa, conexao):
+    folha, compostas, testes = _folha_tab_com_amostras_em_caldo(conexao)
+    _entrar_admin(cliente, criar_pessoa, "admin.tab2")
+    antes = _nas_listas(cliente)
+    assert set(testes) <= antes["testes"]
+    r = cliente.post(f"/laudos/tab/{folha}/apagar", params={"com_analises": True})
+    assert r.status_code == 200, r.text
+    depois = _nas_listas(cliente)
+    assert not set(testes) & depois["testes"] and not set(compostas) & depois["compostas"]
+    assert depois["hoje"] <= antes["hoje"] and depois["leituras"] <= antes["leituras"]  # nada novo aparece em nenhuma lista
+    assert conexao.execute("SELECT count(*) FROM testes WHERE id = ANY(%s)", (testes,)).fetchone()[0] == 0  # na Lixeira, não de vez
+    assert conexao.execute("SELECT count(*) FROM public.compostas_ocultas WHERE composta_id = ANY(%s)", (compostas,)).fetchone()[0] == 2
+    item = cliente.get("/lixeira").json()["itens"][0]
+    assert cliente.post(f"/lixeira/{item['id']}/restaurar").status_code == 200
+    assert conexao.execute("SELECT count(*) FROM public.compostas_ocultas").fetchone()[0] == 0
+    assert conexao.execute("SELECT count(*) FROM testes WHERE id = ANY(%s)", (testes,)).fetchone()[0] == 2
+    assert _nas_listas(cliente) == antes
+
+
 def test_apagar_vencidas_continua_apagando_de_vez(cliente, logado, criar_pessoa, conexao):
     """A limpeza do prazo de guarda não vai para a Lixeira (decisão: é a rotina de descarte do papel vencido)."""
     import inspect

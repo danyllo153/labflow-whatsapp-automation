@@ -337,6 +337,7 @@ LEFT JOIN embarques e ON e.id = c.embarque_id LEFT JOIN navios n ON n.id = e.nav
 LEFT JOIN app.compostas_testes p ON p.composta_id = c.id
 WHERE c.criada_em >= now() - interval '60 days' AND (%(tipo)s <> 'HOWARD' OR c.embarque_id IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM testes t WHERE t.composta_id = c.id AND t.tipo = %(tipo)s)
+  AND NOT EXISTS (SELECT 1 FROM public.compostas_ocultas o WHERE o.composta_id = c.id AND o.tipo = %(tipo)s)  -- 146: folha e análises apagadas
   AND (%(todas)s OR {pede})
 ORDER BY c.id DESC LIMIT 200
 """

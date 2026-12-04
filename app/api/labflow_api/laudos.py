@@ -841,11 +841,52 @@ def apagar_para_lixeira(
     try:
         with con.transaction():
             if com_analises:  # a folha e os registros dela, como o Excluir de cada tela (migration 114)
-                con.execute("SELECT app.lixeira_apagar_folha_com_registros(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
+                compostas = _compostas_dos_testes_da_folha(con, nome, pagina_id) if tabela == "app.paginas_laudo" else []
+                lixeira_id = con.execute(
+                    "SELECT app.lixeira_apagar_folha_com_registros(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem)
+                ).fetchone()[0]
+                _ocultar_compostas(con, nome, compostas, lixeira_id)
             else:
                 con.execute("SELECT app.lixeira_apagar_folha(%s, %s, %s, %s)", (tabela, pagina_id, rotulo, quem))
     except psycopg.errors.RaiseException as erro:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, erro.diag.message_primary or "O banco recusou o pedido.") from None
+
+
+# TAB e Coliformes: o teste fica na composta; sem ele, a composta voltaria como "por fazer" nas listas de trabalho (migration 146)
+_TIPO_DO_LAUDO = {"tab": "TAB", "coliformes": "COLIFORMES"}
+
+
+def _compostas_dos_testes_da_folha(con: psycopg.Connection, nome: str | None, pagina_id: int) -> list[int]:
+    if nome not in _TIPO_DO_LAUDO:
+        return []
+    return [
+        i
+        for (i,) in con.execute(
+            """SELECT DISTINCT t.composta_id FROM app.laudo_linhas ll JOIN public.testes t ON t.id::text = ll.ref
+               WHERE ll.laudo = %s AND ll.pagina_id = %s AND t.composta_id IS NOT NULL""",
+            (nome, pagina_id),
+        )
+    ]
+
+
+def _ocultar_compostas(con: psycopg.Connection, nome: str | None, compostas: list[int], lixeira_id: int) -> None:
+    """As compostas que ficaram sem o teste não voltam em "Para fazer": a marca some quando o item da Lixeira é restaurado."""
+    for composta_id in compostas:
+        con.execute(
+            "INSERT INTO public.compostas_ocultas (composta_id, tipo, lixeira_id) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            (composta_id, _TIPO_DO_LAUDO[nome], lixeira_id),
+        )
+
+
+def testes_em_andamento_da_folha(con: psycopg.Connection, nome: str, pagina_id: int) -> int | None:
+    """Quantos testes (TAB ou Coliformes) da folha ainda não acabaram (no caldo, incubados, em confirmação). None se o laudo não é de teste."""
+    if nome not in _TIPO_DO_LAUDO:
+        return None
+    return con.execute(
+        """SELECT count(*) FROM app.laudo_linhas ll JOIN public.testes t ON t.id::text = ll.ref
+           WHERE ll.laudo = %s AND ll.pagina_id = %s AND t.status <> 'Concluída'""",
+        (nome, pagina_id),
+    ).fetchone()[0]
 
 
 class JuntoDaFolha(BaseModel):
@@ -898,6 +939,25 @@ def apagar_pagina(
     _da_pagina(con, laudo, pagina_id)
     apagar_para_lixeira(con, pessoa.usuario_id, pagina_id, laudo.titulo, laudo.nome, com_analises=com_analises)
     return _listar(con, pessoa, laudo)
+
+
+class EmAndamento(BaseModel):
+    aplica: bool  # só TAB e Coliformes têm testes em andamento na folha
+    em_andamento: int = 0
+
+
+@roteador.get("/{nome}/{pagina_id}/em-andamento", response_model=EmAndamento)
+def em_andamento(
+    nome: str,
+    pagina_id: int,
+    pessoa: PessoaLogada = Depends(exigir("gerenciar_pessoas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> EmAndamento:
+    """O aviso do "Apagar" da folha de TAB/Coliformes: quantas amostras dela ainda estão em caldo, incubadas ou em confirmação."""
+    laudo = _laudo(nome)
+    _da_pagina(con, laudo, pagina_id)
+    n = testes_em_andamento_da_folha(con, laudo.nome, pagina_id)
+    return EmAndamento(aplica=n is not None, em_andamento=n or 0)
 
 
 @roteador.get("/{nome}/{pagina_id}/apagar-previa", response_model=PreviaDaFolha)
