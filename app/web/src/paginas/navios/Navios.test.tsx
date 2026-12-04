@@ -66,7 +66,7 @@ describe("Aba Navios (N06)", () => {
     abrir();
     const cartao = await screen.findByRole("article", { name: "Navio NAVIO EXEMPLO viagem 999" });
     expect(cartao).toHaveTextContent("Em andamento");
-    expect(cartao).toHaveTextContent("Destino: DESTINO A");
+    expect(cartao).not.toHaveTextContent("Destino:"); // destino é por tanque, nunca da viagem inteira
     expect(cartao).toHaveTextContent("Revisão 2 de 05/01/2027");
     expect(cartao).toHaveTextContent("4 de 10 coletadas");
     expect(cartao).toHaveTextContent("2 de 10 analisadas");
@@ -232,7 +232,7 @@ describe("Seletor navio + viagem", () => {
     render(<SeletorNavioViagem valor={null} onChange={aoMudar} />);
     expect(screen.getByLabelText("Viagem")).toBeDisabled();
     await userEvent.selectOptions(await screen.findByLabelText("Navio"), "NAVIO EXEMPLO");
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Viagem" }), "999 (DESTINO A)");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Viagem" }), "999");
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ id: 7, viagem: "999" }));
   });
 });
