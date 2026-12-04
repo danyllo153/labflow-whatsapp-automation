@@ -133,7 +133,7 @@ describe("Desvios: aba Desvio em análise", () => {
     await userEvent.type(within(form).getByLabelText("Fim (prazo final da análise)"), "06122026");
     await userEvent.click(within(form).getByRole("button", { name: "Finalizar" }));
     expect(chamadas.filter((c) => c.metodo !== "GET")).toEqual([]); // ainda só perguntou
-    await userEvent.click(await screen.findByRole("button", { name: "Finalizar", description: "" }).catch(() => within(screen.getByRole("status", { name: "Finalizar o desvio" })).getByRole("button", { name: "Finalizar" })));
+    await userEvent.click(within(await screen.findByRole("status", { name: "Finalizar o desvio" })).getByRole("button", { name: "Finalizar" })); // a confirmação, não o botão do formulário
     expect(await screen.findByText(/Desvio finalizado/)).toBeInTheDocument();
     const finais = chamadas.filter((c) => c.metodo !== "GET");
     expect(finais.map((c) => c.metodo + " " + c.url.replace(/\d+/, "N"))).toEqual(["POST /paginas/desvios-analise", "POST /paginas/desvios-analise/N/finalizar"]);
