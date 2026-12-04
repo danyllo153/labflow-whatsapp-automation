@@ -85,6 +85,20 @@ describe("N08: coleta de tanque do navio", () => {
     expect(quadro).toHaveTextContent("enche 2P, 2S");
   });
 
+  it("revisão sem nenhum 129: mostra a mensagem e não oferece tanque", async () => {
+    abrir("/paginas/coletas?aba=registrar", {
+      "GET /analises/tanques-navio/viagens/7/coleta": () => ({
+        status: 200,
+        corpo: { ...DISPONIVEIS, tanques: [], sem_nfc: true, mensagem: "Esta revisão não tem tanques NFC (129).", tt: { coletados: [], faltando: [] } },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Tanque navio" }));
+    const form = await screen.findByRole("form", { name: "Registrar coleta do navio" });
+    await escolherViagem(within(form));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Esta revisão não tem tanques NFC (129).");
+    expect(within(form).queryByRole("group", { name: "Tanques do navio" })).not.toBeInTheDocument();
+  });
+
   it("viagem sem revisão: avisa e não oferece tanque", async () => {
     abrir("/paginas/coletas?aba=registrar", {
       "GET /analises/tanques-navio/viagens/7/coleta": () => ({

@@ -82,13 +82,15 @@ def _disponiveis(con: psycopg.Connection, viagem_id: int) -> dict:
             "data_coleta": coletados[r["tq_navio"]]["data_coleta"] if r["tq_navio"] in coletados else None,
         }
         for r in db
-        if not r["vazio"]
+        if not r["vazio"] and r["produto"] == "NFC"  # pedido do cliente (03/12): a lista de coleta mostra só o item 129 (NFC)
     ]
     return {
         **base,
         "tem_revisao": True,
         "revisao": {"numero": atual["numero"], "data": atual["data_revisao"]},
         "tanques": tanques,
+        "sem_nfc": not tanques,  # a revisão não tem nenhum tanque NFC (item 129): a tela mostra a mensagem
+        "mensagem": None if tanques else "Esta revisão não tem tanques NFC (129).",
         "tt": _quadro_tt(_como_entrada(db), _coletas_tt(con, viagem_id)),
     }
 
@@ -99,7 +101,7 @@ def tanques_para_coletar(
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> dict:
-    """Os tanques da revisão atual (viram botões), o que já foi coletado e o quadro TT coletados × faltando (só leitura)."""
+    """Os tanques NFC (item 129) da revisão atual (viram botões), o que já foi coletado e o quadro TT coletados × faltando (só leitura)."""
     return _disponiveis(con, viagem_id)
 
 

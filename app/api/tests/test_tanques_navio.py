@@ -66,11 +66,50 @@ def test_disponiveis_sao_so_os_tanques_da_revisao_atual(cliente, viagem):
     corpo = cliente.get(f"/analises/tanques-navio/viagens/{viagem}/coleta").json()
     assert corpo["tem_revisao"] and corpo["navio"] == "NAVIO EXEMPLO" and corpo["viagem"] == "999"
     codigos = [t["codigo"] for t in corpo["tanques"]]
-    assert {"9C", "8C", "2P", "2S", "3P", "3S"} <= set(codigos) and "5P" not in codigos
+    # pedido do cliente: a lista mostra só o item 129 (NFC); 9C e 8C (outros itens) ficam de fora
+    assert {"2P", "2S", "3P", "3S"} <= set(codigos) and "5P" not in codigos
+    assert "9C" not in codigos and "8C" not in codigos
+    assert all(t["produto"] == "NFC" and t["item"] == "129" for t in corpo["tanques"])
+    assert corpo["sem_nfc"] is False and corpo["mensagem"] is None
     assert all(not t["coletado"] for t in corpo["tanques"])
     por = {t["codigo"]: t for t in corpo["tanques"]}
-    assert por["2P"]["tt"] == "36" and por["9C"]["destino"] == "DESTINO A"
+    assert por["2P"]["tt"] == "36"
     assert {x["tt"] for x in corpo["tt"]["faltando"]} >= {"36", "35"}  # quadro TT: ninguém coletado ainda
+
+
+def _revisao_so_com(cliente, itens_que_ficam, viagem="777"):
+    """Cria NAVIO EXEMPLO com a revisão da fixture, deixando só os tanques cujo item está em `itens_que_ficam`."""
+    cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b", "grupo": "EUA"})
+    cliente.post("/navios/destinos", json={"nome": "DESTINO B", "cor": "#d9534f", "tab_individual": True})
+    nid = _navio(cliente, "NAVIO EXEMPLO")
+    lido = cliente.post("/navios/revisao/ler", json={"texto": FIXTURE.read_text(encoding="utf-8")}).json()
+    tanques = [t for t in lido["tanques"] if str(t.get("item") or "").split(" ")[0] in itens_que_ficam]
+    r = cliente.post(
+        "/navios/viagens",
+        json={"navio_id": nid, "viagem": viagem, "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": tanques},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["viagem_id"]
+
+
+def test_lista_de_coleta_so_tem_129_mesmo_com_8c_e_9c_na_revisao(cliente, logado, conexao):
+    logado()
+    vid = _revisao_so_com(cliente, {"129", "2001", "2002"})
+    assert _um(conexao, "SELECT count(*) FROM app.navio_revisao_tanques WHERE tq_navio IN ('8C', '9C')") == 2  # estão na revisão  # 8C e 9C (itens 2002 e 2001) entram na revisão junto com os 129
+    corpo = cliente.get(f"/analises/tanques-navio/viagens/{vid}/coleta").json()
+    codigos = {t["codigo"] for t in corpo["tanques"]}
+    assert not ({"8C", "9C"} & codigos)
+    assert {"2P", "2S", "3P", "3S"} <= codigos
+    assert all(t["produto"] == "NFC" for t in corpo["tanques"])
+
+
+def test_revisao_sem_nenhum_129_devolve_lista_vazia_e_mensagem(cliente, logado, conexao):
+    logado()
+    vid = _revisao_so_com(cliente, {"2001", "2002"}, viagem="778")
+    assert _um(conexao, "SELECT count(*) FROM app.navio_revisao_tanques") == 2
+    corpo = cliente.get(f"/analises/tanques-navio/viagens/{vid}/coleta").json()
+    assert corpo["tem_revisao"] is True and corpo["tanques"] == []
+    assert corpo["sem_nfc"] is True and corpo["mensagem"] == "Esta revisão não tem tanques NFC (129)."
 
 
 def test_viagem_sem_revisao_recusa_a_coleta_do_tanque(cliente, logado, viagem_sem_revisao, hoje, conexao):
@@ -107,7 +146,7 @@ def test_previa_nao_grava_e_confirmar_grava_uma_coleta_por_tanque(cliente, viage
 
 def test_registrar_todos_menos_dois_grava_o_resto_e_duplicada_e_recusada(cliente, viagem, hoje, conexao):
     todos = [t["codigo"] for t in cliente.get(f"/analises/tanques-navio/viagens/{viagem}/coleta").json()["tanques"]]
-    resto = [t for t in todos if t not in ("9C", "8C")]
+    resto = list(todos)  # a lista já vem só com os NFC (129)
     assert _coletar(cliente, viagem, resto, hoje).status_code == 200
     assert _um(conexao, "SELECT count(*) FROM coletas WHERE navio_viagem_id = %s", viagem) == len(resto)
     r = _coletar(cliente, viagem, [resto[0]], hoje)

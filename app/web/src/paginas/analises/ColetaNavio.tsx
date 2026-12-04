@@ -38,6 +38,8 @@ interface Disponiveis {
   tem_revisao: boolean;
   revisao: { numero: number; data: string } | null;
   tanques: TanqueDaRevisao[];
+  sem_nfc?: boolean;
+  mensagem?: string | null;
   tt: QuadroTT;
 }
 
@@ -105,10 +107,17 @@ export default function ColetaNavio({ aoGravar, coletor }: { aoGravar: () => voi
           </p>
         </div>
       )}
-      {disp?.tem_revisao && (
+      {disp?.tem_revisao && disp.sem_nfc && (
+        <div className="aviso-turno-faixa" role="alert">
+          <p>
+            <strong>{disp.mensagem ?? "Esta revisão não tem tanques NFC (129)."}</strong> Só o item 129 aparece para coletar aqui.
+          </p>
+        </div>
+      )}
+      {disp?.tem_revisao && !disp.sem_nfc && (
         <>
           <p className="texto-secundario">
-            Revisão {disp.revisao?.numero} de {formatar(disp.revisao?.data, "data")} · {disp.tanques.length} tanques. Clique para marcar ou
+            Revisão {disp.revisao?.numero} de {formatar(disp.revisao?.data, "data")} · {disp.tanques.length} tanques NFC (129). Clique para marcar ou
             desmarcar; o que já foi coletado fica riscado.
           </p>
           <div className="botoes-lado">
