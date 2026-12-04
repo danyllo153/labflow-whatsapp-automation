@@ -28,6 +28,26 @@ def _autor(livro: Workbook) -> None:
         livro.properties.creator = livro.properties.lastModifiedBy = nome
 
 
+_PERIGOSOS = ("=", "+", "-", "@")
+
+
+def proteger_celula(celula: Any) -> None:
+    """Texto digitado por gente que começa com "=" sairia como FÓRMULA no Excel. Aqui a célula vira texto puro (tipo texto e prefixo
+    de aspas): o Excel mostra o que foi escrito sem calcular nada. Usar só nas células que o app escreve (nunca varrer um molde da
+    empresa, que pode ter fórmulas de verdade)."""
+    if isinstance(celula.value, str) and celula.value[:1] in _PERIGOSOS:
+        celula.data_type = "s"
+        celula.quotePrefix = True
+
+
+def proteger_textos(livro: Workbook) -> None:
+    """Para o livro que é 100% do app (sem molde): protege todas as células de texto. Chamar antes de salvar."""
+    for aba in livro.worksheets:
+        for linha in aba.iter_rows():
+            for c in linha:
+                proteger_celula(c)
+
+
 def _celula(valor: Any) -> Any:
     if isinstance(valor, datetime):  # Excel não guarda fuso: mostra a hora de São Paulo
         return valor.astimezone(_FUSO).replace(tzinfo=None) if valor.tzinfo else valor
@@ -69,6 +89,7 @@ def planilha(titulo: str, colunas: list[tuple[str, str]], linhas: list[dict[str,
     info.column_dimensions["B"].width = 30
 
     saida = BytesIO()
+    proteger_textos(livro)
     livro.save(saida)
     return saida.getvalue()
 
@@ -101,6 +122,7 @@ def livro_de_abas(titulo: str, abas: list[tuple[str, list[tuple[str, str]], list
         if linhas:
             aba.auto_filter.ref = aba.dimensions
     saida = BytesIO()
+    proteger_textos(livro)
     livro.save(saida)
     return saida.getvalue()
 

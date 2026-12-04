@@ -12,7 +12,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg.rows import dict_row
 
-from labflow_api import excel, relatorio_diario
+from labflow_api import excel, pendencias_turno, relatorio_diario
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import nome_da_janela, prefixo_exportacao
 from labflow_api.permissoes import exigir
@@ -25,13 +25,15 @@ MAXIMO_DE_DIAS = 366
 
 
 def dados_do_dia(con: psycopg.Connection, dia: date):
-    """(dia, conc, nfc, fin): as mesmas consultas do relatório do dia; o que conta é o que teve a leitura lançada."""
+    """(dia, conc, nfc, fin, pendências): as mesmas consultas do relatório do dia; o que conta é o que teve a leitura lançada.
+    As pendências para o próximo turno (passadas ou resolvidas no dia, com quem e quando) vão num bloco no fim da aba."""
     p = {"dia": dia}
     cur = con.cursor(row_factory=dict_row)
     nfc = [r for r in cur.execute(NFC_SQL, p).fetchall() if r["linha"]]
     conc = [r for r in cur.execute(CONCENTRADO_SQL, p).fetchall() if r["linha"]]
     por, as_, desvios, desvios_tanque = con.execute(FINALIZADA_SQL, p).fetchone()
-    return dia, conc, nfc, {"finalizado_por": por, "finalizado_as": as_, "desvios": desvios, "desvios_tanque": desvios_tanque}
+    fin = {"finalizado_por": por, "finalizado_as": as_, "desvios": desvios, "desvios_tanque": desvios_tanque}
+    return dia, conc, nfc, fin, pendencias_turno.do_dia_para_excel(con, dia)
 
 
 def nome_do_arquivo(ano: int) -> str:

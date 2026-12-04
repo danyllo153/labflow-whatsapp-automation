@@ -169,3 +169,40 @@ def test_nome_com_caractere_de_controle_e_recusado_sem_gravar_nem_criar_apelido(
     assert r.status_code == 422 and "inválido" in r.json()["detail"]  # recusa limpa (sem 500): nada é gravado
     assert conexao.execute("SELECT count(*) FROM app.resultados_nfc_importados").fetchone()[0] == 0
     assert conexao.execute("SELECT apelido FROM app.fabrica_apelidos").fetchall() == []
+
+
+# ---------------------------------------------------------------- as seis fábricas travadas (migration 144)
+SEIS = ["AQA", "CON", "COL", "UCH", "ITA", "TMG"]
+
+
+def test_cadastro_tem_as_seis_fabricas(conexao):
+    nomes = {n for (n,) in conexao.execute("SELECT nome FROM fabricas").fetchall()}
+    assert set(SEIS) <= nomes
+
+
+def test_quadro_lista_as_seis_e_sigla_exata_nao_cai_nele(cliente, logado):
+    logado()
+    arq = _nfc([[RECENTE, 95911, "ITA", "FRESH", 1, 120, 10], [RECENTE, 95912, "COLXYZ Teste", "FRESH", 1, 120, 10]])
+    p = cliente.post(f"{BASE}/nfc/previa", content=arq).json()
+    assert set(SEIS) <= set(p["fabricas_cadastro"])
+    por = {f["como_veio"]: f for f in p["fabricas_a_conferir"]}
+    assert "ITA" not in por  # a sigla exata é do sistema
+    assert por["COLXYZ TESTE"]["sugestao"] == "COL"  # o nome começa pela sigla: nunca CON
+
+
+def test_ajuste_dos_importados_aceita_col_e_uch(cliente, logado, conexao):
+    uid = logado()
+    lote = conexao.execute("INSERT INTO app.importacoes_resultados (teste, arquivo, linhas, importado_por) VALUES ('NFC recebimento', 'x.xlsx', 2, %s) RETURNING id", (uid,)).fetchone()[0]
+    for i, fab in enumerate(["NOME-A TESTE", "NOME-B TESTE"]):
+        conexao.execute(
+            "INSERT INTO app.resultados_nfc_importados (importacao_id, chave, linha, data_coleta, load, fabrica, lote, amostra, ct_sinal, ct) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'Fresh', '=', 10)", (lote, f"z|{i}", i + 1, RECENTE, f"9592{i}", fab, i + 1),
+        )
+    p = cliente.get(f"{BASE}/nfc/fabricas-importadas").json()
+    assert set(SEIS) <= set(p["fabricas_cadastro"])
+    r = cliente.post(f"{BASE}/nfc/fabricas-importadas", json={"ajustes": {"NOME-A TESTE": "COL", "NOME-B TESTE": "UCH"}})
+    assert r.status_code == 200 and r.json()["importadas"] == 2
+    got = dict(conexao.execute("SELECT load, fabrica FROM app.resultados_nfc_importados WHERE load LIKE '9592%'").fetchall())
+    assert got == {"95920": "COL", "95921": "UCH"}
+    assert dict(conexao.execute("SELECT a.apelido, f.nome FROM app.fabrica_apelidos a JOIN fabricas f ON f.id = a.fabrica_id").fetchall()) == {
+        "NOME-A TESTE": "COL", "NOME-B TESTE": "UCH"}

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,9 +81,22 @@ describe("Desvios: aba Desvio em análise", () => {
       expect(pos, r).toBeGreaterThan(ultimo);
       ultimo = pos;
     }
+    // o select existe antes de a lista de pessoas chegar: espera as opções e o valor (a lista vem de outra chamada)
     const analista = await within(form).findByLabelText("Analista");
-    expect(analista).toHaveValue("1");
+    await waitFor(() => expect(within(analista).getAllByRole("option")).toHaveLength(2));
+    await waitFor(() => expect(analista).toHaveValue("1"));
     expect(within(analista).getAllByRole("option").map((o) => o.textContent)).toEqual(["Analista Teste", "Outra Analista"]);
+  });
+
+  it("sem trocar o Analista, o rascunho vai com quem está logado (mesmo com a lista chegando depois da tela)", async () => {
+    const chamadas = abrir();
+    const form = await screen.findByRole("form", { name: "Desvio em análise" });
+    const analista = await within(form).findByLabelText("Analista");
+    await waitFor(() => expect(analista).toHaveValue("1"));
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar rascunho" }));
+    await screen.findByText(/Rascunho salvo/);
+    const post = chamadas.find((c) => c.metodo === "POST" && c.url === "/paginas/desvios-analise");
+    expect(post?.corpo.analista_id).toBe(1);
   });
 
   it("salva como rascunho, volta a editar e a lista mostra o texto como texto", async () => {
@@ -91,7 +104,9 @@ describe("Desvios: aba Desvio em análise", () => {
     const form = await screen.findByRole("form", { name: "Desvio em análise" });
     await userEvent.type(within(form).getByLabelText("Local da ocorrência"), "NAVIO TESTE");
     await userEvent.type(within(form).getByLabelText("Ocorrência (resumo)"), "<b>Colônia</b> fictícia");
-    await userEvent.selectOptions(await within(form).findByLabelText("Analista"), "2");
+    const sel = await within(form).findByLabelText("Analista");
+    await waitFor(() => expect(within(sel).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(sel, "2");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar rascunho" }));
     expect(await screen.findByText(/Rascunho salvo/)).toBeInTheDocument();
     const post = chamadas.find((c) => c.metodo === "POST" && c.url === "/paginas/desvios-analise");
@@ -126,6 +141,33 @@ describe("Desvios: aba Desvio em análise", () => {
     await userEvent.click(screen.getByRole("button", { name: "Laudo" }));
     const link = await screen.findByRole("link", { name: /Laudo do desvio NAVIO TESTE/ });
     expect(link).toHaveAttribute("href", expect.stringMatching(/^\/paginas\/desvios-analise\/\d+\/pdf$/));
+  });
+
+  it("aba Laudo: filtros por navio, análise, recebimento e período vão como parâmetros e o Limpar filtros volta tudo", async () => {
+    const chamadas = abrir(ANALISTA, "/analises/desvios?aba=laudo", [folha(5, { situacao: "finalizado", finalizado_em: "03/12/2026 09:00", conclusao: "Ok" })]);
+    await screen.findByRole("link", { name: /Laudo do desvio NAVIO TESTE/ });
+    const filtros = screen.getByRole("form", { name: "Filtros dos desvios" });
+    const limpar = within(filtros).getByRole("button", { name: "Limpar filtros" });
+    expect(limpar).toBeDisabled();
+    await userEvent.type(within(filtros).getByLabelText("Navio"), "3S");
+    await userEvent.type(within(filtros).getByLabelText("Análise"), "C.T");
+    await userEvent.type(within(filtros).getByLabelText("Recebimento"), "Embarque");
+    await userEvent.type(within(filtros).getByLabelText("Data de"), "01112026");
+    await userEvent.type(within(filtros).getByLabelText("Data até"), "30112026");
+    await vi.waitFor(() => {
+      const u = chamadas.filter((c) => c.metodo === "GET" && c.url.startsWith("/paginas/desvios-analise?")).slice(-1)[0]?.url ?? "";
+      const q = new URLSearchParams(u.split("?")[1]);
+      expect(Object.fromEntries(q)).toEqual({ navio: "3S", analise: "C.T", recebimento: "Embarque", de: "2026-11-01", ate: "2026-11-30" });
+    });
+    await userEvent.click(limpar);
+    expect(within(filtros).getByLabelText("Navio")).toHaveValue("");
+    await vi.waitFor(() => expect(chamadas.filter((c) => c.metodo === "GET").slice(-1)[0]?.url).toBe("/paginas/desvios-analise"));
+  });
+
+  it("aba Laudo: os campos de texto dos filtros têm o mesmo limite de 60 caracteres da API", async () => {
+    abrir(ANALISTA, "/analises/desvios?aba=laudo");
+    const filtros = await screen.findByRole("form", { name: "Filtros dos desvios" });
+    for (const nome of ["Navio", "Análise", "Recebimento"]) expect(within(filtros).getByLabelText(nome)).toHaveAttribute("maxlength", "60");
   });
 
   it("liberado para todos: até o Consultor vê o formulário e o botão Finalizar", async () => {

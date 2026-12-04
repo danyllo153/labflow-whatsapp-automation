@@ -385,6 +385,33 @@ a.cartao-pagina:hover {
   flex: 1;
 }
 
+/* Bloco "Para onde vai este tanque terra?": respiro entre as duas fileiras de botões, entre os botões e os campos, e antes do campo seguinte */
+.campo-grupo {
+  margin-bottom: 14px;
+}
+
+.campo-grupo .botoes-lado + .botoes-lado {
+  margin-top: 8px;
+}
+
+.campo-grupo .botoes-lado + .seletor-navio-viagem,
+.campo-grupo .botoes-lado + p {
+  margin-top: 14px;
+}
+
+/* Respiro: botões de tanque abaixo de "Registrar todos / Desmarcar"; seletor abaixo das duas opções de navio (Virar definitiva); "Revisar" abaixo do último campo */
+.botoes-lado + .botoes-tipo {
+  margin-top: 12px;
+}
+
+.botoes-lado + .seletor-navio-viagem {
+  margin-top: 14px;
+}
+
+:root .conteudo form.cartao > label.campo + button[type="submit"] {
+  margin-top: 12px;
+}
+
 .etiquetas-filtro {
   list-style: none;
   display: flex;
@@ -4511,4 +4538,70 @@ h2 {
 
 .botoes-pontos .botao {
   min-width: 2.75rem;
+}
+
+/* Pendências para o próximo turno (143): o cartão fica ao lado de "Quem fez o quê"; abaixo de 1100 px empilha */
+.registros-par {
+  display: grid;
+  gap: var(--e3, 16px);
+}
+
+.pendencias-proximo-turno .pendencias-opcoes {
+  margin-bottom: 10px;
+}
+
+.pendencias-escolhidas {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pendencias-escolhidas li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--linha-suave);
+}
+
+.pendencias-proximo-turno .linha-do-tempo li {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) auto auto 9rem; /* a última é do "Já resolvi": sempre na mesma coluna e na mesma linha */
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--linha-suave);
+}
+
+.pendencias-proximo-turno .linha-do-tempo li .botao {
+  grid-column: 5;
+  min-height: 36px;
+  padding-inline: 10px;
+  white-space: nowrap;
+  min-width: 0;
+  width: 100%;
+}
+
+.registros-turno .linha-do-tempo .texto-registro,
+.pendencias-proximo-turno .linha-do-tempo .texto-registro {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pendencia-resolvida {
+  opacity: 0.75;
+}
+
+.pendencias-proximo-turno .hora-registro {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.subtitulo-lista {
+  margin: 10px 0 4px;
+  font-size: 1em;
 }

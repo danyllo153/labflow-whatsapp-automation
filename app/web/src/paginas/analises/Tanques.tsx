@@ -1,8 +1,9 @@
 import { CampoData } from "../../componentes/CampoData";
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import NavioQueVaiEmbarcar, { viagemSemRevisaoValida, type NavioQueVaiEmbarcarValor } from "../../componentes/NavioQueVaiEmbarcar";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
 import { classeDaSituacao } from "../dados/formatos";
@@ -12,7 +13,9 @@ import {
   dm,
   hojeEmSaoPaulo,
   Numeros,
+  focarPrimeiro,
   PreviaDaGravacao,
+  RegistradoNoTopo,
   Resultados,
   SoQuemGrava,
   useGravacao,
@@ -296,6 +299,7 @@ function CamposDeTanque({
           <input
             required
             maxLength={200}
+            data-primeiro=""
             value={campos.tanques}
             placeholder={campos.origem === "navio" ? "1C, 2P, 2S (até 16)" : "44, 45 (até 8)"}
             onChange={(e) => mudar({ tanques: e.target.value })}
@@ -316,21 +320,43 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
   const [campos, setCampos] = useState({ origem: "terra", navio: "", tanques: "", data: hojeEmSaoPaulo(), coletado_por: "" });
   const [tipo, setTipo] = useState<"" | "previa" | "definitivo">("");
   const [viagemId, setViagemId] = useState<number | null>(null);
-  const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
+  // dentro de "Navio de destino": navio atracado (já tem revisão) ou navio que vai embarcar (sem revisão ainda: navio + viagem digitada)
+  const [modoNavio, setModoNavio] = useState<"atracado" | "embarcar">("atracado");
+  const [atracado, setAtracado] = useState<{ navio: string; viagem: string } | null>(null);
+  const [embarcar, setEmbarcar] = useState<NavioQueVaiEmbarcarValor>({ navioId: null, viagem: "" });
+  const formulario = useRef<HTMLFormElement>(null);
+  // volta limpa: navio de destino, tipo e data ficam; tanques e "coletado por" saem, e o foco vai para Tanques
+  const g = useGravacao("/analises/tanques/coleta", () => (setCampos({ ...campos, tanques: "", coletado_por: "" }), focarPrimeiro(formulario.current), aoGravar()));
   const [confirmouFuturo, setConfirmouFuturo] = useState(false);
   const futura = !!campos.data && campos.data > hojeEmSaoPaulo();
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), c.data !== undefined && setConfirmouFuturo(false), g.voltar());
-  const destinoOk = tipo === "previa" || (tipo === "definitivo" && viagemId !== null);
+  const destinoOk =
+    tipo === "previa" ||
+    (tipo === "definitivo" && (modoNavio === "atracado" ? viagemId !== null : embarcar.navioId !== null && viagemSemRevisaoValida(embarcar.viagem)));
+  const textoDestino =
+    tipo === "previa"
+      ? "Destino: Prévia (sem navio)"
+      : modoNavio === "atracado"
+        ? atracado && viagemId !== null && `Destino: ${atracado.navio} · viagem ${atracado.viagem}`
+        : embarcar.navioNome && `Destino: ${embarcar.navioNome} · viagem ${embarcar.viagem.trim()} (sem revisão)`;
+  const destino =
+    tipo !== "definitivo"
+      ? { viagem_id: null }
+      : modoNavio === "atracado"
+        ? { viagem_id: viagemId }
+        : { viagem_id: null, destino_navio_id: embarcar.navioId, destino_viagem: embarcar.viagem.trim() };
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar coleta"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        void g.ver({ ...campos, tipo_tt: tipo, viagem_id: tipo === "definitivo" ? viagemId : null });
+        void g.ver({ ...campos, tipo_tt: tipo, ...destino });
       }}
     >
       <h2>Registrar coleta</h2>
+      <RegistradoNoTopo g={g} />
       <p className="texto-secundario">Cria os drops D5, D10 e D15 e a amostra de arquivo (bag na terra).</p>
       <CamposDeTanque campos={campos} mudar={mudar} permitirFuturo />
       <fieldset className="campo-grupo">
@@ -353,7 +379,36 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
             Navio de destino
           </button>
         </div>
-        {tipo === "definitivo" && <SeletorNavioViagem valor={viagemId} onChange={(v) => (setViagemId(v ? v.id : null), g.voltar())} />}
+        {tipo === "definitivo" && (
+          <>
+            <div className="botoes-lado" role="group" aria-label="Navio atracado ou navio que vai embarcar">
+              <button
+                type="button"
+                className={modoNavio === "atracado" ? "botao botao-principal" : "botao botao-simples"}
+                aria-pressed={modoNavio === "atracado"}
+                onClick={() => (setModoNavio("atracado"), g.voltar())}
+              >
+                Navio atracado (com revisão)
+              </button>
+              <button
+                type="button"
+                className={modoNavio === "embarcar" ? "botao botao-principal" : "botao botao-simples"}
+                aria-pressed={modoNavio === "embarcar"}
+                onClick={() => (setModoNavio("embarcar"), g.voltar())}
+              >
+                Navio que vai embarcar (sem revisão ainda)
+              </button>
+            </div>
+            {modoNavio === "atracado" ? (
+              <SeletorNavioViagem
+                valor={viagemId}
+                onChange={(v) => (setViagemId(v ? v.id : null), setAtracado(v ? { navio: v.navio, viagem: v.viagem } : null), g.voltar())}
+              />
+            ) : (
+              <NavioQueVaiEmbarcar valor={embarcar} onChange={(v) => (setEmbarcar(v), g.voltar())} />
+            )}
+          </>
+        )}
         {tipo === "" && <p className="texto-secundario">Escolha um dos dois: depois dá para editar a prévia e escolher o navio.</p>}
       </fieldset>
       {futura && (
@@ -382,7 +437,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} detalhe={textoDestino || undefined} feitoNoTopo />
     </form>
   );
 }
@@ -398,10 +453,12 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
     data: hojeEmSaoPaulo(),
     frasco: frascoDoEndereco,
   });
-  const g = useGravacao("/analises/tanques/analise", () => (setCampos({ ...campos, tanques: "" }), aoGravar()));
+  const formulario = useRef<HTMLFormElement>(null);
+  const g = useGravacao("/analises/tanques/analise", () => (setCampos({ ...campos, tanques: "" }), focarPrimeiro(formulario.current), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar análise"
       onSubmit={(e: FormEvent) => {
@@ -410,6 +467,7 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
       }}
     >
       <h2>Registrar análise</h2>
+      <RegistradoNoTopo g={g} />
       <p className="texto-secundario">
         4 leituras por tanque: C.T Prof. 48 h; B.L Prof. pré 3 e final 5 dias; WORT Prof. e Sup. pré 5 e final 10 dias.
       </p>
@@ -431,7 +489,7 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} />
+      <PreviaDaGravacao g={g} feitoNoTopo />
     </form>
   );
 }

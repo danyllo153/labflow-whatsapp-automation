@@ -238,6 +238,7 @@ def restaurar(
             resposta = con.execute(
                 "SELECT app.lixeira_restaurar(%s, %s, %s)", (lixeira_id, pessoa.usuario_id, Jsonb(_capacidades()))
             ).fetchone()[0]
+            con.execute("DELETE FROM public.compostas_ocultas WHERE lixeira_id = %s", (lixeira_id,))  # as compostas voltam com o teste (146)
             _acertar_folhas(con, resposta.get("sem_folha") or [])
             for nome in resposta.get("laudos") or []:  # a linha que não coube na folha de antes volta na primeira aberta
                 laudo = laudos.LAUDOS.get(nome)

@@ -337,7 +337,19 @@ function Confirmar({
   const [junto, setJunto] = useState<{ o_que: string; quantidade: number }[] | null>(null); // "folha e análises": o que sai junto
   const [analises, setAnalises] = useState(false);
   const [recusa, setRecusa] = useState("");
+  const [andamento, setAndamento] = useState<number | null>(null); // TAB e Coliformes: amostras da folha ainda em caldo/incubadas (null = o laudo não tem isso)
   const n = pedido.pagina.linhas;
+
+  useEffect(() => {
+    if (pedido.acao !== "apagar") return;
+    let vivo = true;
+    lerJson<{ aplica: boolean; em_andamento: number }>(`${base}/${pedido.pagina.id}/em-andamento`)
+      .then((r) => vivo && setAndamento(r.aplica ? r.em_andamento : null))
+      .catch(() => vivo && setAndamento(null));
+    return () => {
+      vivo = false;
+    };
+  }, [base, pedido.acao, pedido.pagina.id]);
 
   async function escolherAnalises() {
     setAnalises(true);
@@ -364,6 +376,13 @@ function Confirmar({
           ? `A página ${pedido.pagina.numero} sai da lista e os ${pedido.pagina.linhas} registros dela vão para uma folha nova, para imprimir de novo. Nenhum registro se apaga: para apagar um, exclua-o na tela da análise (o registro ou a coleta).`
           : `A página ${pedido.pagina.numero} volta a "em preenchimento", sem o traço. Corrija os registros na tela da análise e finalize de novo.`}
       </p>
+      {apagar && !analises && andamento !== null && (
+        <p className="aviso-pulo-texto">
+          {andamento > 0
+            ? `Esta folha tem ${andamento} amostra${andamento === 1 ? "" : "s"} ainda em caldo/incubadas. "Só a folha" deixa essas amostras nas listas de trabalho; "Folha e análises" tira da lista tudo desta folha (testes, leituras, pendências e "Para fazer"), e volta tudo se restaurar pela Lixeira.`
+            : `Esta folha não tem amostras em andamento. "Só a folha" tira só a folha do laudo; "Folha e análises" tira também os registros dela das telas de análise, e volta tudo se restaurar pela Lixeira.`}
+        </p>
+      )}
       {recusa && (
         <p className="mensagem-erro" role="alert">
           {recusa}
@@ -378,10 +397,10 @@ function Confirmar({
         {apagar && !analises && (
           <>
             <button type="button" className="botao botao-principal" onClick={() => aoConfirmar(false)}>
-              Apagar só a folha
+              Só a folha
             </button>
             <button type="button" className="botao botao-perigo" onClick={() => void escolherAnalises()}>
-              Apagar a folha e as análises dela
+              Folha e análises
             </button>
           </>
         )}

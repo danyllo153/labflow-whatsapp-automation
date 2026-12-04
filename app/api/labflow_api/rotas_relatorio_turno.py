@@ -17,7 +17,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from labflow_api import rotas_atividades, rotas_esterilizacao, rotas_estufas, rotas_turno
+from labflow_api import pendencias_turno, rotas_atividades, rotas_esterilizacao, rotas_estufas, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api import rotas_equipe
@@ -130,6 +130,8 @@ class RelatorioTurno(BaseModel):
     atividades_nao_feitas: list[str]
     estufas_nao_ok: list[str]  # ocorrências automáticas: estufa Não ok com a temperatura anotada
     realizadas: list[rotas_equipe.Realizada]  # "Atividades realizadas" escritas à mão na tela Turno
+    pendencias_passadas: list[pendencias_turno.PendenciaDoRelatorio]  # passadas ao próximo turno (quem e quando)
+    pendencias_resolvidas: list[pendencias_turno.PendenciaDoRelatorio]  # herdadas que este turno resolveu (quem e quando)
     esterilizacoes: list[rotas_esterilizacao.Item]  # "Esterilizações realizadas" (automático, da tela Esterilização)
     adiantados: Adiantados
     pendentes: Pendentes
@@ -298,6 +300,7 @@ def _montar(con: psycopg.Connection, pessoa: PessoaLogada, turno: Turno, dia: da
     pend_esc, est_pend, ocorrencias, extras, enc_em, enc_auto, enc_por, atualizado_por, reaberto = registro or (None,) * 9
     encerrado = enc_em is not None
     seguinte, dia_seguinte = rotas_turno.turno_agora(turnos, fim)
+    pend_passadas, pend_resolvidas = pendencias_turno.do_relatorio(con, turno, dia)
 
     return RelatorioTurno(
         turno_id=turno.id, turno=turno.nome, dia=dia, inicio=rotas_turno._hhmm(turno.inicio), fim=rotas_turno._hhmm(turno.fim),
@@ -308,6 +311,7 @@ def _montar(con: psycopg.Connection, pessoa: PessoaLogada, turno: Turno, dia: da
         atividades_feitas=feitas, atividades_nao_feitas=nao_feitas,
         estufas_nao_ok=rotas_estufas.ocorrencias_do_turno(con, turno.id, dia),
         realizadas=rotas_equipe.realizadas_do_turno(con, turno.id, dia),
+        pendencias_passadas=pend_passadas, pendencias_resolvidas=pend_resolvidas,
         esterilizacoes=rotas_esterilizacao.itens_do_turno(con, turno.id, dia),
         adiantados=Adiantados(
             total=len(adiantados),

@@ -287,6 +287,19 @@ def test_embarque_com_dois_loads_separados_por_virgula(cliente, logado, hoje):
     assert {a["load"] for a in amostras} == {"98741"} and all(a["composta"] is None for a in amostras)  # sem composta ainda
 
 
+def test_embarque_ponto_de_milhar_da_revisao_vira_numero_sem_ponto_e_sinal_invalido_continua_recusado(cliente, logado, hoje):
+    """"43.865/43.866" (como a revisão escreve) grava "43865/43866", igual aos registros antigos; "43#865" segue recusado."""
+    logado()
+    base = {"navio": "NAVIO TESTE 907", "linha": 1, "fase": 1, "load": "43.865/43.866", "item": "2.796", "amostras": "1-2", "data": str(hoje)}
+    previa, _ = _confirmar(cliente, "/analises/embarque/registrar", base)
+    assert "43865" in previa["texto"] and "43.865" not in previa["texto"]
+    amostras = cliente.get("/analises/embarque/amostras", params={"busca": "NAVIO TESTE 907"}).json()
+    assert {a["load"] for a in amostras} == {"43865"}  # primeiro load, sem ponto (o segundo vai no texto da composta)
+    for ruim in ("43#865", "43,8.5", "4.3", "43.86"):  # ponto que não é de milhar e outros sinais não entram
+        r = cliente.post("/analises/embarque/registrar", json={**base, "navio": "NAVIO TESTE 908", "load": ruim, "previa": False})
+        assert r.status_code in (400, 422), (ruim, r.status_code, r.text)
+
+
 def test_embarque_linha_e_fase_so_de_1_a_9(cliente, logado, hoje):
     logado()
     base = {"navio": "NAVIO TESTE 905", "linha": 1, "fase": 1, "load": "98751", "item": "99902", "amostras": "1-2", "data": str(hoje)}

@@ -1,5 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
@@ -412,6 +412,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
   const [feito, setFeito] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
 
   if (!pode) return <p className="texto-secundario">Só Analista e Admin registram o recebimento.</p>;
 
@@ -424,8 +425,10 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
         const texto = [r.texto, r.texto_compostas, r.texto_caixa].filter(Boolean).join(" ");
         setFeito(r.pulados && r.pulados.length > 0 ? `${texto} ⚠️ ${avisoDePulo(r.pulados)}` : texto);
         setPrevia(null);
-        setCampos({ ...campos, load: "", lotes: "" });
+        // volta limpa para o próximo load: fábrica, data e caixa ficam; load, item e lotes saem; o foco vai para Load
+        setCampos({ ...campos, load: "", item: "", lotes: "" });
         setCompostas(null);
+        setTimeout(() => formulario.current?.querySelector<HTMLElement>("[data-primeiro]")?.focus(), 0);
         aoGravar();
       } else {
         setPrevia(r);
@@ -447,6 +450,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
 
   return (
     <form
+      ref={formulario}
       className="cartao"
       aria-label="Registrar recebimento"
       onSubmit={(e: FormEvent) => {
@@ -455,10 +459,15 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
       }}
     >
       <h2>Registrar recebimento</h2>
+      {feito && (
+        <p className="recado-feito" role="status">
+          <span aria-hidden="true">✓ </span>Registrado. {feito}
+        </p>
+      )}
       <div className="linha-formulario">
         <label className="campo">
           Load
-          <input required maxLength={10} inputMode="numeric" value={campos.load} onChange={mudar("load")} placeholder="ex.: 90001" />
+          <input required maxLength={10} inputMode="numeric" data-primeiro="" value={campos.load} onChange={mudar("load")} placeholder="ex.: 90001" />
         </label>
         <label className="campo">
           Item
@@ -531,11 +540,6 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
         <button type="submit" className="botao botao-principal" disabled={enviando}>
           Revisar
         </button>
-      )}
-      {feito && (
-        <p className="texto-secundario" role="status">
-          Registrado. {feito}
-        </p>
       )}
     </form>
   );

@@ -24,6 +24,17 @@ interface GrupoFeito {
   por_pessoa: { quem: string; n: number }[];
 }
 
+export interface PendenciaDoRelatorio {
+  texto: string;
+  turno_origem: string;
+  dia_origem: string;
+  passada_por: string | null;
+  passada_as: string;
+  resolvida_por?: string | null;
+  resolvida_as?: string | null;
+  resolvida_no_proprio_turno?: boolean;
+}
+
 export interface Relatorio {
   turno_id: number;
   turno: string;
@@ -40,6 +51,8 @@ export interface Relatorio {
   atividades_nao_feitas: string[];
   estufas_nao_ok: string[];
   realizadas: { texto: string; quem: string; quando: string }[];
+  pendencias_passadas: PendenciaDoRelatorio[]; // passadas ao próximo turno
+  pendencias_resolvidas: PendenciaDoRelatorio[]; // herdadas que este turno resolveu
   esterilizacoes: { id: number; tipo: string; ciclo: string; rotulo?: string; meio: string | null; descricao: string | null; quem: string; quando: string }[];
   adiantados: { total: number; itens: { tipo: string; referencia: string; prevista: string; quem: string | null }[] };
   pendentes: {
@@ -192,6 +205,32 @@ export default function RelatorioDoTurno() {
               {r.realizadas.map((a, n) => (
                 <li key={n}>
                   {a.texto} · {a.quem} às {a.quando}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {r.pendencias_passadas.length > 0 && (
+          <>
+            <h3>Pendências passadas ao próximo turno ({r.pendencias_passadas.length})</h3>
+            <ul className="lista-simples texto-secundario">
+              {r.pendencias_passadas.map((p, n) => (
+                <li key={n}>
+                  {p.texto} · {p.passada_por ?? "sem nome"} às {p.passada_as}
+                  {p.resolvida_no_proprio_turno && ` · resolvida no próprio turno por ${p.resolvida_por ?? "sem nome"} às ${p.resolvida_as}`}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {r.pendencias_resolvidas.length > 0 && (
+          <>
+            <h3>Pendências herdadas resolvidas ({r.pendencias_resolvidas.length})</h3>
+            <ul className="lista-simples texto-secundario">
+              {r.pendencias_resolvidas.map((p, n) => (
+                <li key={n}>
+                  {p.texto} · passada por {p.passada_por ?? "sem nome"} no turno {p.turno_origem} de {dm(p.dia_origem)} · resolvida por{" "}
+                  {p.resolvida_por ?? "sem nome"} às {p.resolvida_as}
                 </li>
               ))}
             </ul>

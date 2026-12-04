@@ -22,7 +22,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from labflow_api import rotas_turno
+from labflow_api import pendencias_turno, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import Turno
@@ -68,6 +68,7 @@ class AtividadesDoTurno(BaseModel):
     atividades: list[Atividade]
     herdadas: list[Herdada]
     recados: list[Recado]
+    pendencias: list[pendencias_turno.PendenciaHerdada]  # passadas pelos turnos de antes e ainda não resolvidas (migration 143)
 
 
 LISTA_SQL = """
@@ -206,6 +207,7 @@ def _resposta(con: psycopg.Connection, pessoa: PessoaLogada, turno: Turno, dia: 
         # a opcional não conta no "x de y feitas" do turno: ela é feita no dia que a pessoa escolher
         total=sum(not a.opcional for a in atividades), feitas=sum(a.estado == "feito" and not a.opcional for a in atividades),
         atividades=atividades, herdadas=_herdadas(con, turno, dia), recados=_recados(con, turno, dia),
+        pendencias=pendencias_turno.herdadas(con, turno, dia),
     )
 
 
