@@ -81,6 +81,15 @@ export default function PendenciasProximoTurno() {
     }
   }
 
+  async function jaResolvi(id: number) {
+    setErro("");
+    try {
+      setDados(await enviarJson<DadosPendencias>(`/turno/pendencias/${id}/retirar`, {}, "PUT"));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível marcar como resolvida.");
+    }
+  }
+
   const nada = !texto.trim() && escolhas.length === 0;
   const lista = aberta === "preparar" ? dados.meios : aberta === "esterilizar" ? dados.itens_esterilizar : [];
 
@@ -174,6 +183,11 @@ export default function PendenciasProximoTurno() {
               <span className="texto-registro">{p.texto}</span>
               <span className="texto-secundario quem-registro">{p.quem}</span>
               <span className="hora-registro">{p.quando}</span>
+              {dados.pode_passar && !p.resolvida && (
+                <button type="button" className="botao botao-simples botao-pequeno" aria-label={`Já resolvi: ${p.texto}`} onClick={() => void jaResolvi(p.id)}>
+                  Já resolvi
+                </button>
+              )}
             </li>
           ))}
         </ul>

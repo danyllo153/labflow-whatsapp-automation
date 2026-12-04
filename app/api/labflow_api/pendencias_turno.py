@@ -89,6 +89,7 @@ class PendenciaDoRelatorio(BaseModel):
     passada_as: str  # HH:MM
     resolvida_por: str | None = None
     resolvida_as: str | None = None  # HH:MM
+    resolvida_no_proprio_turno: bool = False  # passada e resolvida ("Já resolvi") no mesmo turno: não chega ao próximo
 
 
 class PendenciasDoTurno(BaseModel):
@@ -127,7 +128,19 @@ SELECT p.texto, t.nome, p.criada_dia, {NOME}, p.criada_em, coalesce(ur.nome, cr.
 FROM app.pendencias_turno p {JUNTAS}
 LEFT JOIN usuarios ur ON ur.id = p.resolvida_por LEFT JOIN app.credenciais cr ON cr.usuario_id = p.resolvida_por
 WHERE p.resolvida_turno_id = %(turno)s AND p.resolvida_dia = %(dia)s
+  AND NOT (p.criada_turno_id = p.resolvida_turno_id AND p.criada_dia = p.resolvida_dia)  -- as do próprio turno aparecem em "passadas"
 ORDER BY p.resolvida_em, p.id
+"""
+
+# As passadas neste turno, já com a resolução quando alguém marcou "Já resolvi" no mesmo turno (migration 143, mesmas colunas).
+PASSADAS_RELATORIO_SQL = f"""
+SELECT p.texto, {NOME}, p.criada_em,
+       coalesce(ur.nome, cr.usuario), p.resolvida_em,
+       p.resolvida_turno_id = p.criada_turno_id AND p.resolvida_dia = p.criada_dia
+FROM app.pendencias_turno p {JUNTAS}
+LEFT JOIN usuarios ur ON ur.id = p.resolvida_por LEFT JOIN app.credenciais cr ON cr.usuario_id = p.resolvida_por
+WHERE p.criada_turno_id = %(turno)s AND p.criada_dia = %(dia)s
+ORDER BY p.criada_em, p.id
 """
 
 
@@ -149,8 +162,12 @@ def do_relatorio(con: psycopg.Connection, turno: Turno, dia: date) -> tuple[list
     """(passadas neste turno, resolvidas neste turno) para o relatório do turno."""
     p = {"turno": turno.id, "dia": dia}
     criadas = [
-        PendenciaDoRelatorio(texto=t, turno_origem=turno.nome, dia_origem=dia, passada_por=q, passada_as=rotas_turno._hhmm(em))
-        for _, t, q, em, _ in con.execute(PASSADAS_SQL, p)
+        PendenciaDoRelatorio(
+            texto=t, turno_origem=turno.nome, dia_origem=dia, passada_por=q, passada_as=rotas_turno._hhmm(em),
+            resolvida_por=rq if no_turno else None, resolvida_as=rotas_turno._hhmm(rem) if no_turno else None,
+            resolvida_no_proprio_turno=bool(no_turno),
+        )
+        for t, q, em, rq, rem, no_turno in con.execute(PASSADAS_RELATORIO_SQL, p)
     ]
     resolvidas = [
         PendenciaDoRelatorio(
@@ -189,11 +206,25 @@ def resolver(con: psycopg.Connection, pendencia_id: int, turno: Turno, dia: date
     ).rowcount == 1
 
 
+def retirar(con: psycopg.Connection, pendencia_id: int, turno: Turno, dia: date, usuario_id: int) -> bool:
+    """"Já resolvi": resolve uma pendência passada NESTE turno, para ela não chegar ao próximo. Nada se apaga: grava quem e quando
+    nas mesmas colunas de resolução. Falso se não é deste turno/dia ou se já foi resolvida."""
+    return con.execute(
+        """
+        UPDATE app.pendencias_turno
+        SET resolvida_turno_id = %s, resolvida_dia = %s, resolvida_por = %s, resolvida_em = clock_timestamp()
+        WHERE id = %s AND resolvida_em IS NULL AND criada_turno_id = %s AND criada_dia = %s
+        """,
+        (turno.id, dia, usuario_id, pendencia_id, turno.id, dia),
+    ).rowcount == 1
+
+
 def do_dia_para_excel(con: psycopg.Connection, dia: date) -> list[dict]:
     """As pendências passadas ou resolvidas no dia (todos os turnos), para a aba do Relatório do dia (Excel)."""
     linhas = con.execute(
         f"""
-        SELECT t.nome, p.texto, {NOME}, p.criada_em, coalesce(ur.nome, cr.usuario), p.resolvida_em, p.criada_dia, p.resolvida_dia
+        SELECT t.nome, p.texto, {NOME}, p.criada_em, coalesce(ur.nome, cr.usuario), p.resolvida_em, p.criada_dia, p.resolvida_dia,
+               p.resolvida_turno_id = p.criada_turno_id AND p.resolvida_dia = p.criada_dia
         FROM app.pendencias_turno p {JUNTAS}
         LEFT JOIN usuarios ur ON ur.id = p.resolvida_por LEFT JOIN app.credenciais cr ON cr.usuario_id = p.resolvida_por
         WHERE p.criada_dia = %(dia)s OR p.resolvida_dia = %(dia)s
@@ -203,10 +234,12 @@ def do_dia_para_excel(con: psycopg.Connection, dia: date) -> list[dict]:
         {"dia": dia},
     ).fetchall()
     saida = []
-    for turno, texto, quem, criada_em, resolvida_por, resolvida_em, dia_origem, resolvida_dia in linhas:
+    for turno, texto, quem, criada_em, resolvida_por, resolvida_em, dia_origem, resolvida_dia, no_proprio_turno in linhas:
         rastro = f"Passada por {quem or 'sem nome'} às {rotas_turno._hhmm(criada_em)}"
         if resolvida_em is not None:
             rastro += f" · resolvida por {resolvida_por or 'sem nome'} em {resolvida_em.astimezone(rotas_turno.FUSO):%d/%m às %H:%M}"
+            if no_proprio_turno:
+                rastro += " (no próprio turno, não passou ao próximo)"
         if dia_origem < dia and resolvida_dia != dia:
             situacao = f"Aberta (herdada de {dia_origem:%d/%m})"  # passada antes e ainda esperando alguém neste dia
         else:
