@@ -134,7 +134,7 @@ export default function TabelaDePendencias({
                       </span>
                     </td>
                     <td className="celula-acao so-largo">
-                      <Link className="botao botao-principal botao-pequeno" to={destino.caminho} aria-label={`Abrir ${l.nome}`}>
+                      <Link className="botao botao-principal botao-pequeno botao-largura-abrir" to={destino.caminho} aria-label={`Abrir ${l.nome}`}>
                         Abrir
                       </Link>
                     </td>

@@ -1,4 +1,6 @@
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import Dica from "../../componentes/Dica";
+import "../listas.css";
 import { useState } from "react";
 
 import { useSessao } from "../../sessao";
@@ -140,7 +142,7 @@ function ParaAbrir({ leituras, pode, aoGravar }: { leituras: NaoOk[]; pode: bool
   const acao = useAcao(() => aoGravar());
   if (leituras.length === 0) return <p className="texto-secundario">Nenhuma leitura não ok sem desvio nos últimos 30 dias.</p>;
   return (
-    <div className="cartao">
+    <div className="cartao cartao-desvios">
       <h2>Leituras não ok sem desvio</h2>
       <p className="texto-secundario">O app não abre desvio sozinho: confira e abra. A repetição usa o frasco de arquivo.</p>
       <ul className="lista-marcavel">
@@ -154,19 +156,21 @@ function ParaAbrir({ leituras, pode, aoGravar }: { leituras: NaoOk[]; pode: bool
               </span>
             </span>
             {pode && (
-              <button
-                type="button"
-                className="botao botao-simples"
-                onClick={() =>
-                  acao.perguntar(
-                    "/analises/desvios/abrir",
-                    `Abrir desvio de ${nome(l)}${l.etapa === "pre" ? " (pré)" : ""}: cria a repetição com o frasco de arquivo, com os prazos contados de hoje.`,
-                    { analise_id: l.analise_id, etapa: l.etapa },
-                  )
-                }
-              >
-                Abrir desvio
-              </button>
+              <Dica texto="Cria a repetição com o frasco de arquivo">
+                <button
+                  type="button"
+                  className="botao botao-simples botao-largura"
+                  onClick={() =>
+                    acao.perguntar(
+                      "/analises/desvios/abrir",
+                      `Abrir desvio de ${nome(l)}${l.etapa === "pre" ? " (pré)" : ""}: cria a repetição com o frasco de arquivo, com os prazos contados de hoje.`,
+                      { analise_id: l.analise_id, etapa: l.etapa },
+                    )
+                  }
+                >
+                  Abrir desvio
+                </button>
+              </Dica>
             )}
           </li>
         ))}
@@ -180,7 +184,7 @@ function Abertos({ desvios, pode, aoGravar }: { desvios: Aberto[]; pode: boolean
   const acao = useAcao(() => aoGravar());
   if (desvios.length === 0) return <p className="texto-secundario">Nenhum desvio de tanque em repetição.</p>;
   return (
-    <div className="cartao">
+    <div className="cartao cartao-desvios">
       <h2>Desvios em repetição</h2>
       <p className="texto-secundario">O desvio fecha sozinho com o resultado da repetição (lance as placas no app de Tanques).</p>
       <ul className="lista-marcavel">
@@ -197,13 +201,15 @@ function Abertos({ desvios, pode, aoGravar }: { desvios: Aberto[]; pode: boolean
             </span>
             {pode && <LinkDoLaudo tipo="tanque" id={d.desvio_id} nome={nome(d)} />}
             {pode && !d.repeticao_feita && (
-              <button
-                type="button"
-                className="botao botao-simples"
-                onClick={() => acao.perguntar(`/analises/desvios/${d.desvio_id}/repeticao`, `Marcar que a repetição de ${nome(d)} foi feita.`)}
-              >
-                Repetição feita
-              </button>
+              <Dica texto="Marca que a repetição já foi feita">
+                <button
+                  type="button"
+                  className="botao botao-simples botao-largura"
+                  onClick={() => acao.perguntar(`/analises/desvios/${d.desvio_id}/repeticao`, `Marcar que a repetição de ${nome(d)} foi feita.`)}
+                >
+                  Repetição feita
+                </button>
+              </Dica>
             )}
             {pode && <BotaoExcluir tipo="desvios_tanque" id={d.desvio_id} oQue={`o desvio de ${nome(d)}`} aoExcluir={aoGravar} />}
           </li>

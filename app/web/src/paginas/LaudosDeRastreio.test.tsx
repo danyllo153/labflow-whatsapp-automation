@@ -170,12 +170,14 @@ describe("Água do processo (APP-037)", () => {
     });
     const form = await screen.findByRole("form", { name: "Nova coleta da água do processo" });
     for (const nome of ["Manifold", "Câmara 6"]) {
-      const botao = within(form).getByRole("button", { name: nome });
+      const botao = within(form).getByRole("button", { name: new RegExp(`^${nome}`) });
       expect(botao).toHaveAttribute("aria-pressed", "false");
-      expect(botao).toHaveStyle({ textDecoration: "line-through" });
+      // D12: "feito" em texto no botão, sem risco (que parecia desligado)
+      expect(botao).toHaveTextContent("feito");
+      expect(botao).not.toHaveStyle({ textDecoration: "line-through" });
     }
     for (const nome of ["Câmara 4", "Câmara 5"]) {
-      expect(within(form).getByRole("button", { name: nome })).toHaveAttribute("aria-pressed", "true");
+      expect(within(form).getByRole("button", { name: new RegExp(`^${nome}$`) })).toHaveAttribute("aria-pressed", "true");
     }
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(api.chamadas.find((c) => c.rota === "POST /aguas/processo")?.corpo.pontos).toEqual(["camara4", "camara5"]);

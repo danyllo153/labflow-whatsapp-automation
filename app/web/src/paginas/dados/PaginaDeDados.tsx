@@ -9,6 +9,8 @@ import { alternarFabrica, fabricasDe } from "./fabricas";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { varDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
+import BotaoIcone from "../../componentes/BotaoIcone";
+import Dica from "../../componentes/Dica";
 import { classeDaSituacao, formatar } from "./formatos";
 import Dashboard, { type Linha } from "./Dashboard";
 import { BarrasPorSituacao, type ItemDeSituacao } from "../../componentes/Graficos";
@@ -285,39 +287,34 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   const acoes = (
     <>
       {(def.resultado || def.dashboard) && (
-        <button
-          type="button"
-          className="botao-icone"
+        <BotaoIcone
+          rotulo={def.resultado ? "Mostra ou esconde o gráfico do resultado com o filtro da tela" : "Mostra ou esconde o gráfico com o filtro da tela (colunas ou tendência)"}
           aria-pressed={dashboardAberto}
-          title={def.resultado ? "Gráfico do resultado com o filtro da tela" : "Gráfico com o filtro da tela: colunas ou tendência"}
           onClick={() => setDashboardAberto(!dashboardAberto)}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
           </svg>
-          Gráfico
-        </button>
+        </BotaoIcone>
       )}
-      <a
-        className="botao-icone"
-        aria-label="Exportar Excel"
-        title="Exportar para o Excel (só o que está filtrado)"
-        href={`${def.api}/excel?${consulta({ ...comBusca, ...def.fixos })}`}
-        download
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-          <path d="M14 3v6h6M9 13l6 6M15 13l-6 6" />
-        </svg>
-      </a>
+      <Dica texto="Baixa o Excel com o filtro atual">
+        <a
+          className="botao-icone"
+          aria-label="Exportar Excel"
+          href={`${def.api}/excel?${consulta({ ...comBusca, ...def.fixos })}`}
+          download
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+            <path d="M14 3v6h6M9 13l6 6M15 13l-6 6" />
+          </svg>
+        </a>
+      </Dica>
       {podeImportar && importar.botoes}
       <div className="menu-imprimir">
-        <button
-          type="button"
-          className="botao-icone"
-          aria-label="Imprimir"
+        <BotaoIcone
+          rotulo="Imprimir"
           aria-expanded={menuImprimir}
-          title="Imprimir (escolha o papel)"
           onClick={() => setMenuImprimir(!menuImprimir)}
           disabled={preparando || !dados}
         >
@@ -325,7 +322,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
             <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
             <rect x="6" y="14" width="12" height="7" />
           </svg>
-        </button>
+        </BotaoIcone>
         {menuImprimir && (
           <div className="menu-imprimir-opcoes" role="group" aria-label="Papel">
             {(["em pé", "deitado"] as const).map((o) => (
