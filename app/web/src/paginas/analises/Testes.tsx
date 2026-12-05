@@ -1,5 +1,7 @@
 import { CampoData } from "../../componentes/CampoData";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { loadDoEndereco } from "../../atalhos";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
@@ -126,7 +128,8 @@ const nomeDaEtapa = (teste: string, proxima: string) =>
 export function LeituraDoTeste({ qual }: { qual: "TAB" | "COLIFORMES" }) {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
-  const [busca, setBusca] = useState("");
+  const [params] = useSearchParams();
+  const [busca, setBusca] = useState(() => loadDoEndereco(params)); // S1: ?load= preenche a busca
   const lista = useLista<Teste[]>("/analises/testes/pendentes", busca);
   const paraLer = (lista.dados ?? []).filter((t) => (qual === "TAB" ? t.teste === "Tab" : t.teste !== "Tab") && t.proxima !== "espalhar");
   return (
@@ -143,7 +146,8 @@ export function LeituraDoTeste({ qual }: { qual: "TAB" | "COLIFORMES" }) {
 export default function Testes({ qual }: { qual: QualTeste }) {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
-  const [busca, setBusca] = useState("");
+  const [params] = useSearchParams();
+  const [busca, setBusca] = useState(() => loadDoEndereco(params)); // S1: ?load= preenche a busca
   const howard = qual === "HOWARD";
   const lista = useLista<Teste[]>("/analises/testes/pendentes", busca);
   const doTeste = (lista.dados ?? []).filter((t) => (qual === "TAB" ? t.teste === "Tab" : t.teste !== "Tab"));

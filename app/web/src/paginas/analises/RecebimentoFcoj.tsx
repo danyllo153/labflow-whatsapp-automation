@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { alternarFabrica, fabricasDe } from "../dados/fabricas";
 import { useSessao } from "../../sessao";
+import { loadDoEndereco, naoApagarComEsc } from "../../atalhos";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import IconeApp from "../../componentes/IconeApp";
 import { Trilha } from "../../componentes/CabecalhoDaPagina";
@@ -28,7 +29,7 @@ const GraficoLotes = lazy(() => import("../dados/GraficoLotes"));
 
 export const ATALHOS_DO_APP = [
   { aba: "painel", rotulo: "Painel" },
-  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "registrar", rotulo: "Lançar resultado" },
   { aba: "resultados", rotulo: "Resultados" },
   { aba: "laudo", rotulo: "Laudo" },
   { aba: "instrucao", rotulo: "IT" },
@@ -409,7 +410,8 @@ function Pulo({ pulo, pode, aoDispensar }: { pulo: Painel["pulados"][number]; po
 /** Registrar o recebimento com as compostas juntas (25/10): a prévia já mostra as compostas recomendadas (~5 lotes por
  * composta) no campo ao lado; o analista olha, muda se quiser (ou apaga para não criar agora) e um Confirmar grava tudo. */
 function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ load: "", item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo(), caixa: "" });
+  const [params] = useSearchParams(); // S1: ?load= preenche o campo (não grava sozinho)
+  const [campos, setCampos] = useState({ load: loadDoEndereco(params, 10), item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo(), caixa: "" });
   const [compostas, setCompostas] = useState<string | null>(null); // null = as recomendadas
   const [previa, setPrevia] = useState<Resposta | null>(null);
   const [feito, setFeito] = useState("");
@@ -456,12 +458,14 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
       ref={formulario}
       className="cartao"
       aria-label="Registrar recebimento"
+      onKeyDown={naoApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void enviar(false);
       }}
     >
       <h2>Registrar recebimento</h2>
+      <p className="texto-secundario">Preencha na ordem (Tab pula de campo, Enter confere). Nada é gravado antes de você confirmar.</p>
       {feito && (
         <p className="recado-feito" role="status">
           <span aria-hidden="true">✓ </span>Registrado. {feito}
@@ -679,7 +683,7 @@ function Resultados({
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" aria-label="Procurar load, fábrica ou item" placeholder="Load, fábrica ou item" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input type="search" onKeyDown={naoApagarComEsc} aria-label="Procurar load, fábrica ou item" placeholder="Load, fábrica ou item" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
         <button
           type="button"
@@ -899,7 +903,7 @@ function Compostas({ pode, buscaInicial }: { pode: boolean; buscaInicial: string
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" aria-label="Procurar load" placeholder="Número do load" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input type="search" onKeyDown={naoApagarComEsc} aria-label="Procurar load" placeholder="Número do load" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
       </div>
       {erro && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { naoApagarComEsc } from "../../atalhos";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { enviarJson, lerJson } from "../../api";
 import Dica from "../../componentes/Dica";
@@ -55,7 +56,7 @@ interface Lista {
 }
 
 export const ABAS_TANQUINHOS = [
-  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "registrar", rotulo: "Lançar resultado" },
   { aba: "resultados", rotulo: "Resultados" },
   ABA_LAUDO,
 ];
@@ -191,7 +192,7 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
   }
 
   return (
-    <form className="cartao" onSubmit={conferir} aria-label="Registrar Tanquinhos de FCOJ">
+    <form className="cartao" onSubmit={conferir} aria-label="Registrar Tanquinhos de FCOJ" onKeyDown={naoApagarComEsc}>
       <h2>Registrar coleta</h2>
       <div className="campo">
         <label htmlFor="tanquinho-data">Data da coleta</label>
@@ -356,7 +357,7 @@ function Completar({
     }
   }
   return (
-    <form onSubmit={salvar} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
+    <form onSubmit={salvar} onKeyDown={naoApagarComEsc} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
       <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={(e) => setValor(zeroParaMenorQue(e.target.value, swab ? "<1" : "<10"))} />
       <button type="submit" className="botao-secundario">
         Salvar
