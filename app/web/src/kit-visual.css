@@ -1,0 +1,357 @@
+/*
+ * Kit visual da leva de telas (CT-A1, 05/12): aplicado nas CLASSES GLOBAIS que as telas já usam, sem mexer tela por tela.
+ * Carregado POR ÚLTIMO (depois de tema-empresa.css), com o prefixo `:root`, porque o tema-empresa.css é a última
+ * folha e vence as outras. Só cor, tamanho e espaço: logo, ícones e bolinhas do menu não mudam.
+ * Referência aprovada: previas/leva-telas-0512/a0-kit (no hub). Os tokens são os do app (claro: marinho #101956;
+ * escuro: azul-claro), conferidos contra o tema-empresa.css.
+ */
+:root {
+  --kit-acao: var(--acao-botao);
+  --kit-acao-hover: var(--acao-escura);
+  --kit-acao-texto: #ffffff;
+  --kit-alt-botao: 40px;
+  --kit-perigo: #b3261e;
+  --kit-perigo-fundo: #fdeeec;
+  --kit-perigo-borda: rgba(179, 38, 30, 0.45);
+  --kit-zebra: rgba(20, 27, 61, 0.035);
+  --kit-trilho: rgba(20, 27, 61, 0.12);
+  --kit-selo-largura: 88px;
+}
+
+:root[data-tema="escuro"] {
+  --kit-acao: #8dbff2;
+  --kit-acao-hover: #a9d0f7;
+  --kit-acao-texto: #0b1a2e;
+  --kit-perigo: #ff8a80;
+  --kit-perigo-fundo: rgba(255, 120, 110, 0.1);
+  --kit-perigo-borda: rgba(255, 138, 128, 0.55);
+  --kit-zebra: rgba(255, 255, 255, 0.035);
+  --kit-trilho: rgba(255, 255, 255, 0.14);
+  /* V10: camadas do escuro (fundo < cartão < campo), com degraus visíveis */
+  --fundo: #14161d;
+  --cartao: #1d212b;
+  --campo-fundo: #262b38;
+  --cabecalho-tabela: #262b38;
+  --borda: rgba(255, 255, 255, 0.14);
+  --campo-borda: rgba(255, 255, 255, 0.28);
+  --cartao-borda: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+/* ---------------- botão principal (V3, D1, D2, D4): um só estilo ---------------- */
+:root .botao-principal,
+:root .botao.botao-principal,
+:root .botao.botao-registrar,
+:root .botao:not([class*="botao-"]),
+:root button[type="submit"].botao:not(.botao-secundario):not(.botao-simples):not(.botao-perigo):not(.botao-link) {
+  background: var(--kit-acao);
+  border: 1px solid var(--kit-acao);
+  color: var(--kit-acao-texto);
+}
+
+:root .botao-principal:hover:not(:disabled),
+:root .botao.botao-registrar:hover:not(:disabled),
+:root .botao:not([class*="botao-"]):hover:not(:disabled) {
+  background: var(--kit-acao-hover);
+  border-color: var(--kit-acao-hover);
+  color: var(--kit-acao-texto);
+}
+
+/* contorno (secundário e simples) */
+:root .botao-secundario,
+:root .botao.botao-simples,
+:root .botao-simples {
+  background: transparent;
+  border: 1px solid var(--campo-borda);
+  color: var(--texto);
+}
+
+:root .botao-secundario:hover:not(:disabled),
+:root .botao-simples:hover:not(:disabled) {
+  background: var(--kit-zebra);
+}
+
+:root[data-tema="escuro"] .botao-secundario {
+  border-color: var(--campo-borda);
+  color: var(--texto);
+}
+
+/* perigo: contorno vermelho (Excluir); nunca laranja cheio */
+:root .botao-perigo,
+:root .botao.botao-perigo {
+  background: transparent;
+  border: 1px solid var(--kit-perigo-borda);
+  color: var(--kit-perigo);
+}
+
+:root .botao-perigo:hover:not(:disabled) {
+  background: var(--kit-perigo-fundo);
+  border-color: var(--kit-perigo);
+  color: var(--kit-perigo);
+}
+
+/* só-ícone: quadrado, mesma altura do botão, contorno */
+:root .botao-icone {
+  min-width: var(--kit-alt-botao);
+  height: var(--kit-alt-botao);
+  padding: 0;
+  gap: 6px;
+  border: 1px solid var(--campo-borda);
+  background: transparent;
+  color: var(--texto);
+}
+
+:root .botao-icone:hover:not(:disabled) {
+  background: var(--kit-zebra);
+}
+
+:root .botao-icone svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+
+/* desligado: claramente apagado, sem parecer o botão comum do escuro (D1/D2 eram o contrário) */
+:root .botao:disabled,
+:root .botao-icone:disabled,
+:root[data-tema="escuro"] .botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: transparent;
+  border: 1px dashed var(--campo-borda);
+  color: var(--texto-secundario);
+  box-shadow: none;
+}
+
+:root .botao:focus-visible,
+:root .botao-icone:focus-visible {
+  outline: none;
+  box-shadow: var(--anel);
+}
+
+/* ---------------- barra de ferramentas (V2, D7, D14, D15): mesma altura ---------------- */
+@media (min-width: 900px) {
+  :root .conteudo :is(.barra-acoes, .acoes-icone, .acoes-das-abas, .acoes) :is(.botao, .botao-icone, .botao-link, .botao-secundario, .botao-simples, .botao-principal) {
+    height: var(--kit-alt-botao);
+    min-height: var(--kit-alt-botao);
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+  }
+
+  :root .conteudo :is(.barra-acoes, .acoes-icone, .acoes-das-abas, .acoes) .botao-icone {
+    width: var(--kit-alt-botao);
+    padding: 0;
+  }
+}
+
+:root .conteudo :is(.barra-acoes, .acoes-icone, .acoes) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------- selos (V10, V11, D12) ---------------- */
+:root .etiqueta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kit-selo-largura);
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* etiquetas "breve" e de tipo são rótulos soltos, não colunas de situação */
+:root .etiqueta-breve,
+:root [class*="etiqueta-tipo"] {
+  min-width: 0;
+}
+
+:root[data-tema="escuro"] .etiqueta-ok {
+  background: rgba(80, 200, 120, 0.18);
+  color: #86e0a3;
+}
+
+:root[data-tema="escuro"] .etiqueta-pendente {
+  background: rgba(240, 190, 60, 0.18);
+  color: #f4d06f;
+}
+
+:root[data-tema="escuro"] .etiqueta-nao-ok {
+  background: rgba(255, 110, 100, 0.2);
+  color: #ffb0a8;
+}
+
+:root[data-tema="escuro"] .etiqueta-neutra {
+  background: rgba(255, 255, 255, 0.1);
+  color: #c5ccdb;
+}
+
+:root[data-tema="escuro"] .etiqueta-no-prazo {
+  background: rgba(120, 175, 245, 0.18);
+  color: #a9d0f7;
+}
+
+/* D12: "feito" (ponto da coleta já registrado) não é riscado; fica apagado só no contorno tracejado */
+:root .coleta-agua-nova .botao-tipo[aria-pressed="false"] {
+  text-decoration: none;
+}
+
+/* ---------------- tabela (V7): cabeçalho fixo e zebra fraca ---------------- */
+:root .conteudo .tabela-rolavel {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+:root .conteudo .tabela-rolavel table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--cabecalho-tabela);
+  box-shadow: 0 1px 0 var(--borda);
+}
+
+:root .conteudo table tbody tr:nth-child(even) td {
+  background: var(--kit-zebra);
+}
+
+:root .conteudo table tbody tr:hover td {
+  background: var(--acao-fundo);
+}
+
+/* ---------------- aviso (V9): cartão claro com borda vermelha, sem barra cheia ---------------- */
+:root .aviso-turno-faixa,
+:root .aviso-turno,
+:root .aviso-checkin {
+  background: var(--kit-perigo-fundo);
+  color: var(--texto);
+  border: 1px solid var(--kit-perigo-borda);
+  border-left: 5px solid var(--kit-perigo);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+:root .aviso-turno-faixa a,
+:root .aviso-turno a {
+  color: var(--kit-perigo);
+  font-weight: 600;
+}
+
+:root[data-tema="escuro"] .aviso-turno-faixa,
+:root[data-tema="escuro"] .aviso-turno-faixa a {
+  color: var(--texto);
+}
+
+:root[data-tema="escuro"] .aviso-turno-faixa a {
+  color: var(--kit-perigo);
+}
+
+/* ---------------- formulário (V6): campo até ~480 px, rótulo em cima ---------------- */
+@media (min-width: 900px) {
+  :root .conteudo form > .campo,
+  :root .conteudo .cartao > .campo {
+    max-width: 480px;
+  }
+
+  /* linhas de formulário em grade continuam como estão (cada .campo preenche a sua coluna) */
+  :root .conteudo .linha-formulario > .campo {
+    max-width: none;
+  }
+}
+
+:root .campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------------- progresso (V5): grosso, com o número ao lado ---------------- */
+:root .barra-linha progress,
+:root progress {
+  width: 100%;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--kit-trilho);
+  accent-color: var(--kit-acao);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+:root progress::-webkit-progress-bar {
+  background: var(--kit-trilho);
+  border-radius: 999px;
+}
+
+:root progress::-webkit-progress-value {
+  background: var(--kit-acao);
+  border-radius: 999px;
+}
+
+:root progress::-moz-progress-bar {
+  background: var(--kit-acao);
+  border-radius: 999px;
+}
+
+:root .barra-linha {
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- nome do topo numa linha só (D19): só tamanho e espaço, a logo não muda ---------------- */
+:root .marca-app-nome,
+:root .moldura .topo-celular .marca-nome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+:root .marca-app-nome {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+/* ---------------- Dica (tooltip acessível): componentes/Dica.tsx ---------------- */
+.dica-ancora {
+  position: relative;
+  display: inline-flex;
+}
+
+.dica-balao {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: 260px;
+  width: max-content;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #0f1522;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+:root[data-tema="escuro"] .dica-balao {
+  background: #f2f4f8;
+  color: #14161d;
+  border-color: rgba(0, 0, 0, 0.2);
+}
