@@ -24,6 +24,8 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Menu (04/12, PR #456):** Desvios vira item próprio abaixo de Navios
 
 ### Adicionado
+- **Página do load (05/12, PR #460):** botão "Corrigir ou excluir" (só com permissão e load com lote FCOJ), abre Corrigir recebimento com o load já buscado
+- **Navios › Destinos (05/12, PR #460):** caixinha "TAB individual (sem composta)" ao lado do texto
 - **Nossos navios (05/12, PR #458, migration 148):** etiqueta Atracado, Ativo ou Desativado, Reativar e "Excluir navio" pela Lixeira (recusa se houver amostra, coleta, embarque, caixa, água ou anexo)
 - **Previsão de análise (05/12, PR #458):** aba na página do navio com meios FCOJ e NFC, água de diluição em frascos de 90 ml, UPEB e Chr. ES arredondados para cima, Caldo/Meio BAT por amostra TAB
 - **Embarque FCOJ (05/12, PR #458):** pré-marca TAB e Howard pela revisão; conta amostras esperadas × registradas por linha e fase; sugere compostas só com a linha completa, com botão "Ir para as compostas"
