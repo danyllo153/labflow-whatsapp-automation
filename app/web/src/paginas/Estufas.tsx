@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../api";
 import IconeOk from "../componentes/IconeOk";
+import { formatarData } from "../datas";
 
 /**
  * Temperatura das estufas (07 §7.1; APP-027; C06 de 02/12): uma conferência por estufa no início de cada turno, com duas
@@ -69,8 +70,7 @@ export function AlertasEstufas({ alertas }: { alertas: AlertaEstufa[] | undefine
 }
 
 function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 function graus(valor: string | null): string {

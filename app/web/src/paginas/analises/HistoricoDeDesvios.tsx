@@ -5,6 +5,7 @@ import { useSessao } from "../../sessao";
 import { Busca, useLista } from "./comum";
 import FiltrosDeDesvio, { consultaDosFiltros, haFiltro, SEM_FILTROS, type Filtros } from "./FiltrosDeDesvio";
 import ImportarDesvios from "./ImportarDesvios";
+import { formatarData } from "../../datas";
 
 /**
  * Histórico de desvios importado da planilha do laboratório (migration 126, P22) e o modelo do laudo "Desvio em análise" (P21).
@@ -41,7 +42,7 @@ interface Modelo {
 }
 
 const BASE = "/paginas/desvios-historico";
-const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const dia = (iso: string) => formatarData(iso);
 const juntar = (...partes: (string | null)[]) => partes.filter(Boolean).join(" · ");
 
 /** O PDF do laudo de um desvio (tanque ou histórico): abre numa aba nova, no modelo da empresa. */

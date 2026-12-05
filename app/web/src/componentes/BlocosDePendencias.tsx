@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { formatarData } from "../datas";
 
 /**
  * As pendências de hoje por bloco (Início e Turno). Dentro de cada bloco, o que se faz junto vira UM grupo com o número
@@ -25,17 +26,14 @@ export interface Grupo {
 }
 
 function dia(data: string | null): string {
-  if (!data) return "";
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return data ? formatarData(data) : "";
 }
 
 /** Os primeiros tanques, lotes ou compostas do grupo numa linha, para ver sem precisar abrir (26/10). */
 export function resumoDos(itens: Pendencia[]): string {
   // análise de tanque: mostra o prazo (o Normal é no dia da coleta; o Stress, 24 h depois) em DD/MM/AAAA
   const prazo = (i: Pendencia) => {
-    const [a, m, d] = i.prevista?.split("-") ?? [];
-    return i.tipo.startsWith("Análise ") && d ? ` · prazo ${d}/${m}/${a}` : "";
+    return i.tipo.startsWith("Análise ") && i.prevista ? ` · prazo ${formatarData(i.prevista)}` : "";
   };
   const nomes = [...new Set(itens.map((i) => (i.item ?? i.referencia) + prazo(i)))];
   return nomes.length > 4

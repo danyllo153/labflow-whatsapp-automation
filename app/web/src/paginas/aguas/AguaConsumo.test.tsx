@@ -134,7 +134,7 @@ describe("Água de consumo (27/10)", () => {
         corpo: { previa: c.previa, texto: "Ponto 1: Coliformes A, E.coli A\nPonto 2: Coliformes P, E.coli A", fora: ["Ponto 2: Coliformes fora do limite"], agua: c.previa ? null : { ...AGUA, coletas: [] } },
       }),
     });
-    const cartao = await screen.findByRole("region", { name: /TMG \(Guarujá\) mensal · coleta 26\/10 08:30/ });
+    const cartao = await screen.findByRole("region", { name: /TMG \(Guarujá\) mensal · coleta 26\/10\/2026 08:30/ });
     await userEvent.click(within(cartao).getByRole("button", { name: /Ausente em todos/ }));
     await userEvent.type(within(cartao).getByRole("combobox", { name: "Analisado por" }), "Bia Souza");
     const coli2 = within(cartao).getByRole("textbox", { name: "Coliformes (P/A) de Ponto 2" });

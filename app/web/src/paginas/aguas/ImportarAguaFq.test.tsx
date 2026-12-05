@@ -155,7 +155,7 @@ describe("Filtro de data nas coletas da água de consumo (P25)", () => {
     await u.type(within(lista).getByLabelText("Coletas de"), "01102026");
     await waitFor(() => expect(chamadas.some((c) => c.url.startsWith("/aguas/consumo/coletas?unidade=TMG&tipo=semanal&de=2026-10-01"))).toBe(true));
     expect(await within(lista).findByText("Coletas do período")).toBeInTheDocument();
-    expect(within(lista).getByText(/05\/10 08:00/)).toBeInTheDocument();
+    expect(within(lista).getByText(/05\/10\/2026 08:00/)).toBeInTheDocument();
     await u.click(within(lista).getByRole("button", { name: "Limpar o filtro" }));
     expect(await within(lista).findByText("Coletas dos últimos 60 dias")).toBeInTheDocument();
   });

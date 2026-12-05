@@ -178,7 +178,7 @@ describe("Leituras com uma aba por análise (27/10)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^Drops/ })).toHaveTextContent("Drops2")); // para hoje e atrasadas (01/11)
     await userEvent.click(within(cartao).getByRole("checkbox", { name: /D10/ }));
     await userEvent.click(within(cartao).getByRole("button", { name: "Todos negativos (1)" }));
-    expect(within(cartao).getByRole("group", { name: "O que vai ser gravado" })).toHaveTextContent("Negativo em 1 drop: D5 do tanque 41 (coleta 17/10)");
+    expect(within(cartao).getByRole("group", { name: "O que vai ser gravado" })).toHaveTextContent("Negativo em 1 drop: D5 do tanque 41 (coleta 17/10/2026)");
     expect(api.vezes("POST /leituras/drops/negativos")).toBe(0);
     await userEvent.click(within(cartao).getByRole("button", { name: "Confirmar" }));
     expect(api.chamadas.find((c) => c.rota === "POST /leituras/drops/negativos")?.corpo).toEqual({ drop_ids: [7] });

@@ -150,7 +150,7 @@ describe("Esterilização (APP-026)", () => {
   it("o gráfico G4 tem os números por turno e tipo", async () => {
     abrir();
     const grafico = await screen.findByRole("region", { name: "Gráfico de esterilizações por tipo e turno" });
-    expect(grafico).toHaveTextContent("De 17/10 a 23/10 · 3 no total");
+    expect(grafico).toHaveTextContent("De 17/10/2026 a 23/10/2026 · 3 no total");
     const tabela = within(grafico).getByRole("table");
     const manha = within(tabela).getByRole("row", { name: /^Manhã/ });
     expect(within(manha).getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "0", "0", "0", "0"]);

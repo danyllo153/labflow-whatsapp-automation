@@ -6,11 +6,11 @@ import { enviarArquivo, enviarJson, lerJson } from "../api";
 import { AVISO_FOLHA_FINALIZADA, LinhaDeCorrecao } from "../componentes/BotaoCorrigir";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../componentes/BotaoExcluir";
 import { useSessao } from "../sessao";
-import { dm } from "../componentes/SeletorDeDias";
 import { CartaoDeCaixa, LegendaDeCaixas, type DadosDoCartao } from "../componentes/CartaoDeCaixa";
 import { AcoesDeDescarte, BagsDaCaixa, ConfigurarFaixas } from "./ArquivoCaixas";
 import { hojeEmSaoPaulo, mensagem, Numeros, PreviaDaGravacao, SoQuemGrava, useGravacao } from "./analises/comum";
 import LaudoEsterilizacao, { IconeAcao } from "./LaudoEsterilizacao";
+import { formatarData } from "../datas";
 
 // Os laudos da contra-amostra (26/10), como o papel: a folha impressa fecha com o traço nas linhas vazias.
 const LAUDO_CONTRA_EMBARQUE = {
@@ -96,7 +96,7 @@ const ABAS: { aba: Aba; rotulo: string }[] = [
 
 const NOME_DO_TIPO: Record<Tipo, string> = { navio: "Navio", recebimento: "Recebimento", tanque: "Tanque terra" };
 
-const dataBr = (d: string | null) => (d ? `${dm(d)}/${d.slice(0, 4)}` : "-");
+const dataBr = (d: string | null) => formatarData(d);
 
 const estadoDaCaixa = (c: Caixa): DadosDoCartao["estado"] => (c.situacao === "Disponível" ? "livre" : c.situacao === "Vencida" ? "vencida" : "ocupada");
 

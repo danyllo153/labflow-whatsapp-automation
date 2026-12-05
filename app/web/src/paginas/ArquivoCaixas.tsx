@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { enviarArquivo, enviarJson, lerJson } from "../api";
-import { dm } from "../componentes/SeletorDeDias";
 import { mensagem, PreviaDaGravacao, Recados, useGravacao } from "./analises/comum";
 import { IconeAcao } from "./LaudoEsterilizacao";
+import { formatarData } from "../datas";
 
 /**
  * Caixas do embarque e bags dos tanques terra (29/11; migration 115): trocar a caixa do navio, "Marcar como descartada" e
@@ -14,7 +14,7 @@ import { IconeAcao } from "./LaudoEsterilizacao";
 
 type Tipo = "navio" | "recebimento" | "tanque";
 
-const dataBr = (d: string | null) => (d ? `${dm(d)}/${d.slice(0, 4)}` : "-");
+const dataBr = (d: string | null) => formatarData(d);
 
 // --- marcar como descartada, desfazer e trocar de caixa --------------------------------------------------------------------
 

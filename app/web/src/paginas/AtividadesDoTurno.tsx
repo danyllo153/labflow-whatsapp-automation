@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { enviarJson, lerJson } from "../api";
+import { formatarData } from "../datas";
 
 /**
  * "Para fazer agora" (07 §3; APP-023): as atividades fixas do turno, cada uma com a caixa de Feito (grava quem e quando;
@@ -57,8 +58,7 @@ export interface DadosAtividades {
 const SEGUNDOS_RISCADA = 2.5;
 
 function diaMes(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 /** Lê as atividades do turno e marca Feito (a atividade, a herdada ou o recado); usado aqui e no Início (26/10). */

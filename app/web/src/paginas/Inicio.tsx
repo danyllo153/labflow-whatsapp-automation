@@ -11,6 +11,7 @@ import { useSessao } from "../sessao";
 import { useAtividades } from "./AtividadesDoTurno";
 import { IconeAcao } from "./LaudoEsterilizacao";
 import type { EstadoDoTurno } from "./Turno";
+import { formatarData } from "../datas";
 
 /**
  * Início no modelo StarAdmin (26/10, pedido do Danyllo): só o que importa para o dia. Em cima os números (para analisar,
@@ -227,8 +228,7 @@ function Numero(props: {
 }
 
 function diaMes(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 /** O que o turno anterior não fez (e os recados): uma lista de marcar, no jeito do "To do list" do modelo. */

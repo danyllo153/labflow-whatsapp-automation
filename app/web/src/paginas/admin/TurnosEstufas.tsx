@@ -2,6 +2,7 @@ import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
+import { formatarData } from "../../datas";
 
 /**
  * Admin → Turnos e estufas (07 §10; APP-028): horários padrão dos turnos, atividades fixas de cada turno, estufas e as
@@ -60,8 +61,7 @@ const DIAS = [
 ] as const;
 
 function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 function virgula(valor: string): string {

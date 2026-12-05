@@ -145,8 +145,8 @@ describe("Água do processo (APP-037)", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(api.chamadas.find((c) => c.rota === "POST /aguas/processo")?.corpo.pontos).toEqual(["manifold", "camara4", "camara6"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "Editar a coleta de 22/10 09:30" }));
-    const edicao = screen.getByRole("group", { name: "Editar a coleta de 22/10 09:30" });
+    await userEvent.click(screen.getByRole("button", { name: "Editar a coleta de 22/10/2026 09:30" }));
+    const edicao = screen.getByRole("group", { name: "Editar a coleta de 22/10/2026 09:30" });
     await userEvent.clear(within(edicao).getByLabelText("Hora"));
     await userEvent.type(within(edicao).getByLabelText("Hora"), "10:15");
     expect(within(edicao).queryByRole("button", { name: "C.T. <1 em todos" })).toBeNull();
@@ -154,8 +154,8 @@ describe("Água do processo (APP-037)", () => {
     expect(api.chamadas.find((c) => c.rota === "PUT /aguas/processo/7")?.corpo).toMatchObject({ hora: "10:15", pontos: ["manifold", "camara6"] });
     expect(api.chamadas.some((c) => c.rota === "PUT /aguas/processo/7/resultados")).toBe(false);
 
-    await userEvent.click(screen.getByRole("button", { name: "Excluir a coleta de 22/10 09:30" }));
-    const exclusao = screen.getByRole("group", { name: "Confirmar exclusão: a coleta de 22/10 09:30" });
+    await userEvent.click(screen.getByRole("button", { name: "Excluir a coleta de 22/10/2026 09:30" }));
+    const exclusao = screen.getByRole("group", { name: "Confirmar exclusão: a coleta de 22/10/2026 09:30" });
     await userEvent.click(within(exclusao).getByRole("button", { name: "Excluir" }));
     expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "coletas_agua_processo", id: 7 });
     expect(await screen.findByText("Nenhuma coleta registrada.")).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("Água do processo (APP-037)", () => {
       "POST /aguas/processo/7/encerrar-desvio": () => ({ status: 200, corpo: { pode_encerrar: true, desvios: [{ ...desvio, aberto: false, encerrado_em: "22/10/2026 11:00", encerrado_por: "Ana Souza", nota: "Recoletado" }] } }),
     });
     expect(await screen.findByRole("cell", { name: "12" })).toBeInTheDocument();
-    const grupo = screen.getByRole("group", { name: "Encerrar o desvio de 22/10 09:30" });
+    const grupo = screen.getByRole("group", { name: "Encerrar o desvio de 22/10/2026 09:30" });
     await userEvent.type(within(grupo).getByLabelText(/O que foi feito/), "Recoletado");
     await userEvent.click(within(grupo).getByRole("button", { name: "Encerrar o desvio" }));
     expect(await screen.findByText(/Encerrado em 22\/10\/2026 11:00 por Ana Souza: Recoletado/)).toBeInTheDocument();
@@ -204,8 +204,8 @@ describe("Água do processo (APP-037)", () => {
       "PUT /aguas/processo/7": () => ({ status: 200, corpo: atrasada }),
       "PUT /aguas/processo/7/resultados": () => ({ status: 200, corpo: AGUA }),
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Editar a coleta de 22/10 09:30" }));
-    const edicao = screen.getByRole("group", { name: "Editar a coleta de 22/10 09:30" });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar a coleta de 22/10/2026 09:30" }));
+    const edicao = screen.getByRole("group", { name: "Editar a coleta de 22/10/2026 09:30" });
     await userEvent.click(within(edicao).getByRole("button", { name: "C.T. <1 em todos" }));
     await userEvent.click(within(edicao).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Nenhuma leitura pendente.")).toBeInTheDocument();
@@ -246,8 +246,8 @@ describe("Baias e linhas (APP-037)", () => {
     expect(within(form).getByRole("button", { name: "Baia 8" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(api.chamadas.find((c) => c.rota === "POST /aguas/superficies")?.corpo).toMatchObject({ tipo: "Baia", pontos: ["8", "10"] });
-    expect(screen.queryByLabelText("C.T. 48h da Baia 08 de 22/10")).toBeNull(); // o resultado é na página Leituras
-    await userEvent.click(screen.getByRole("button", { name: "Editar a coleta da Baia 08 de 22/10" }));
+    expect(screen.queryByLabelText("C.T. 48h da Baia 08 de 22/10/2026")).toBeNull(); // o resultado é na página Leituras
+    await userEvent.click(screen.getByRole("button", { name: "Editar a coleta da Baia 08 de 22/10/2026" }));
     const edicao = screen.getByRole("group", { name: "Editar a coleta da Baia 08" });
     await userEvent.selectOptions(within(edicao).getByLabelText("Baia"), "9");
     await userEvent.click(within(edicao).getByRole("button", { name: "Salvar" }));
@@ -277,8 +277,8 @@ describe("Baias e linhas (APP-037)", () => {
       "GET /aguas/superficies?tipo=Baia": () => ({ status: 200, corpo: vence }),
       "PUT /aguas/superficies/9/resultados": () => ({ status: 200, corpo: vence }),
     });
-    await userEvent.type(await screen.findByLabelText("C.T. 48h da Baia 08 de 22/10"), "<1");
-    await userEvent.click(screen.getByRole("button", { name: "Salvar Baia 08 de 22/10" }));
+    await userEvent.type(await screen.findByLabelText("C.T. 48h da Baia 08 de 22/10/2026"), "<1");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar Baia 08 de 22/10/2026" }));
     expect(api.chamadas.find((c) => c.rota === "PUT /aguas/superficies/9/resultados")?.corpo).toEqual({ ct_48: "<1", bl_72: "", bl_120: "" });
   });
 });
@@ -322,7 +322,7 @@ const INCUBACAO: DiaDeIncubacao = {
 describe("Incubação e leitura (APP-040)", () => {
   it("mostra as amostras do dia e quando ler, sem a tabela de lotes, e avisa o meio sem lote", async () => {
     abrir("/incubacao", { "GET /incubacao": () => ({ status: 200, corpo: INCUBACAO }) });
-    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
+    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10/2026" });
     expect(within(cartao).getByText("Baias 08, 10")).toBeInTheDocument();
     expect(within(cartao).queryByText("1000002")).not.toBeInTheDocument(); // os lotes saíram da tela (25/10); o laudo usa o lote em uso
     expect(within(cartao).getByText("Entra na folha ao abrir o laudo")).toBeInTheDocument();
@@ -331,7 +331,7 @@ describe("Incubação e leitura (APP-040)", () => {
   });
   it("dia já na folha com leitura por vir mostra o selo Em andamento", async () => {
     abrir("/incubacao", { "GET /incubacao": () => ({ status: 200, corpo: { ...INCUBACAO, na_folha: true, parcial: true } }) });
-    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10" });
+    const cartao = await screen.findByRole("generic", { name: "Incubação de 22/10/2026" });
     expect(within(cartao).getByText("Na folha · Em andamento")).toBeInTheDocument();
   });
 });

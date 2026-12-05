@@ -1,4 +1,5 @@
 /** Tipos das telas de Navios (N06/N07/N15). Tudo que vem da API (texto de PDF, nome de destino) só entra na tela como texto. */
+import { formatarData as formatarDataBr, formatarDataHora } from "../../datas";
 
 export interface ViagemResumo {
   id: number;
@@ -110,15 +111,11 @@ export const COR = /^#[0-9A-Fa-f]{6}$/;
 export const corSegura = (c: string | null | undefined): string | undefined => (c && COR.test(c) ? c : undefined);
 
 export function formatarData(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+  return iso ? formatarDataBr(iso) : "";
 }
 
 export function formatarQuando(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+  return Number.isNaN(new Date(iso).getTime()) ? iso : formatarDataHora(iso);
 }
 
 /** Mesma chave que o servidor usa para casar o destino da folha com o cadastro: sem caixa e sem - _ ou espaço repetido. */

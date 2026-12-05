@@ -62,7 +62,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Estufas (APP-027; Painel e Field digitados, C06)", () => {
   it("mostra o resumo, a faixa, Painel e Field coloridos e a diferença com Chamar técnico", async () => {
     abrir();
-    expect(await screen.findByText(/^Turno Manhã de 22\/10:/)).toHaveTextContent("Turno Manhã de 22/10: 1 de 3 conferidas · 1 Não ok.");
+    expect(await screen.findByText(/^Turno Manhã de 22\/10\/2026:/)).toHaveTextContent("Turno Manhã de 22/10/2026: 1 de 3 conferidas · 1 Não ok.");
     const e3 = screen.getByRole("region", { name: "Estufa 03" });
     expect(e3).toHaveTextContent("35,0 °C a 37,0 °C");
     const painel = within(within(e3).getByRole("group", { name: "Painel da Estufa 03" })).getByRole("textbox");

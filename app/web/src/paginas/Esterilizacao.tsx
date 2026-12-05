@@ -6,6 +6,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/Cabecalh
 import { enviarJson, lerJson } from "../api";
 import IconeMaterial, { corDoMaterial, TIPOS_DE_MATERIAL } from "../componentes/IconeMaterial";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
+import { formatarData } from "../datas";
 
 /**
  * Esterilização (07 §7 e G4; APP-026): botões Ponteira, Meio, Frasco, Descarte e Outro, número do ciclo, lista do turno
@@ -53,8 +54,7 @@ interface DadosG4 {
 }
 
 function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 /** Ciclo antigo ("A1092/26", "A 1092/26", "1092/26") vira só o número ("1092"); o que não tiver esse formato fica como está. */

@@ -104,7 +104,7 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     });
     const cartao = await screen.findByRole("region", { name: "Do turno anterior" });
     expect(await within(cartao).findByRole("checkbox", { name: /Calibração/ })).not.toBeChecked();
-    expect(cartao).toHaveTextContent("Recado do turno Madrugada de 22/10 · Bruno Lima");
+    expect(cartao).toHaveTextContent("Recado do turno Madrugada de 22/10/2026 · Bruno Lima");
     expect(screen.getByRole("listitem", { name: /^2\s*Turno anterior/ })).toBeInTheDocument();
     await userEvent.click(within(cartao).getByRole("checkbox", { name: /Calibração/ }));
     expect(api.chamadas.find((c) => c.rota === "PUT /turno/atividades/9")?.corpo).toEqual({ feito: true });
@@ -120,7 +120,7 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     const cartao = await screen.findByRole("region", { name: "Do turno anterior" });
     expect(within(cartao).getByRole("heading", { level: 3 })).toHaveTextContent("Pendências herdadas (1)");
     expect(cartao).not.toHaveTextContent("Não feitas do turno anterior");
-    expect(cartao).toHaveTextContent("herdada do turno Manha de 22/10");
+    expect(cartao).toHaveTextContent("herdada do turno Manha de 22/10/2026");
     expect(within(cartao).getByRole("link", { name: "Ver no Turno" })).toHaveAttribute("href", "/turno");
     await userEvent.click(within(cartao).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
     expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);

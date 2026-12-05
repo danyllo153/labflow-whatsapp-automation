@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { enviarArquivo, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { CampoData } from "../../componentes/CampoData";
+import { formatarData } from "../../datas";
 
 /**
  * Importar pH e CRL da água de consumo semanal por planilha (P25, migration 128).
@@ -84,7 +85,7 @@ const IGNORAR = "0";
 const NOME_UNIDADE: Record<string, string> = { TMG: "TMG (Guarujá)", Santos: "Santos" };
 
 function dia(iso: string | null): string {
-  return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+  return iso ? formatarData(iso) : "";
 }
 
 function consulta(de: string, ate: string, ajustes?: Record<string, string>): string {
