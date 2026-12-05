@@ -687,7 +687,8 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
     if (sugestao) setMarcas((m) => ({ ...m, tab: false, howard: sugestao.howard }));
   }, [sugestao]);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "", tab1x1: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
-  const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
+  const [vazio, setVazio] = useState(false); // TAB individual com os dois campos vazios: Revisar avisa em vez de ficar parado
+  const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), setVazio(false), g.voltar());
   const [aviso, setAviso] = useState("");
   /** N10: grupos de 5 na ordem das amostras que faltam (a pessoa ajusta o texto e confirma); falhou, fica o que já havia. */
   async function sugerir(navio: string, linha: string, fase: string): Promise<string | null> {
@@ -752,7 +753,10 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
           if (!campos.navio || !campos.linha || !campos.fase) return;
           const { viagemId: _v, navioId: _n, tab1x1, ...resto } = campos;
           if (individual) {
-            if (!tab1x1.trim() && !campos.grupos.trim()) return;
+            if (!tab1x1.trim() && !campos.grupos.trim()) {
+              setVazio(true);
+              return;
+            }
             void g.ver({ ...resto, tab_1x1: tab1x1.trim(), linha: Number(campos.linha), fase: Number(campos.fase), ...marcas, tab: false });
             return;
           }
@@ -764,23 +768,37 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
           {individual ? "Destino com TAB individual: o TAB é uma composta por amostra e Coliformes e Howard ficam em grupos de 5, nas mesmas amostras." : "Uma composta por grupo de amostras, ex.: (1-3)(4-6) junta A1 a A3 e A4 a A6."}
         </p>
         <CamposDoEmbarque campos={campos} mudar={mudar} />
-        {individual && (
+        {individual ? (
+          <>
+            <fieldset className="bloco-composta">
+              <legend>1. TAB</legend>
+              <p className="texto-secundario">Uma composta para cada amostra.</p>
+              <label className="campo">
+                {listaTab.length ? `TAB: uma composta por amostra (amostras ${tab1x1Sugerido.replace(/-/g, " a ")})` : "TAB: uma composta por amostra"}
+                <input maxLength={300} value={campos.tab1x1} placeholder="ex.: 1-12" onChange={(e) => mudar({ tab1x1: e.target.value })} />
+              </label>
+            </fieldset>
+            <fieldset className="bloco-composta">
+              <legend>2. Coliformes e Howard</legend>
+              <p className="texto-secundario">Grupos de 5 amostras, nas mesmas amostras do TAB.</p>
+              <label className="campo">
+                {gruposSugeridos.length ? `Coliformes e Howard: grupos de 5 (${gruposSugeridos.join(", ")})` : "Coliformes e Howard: grupos de 5"}
+                <input
+                  maxLength={300}
+                  value={campos.grupos}
+                  placeholder="ex.: (1-5)(6-10)"
+                  aria-label="Coliformes e Howard em grupos"
+                  onChange={(e) => mudar({ grupos: e.target.value })}
+                />
+              </label>
+            </fieldset>
+          </>
+        ) : (
           <label className="campo">
-            {listaTab.length ? `TAB: uma composta por amostra (amostras ${tab1x1Sugerido.replace(/-/g, " a ")})` : "TAB: uma composta por amostra"}
-            <input maxLength={300} value={campos.tab1x1} placeholder="ex.: 1-12" onChange={(e) => mudar({ tab1x1: e.target.value })} />
+            Compostas
+            <input required maxLength={300} value={campos.grupos} placeholder="ex.: (1-3)(4-6)" onChange={(e) => mudar({ grupos: e.target.value })} />
           </label>
         )}
-        <label className="campo">
-          {individual ? (gruposSugeridos.length ? `Coliformes e Howard: grupos de 5 (${gruposSugeridos.join(", ")})` : "Coliformes e Howard: grupos de 5") : "Compostas"}
-          <input
-            required={!individual}
-            maxLength={300}
-            value={campos.grupos}
-            placeholder="ex.: (1-3)(4-6)"
-            aria-label={individual ? "Coliformes e Howard em grupos" : undefined}
-            onChange={(e) => mudar({ grupos: e.target.value })}
-          />
-        </label>
         {campos.navio && campos.linha && campos.fase && (
           <button
             type="button"
@@ -794,10 +812,15 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
               if (texto) mudar({ grupos: texto });
             }}
           >
-            Sugerir grupos de 5
+            {individual ? "Sugerir os dois campos" : "Sugerir grupos de 5"}
           </button>
         )}
         {aviso && <p className="texto-secundario">{aviso}</p>}
+        {vazio && (
+          <p className="mensagem-erro" role="alert">
+            Preencha as amostras do TAB ou os grupos de Coliformes e Howard.
+          </p>
+        )}
         {previstas !== null && (
           <p className={completa ? "mensagem-ok" : "texto-secundario"} role="status">
             {completa

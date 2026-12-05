@@ -1507,6 +1507,29 @@ button.numero-app.numero-clicavel:hover {
   font-size: 0.9em;
 }
 
+/* destino com TAB individual (149): dois blocos separados, porque são duas coisas diferentes */
+.bloco-composta {
+  margin: 0 0 12px;
+  padding: 8px 14px 4px;
+  max-width: var(--form-max, 720px);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.bloco-composta legend {
+  padding: 0 6px;
+  font-size: 0.95em;
+  font-weight: 700;
+}
+
+.bloco-composta > p {
+  margin: 0 0 6px;
+}
+
+.bloco-composta .campo {
+  margin-bottom: 8px;
+}
+
 .lista-compostas-testes {
   list-style: none;
   margin: 0;

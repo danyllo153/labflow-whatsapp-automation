@@ -333,6 +333,17 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     });
   });
 
+  it("Embarque › Compostas: TAB individual com os dois campos vazios avisa e não manda nada", async () => {
+    const { posts } = abrir("/analises/embarque-fcoj?aba=compostas", rotasLinha2Fase2({ ...SUGESTAO_1X1, esperadas: 12, registradas: 3 }));
+    const form = await escolherLinha2Fase2();
+    await within(form).findByLabelText(/TAB: uma composta por amostra/);
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(await within(form).findByText("Preencha as amostras do TAB ou os grupos de Coliformes e Howard.")).toBeInTheDocument();
+    expect(posts("POST /analises/embarque/compostas")).toHaveLength(0);
+    await userEvent.type(within(form).getByLabelText(/TAB: uma composta por amostra/), "1-3");
+    expect(within(form).queryByText("Preencha as amostras do TAB ou os grupos de Coliformes e Howard.")).toBeNull();
+  });
+
   it("Embarque › Compostas: erro 422 do servidor aparece na prévia (mesma análise repetida na amostra)", async () => {
     abrir("/analises/embarque-fcoj?aba=compostas", rotasLinha2Fase2(SUGESTAO_1X1, {
       "POST /analises/embarque/compostas": () => ({ status: 422, corpo: { detail: "A amostra A3 já está em outra composta de TAB." } }),
