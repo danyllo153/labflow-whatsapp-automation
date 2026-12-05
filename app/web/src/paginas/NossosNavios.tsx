@@ -135,7 +135,6 @@ export default function NossosNavios() {
               {MSG_NOME_COM_VIAGEM}
             </span>
           )}
-          {nomeLevaViagem(novo) && <span className="mensagem-erro">{MSG_NOME_COM_VIAGEM}</span>}
         </label>
         <button type="submit" className="botao">
           Cadastrar navio
