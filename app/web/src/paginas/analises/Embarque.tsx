@@ -1,10 +1,11 @@
 import { CampoData } from "../../componentes/CampoData";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
+import { enterProximaLinha, loadDoEndereco, naoApagarComEsc } from "../../atalhos";
 import BotaoExcluir, { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
@@ -48,7 +49,7 @@ interface Amostra {
 
 export const ABAS_EMBARQUE = [
   { aba: "painel", rotulo: "Painel" },
-  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "registrar", rotulo: "Lançar resultado" },
   { aba: "compostas", rotulo: "Compostas" },
   { aba: "tabelas", rotulo: "Resultados" },
   ABA_LAUDO,
@@ -364,7 +365,8 @@ const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
 export const semPontoDeMilhar = (t: string) => t.replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, "");
 
 function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irParaCompostas: (e: EscolhaDoEmbarque) => void }) {
-  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, navioId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
+  const [params] = useSearchParams(); // S1: ?load= preenche o campo (não grava sozinho)
+  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, navioId: null as number | null, linha: "", fase: "", load: loadDoEndereco(params), item: "", amostras: "", data: hojeEmSaoPaulo() });
   const [revisao, setRevisao] = useState<TanqueDaRevisao[] | null>(null);
   const [aMao, setAMao] = useState(false);
   const [grupo, setGrupo] = useState<"fcoj" | "nfc" | null>(null);
@@ -428,6 +430,7 @@ function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irPara
       ref={formulario}
       className="cartao"
       aria-label="Registrar embarque"
+      onKeyDown={naoApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
@@ -440,6 +443,7 @@ function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irPara
       }}
     >
       <h2>Registrar amostras do embarque</h2>
+      <p className="texto-secundario">Tab pula de campo na ordem da tela e Enter confere. Nada é gravado antes de você confirmar.</p>
       <RegistradoNoTopo g={g} />
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
@@ -748,6 +752,7 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
       <form
         className="cartao"
         aria-label="Compostas do embarque"
+        onKeyDown={naoApagarComEsc}
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!campos.navio || !campos.linha || !campos.fase) return;
@@ -945,6 +950,8 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                     <td key={a.cod}>
                       <input
                         className="entrada-resultado"
+                        data-col={a.cod}
+                        onKeyDown={(e) => enterProximaLinha(e)}
                         aria-label={`${a.rotulo} de ${am.embarque} ${am.amostra}`}
                         maxLength={12}
                         value={valores[am.id] ?? ""}

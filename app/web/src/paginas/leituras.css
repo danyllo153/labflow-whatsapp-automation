@@ -1,0 +1,51 @@
+/* CT-B1: grupos das Leituras numa linha só (D16); as análises de cada grupo ficam logo abaixo, em pílulas. */
+.leituras-grupos {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--borda);
+  margin-bottom: 10px;
+}
+.leituras-grupos button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--texto-secundario);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.leituras-grupos button[aria-current="page"] {
+  color: var(--acao);
+  border-bottom-color: var(--acao);
+}
+.leituras-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.leituras-sub button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--texto-secundario);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.leituras-sub button[aria-current="page"] {
+  color: var(--acao);
+  border-color: var(--acao);
+  background: var(--acao-fundo);
+}

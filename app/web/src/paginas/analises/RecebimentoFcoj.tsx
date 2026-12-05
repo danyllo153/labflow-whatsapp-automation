@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { alternarFabrica, fabricasDe } from "../dados/fabricas";
 import { useSessao } from "../../sessao";
+import { enterProximaLinha, loadDoEndereco, naoApagarComEsc } from "../../atalhos";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import IconeApp from "../../componentes/IconeApp";
 import { Trilha } from "../../componentes/CabecalhoDaPagina";
@@ -16,6 +17,7 @@ import { FABRICAS } from "../dados/definicoes";
 import { classeDaSituacao } from "../dados/formatos";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import Instrucao from "./Instrucao";
+import RecebidosHoje from "./RecebidosHoje";
 import { Resultados as TabelasDoApp } from "./comum";
 
 const GraficoLotes = lazy(() => import("../dados/GraficoLotes"));
@@ -28,7 +30,7 @@ const GraficoLotes = lazy(() => import("../dados/GraficoLotes"));
 
 export const ATALHOS_DO_APP = [
   { aba: "painel", rotulo: "Painel" },
-  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "registrar", rotulo: "Lançar resultado" },
   { aba: "resultados", rotulo: "Resultados" },
   { aba: "laudo", rotulo: "Laudo" },
   { aba: "instrucao", rotulo: "IT" },
@@ -163,6 +165,7 @@ export default function RecebimentoFcoj() {
   const aba = ATALHOS_DO_APP.some((a) => a.aba === params.get("aba")) ? (params.get("aba") as string) : "painel";
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState("");
+  const [registros, setRegistros] = useState(0); // sobe a cada registro: a lista "Recebido hoje" recarrega
 
   const carregarPainel = useCallback(async () => {
     try {
@@ -211,7 +214,8 @@ export default function RecebimentoFcoj() {
       {aba === "painel" && (painel ? <PainelDoRecebimento painel={painel} /> : !erro && <p className="carregando">Carregando...</p>)}
       {aba === "registrar" && (
         <>
-          <Registrar pode={painel?.pode_registrar ?? false} aoGravar={() => void carregarPainel()} />
+          <Registrar pode={painel?.pode_registrar ?? false} aoGravar={() => (setRegistros((n) => n + 1), void carregarPainel())} />
+          {painel?.pode_registrar && <RecebidosHoje versao={registros} hoje={hojeEmSaoPaulo()} />}
           <details className="cartao compostas-antigas">
             <summary>Loads já recebidos com lote fora de composta</summary>
             <Compostas pode={painel?.pode_registrar ?? false} buscaInicial={params.get("busca") ?? ""} />
@@ -409,7 +413,8 @@ function Pulo({ pulo, pode, aoDispensar }: { pulo: Painel["pulados"][number]; po
 /** Registrar o recebimento com as compostas juntas (25/10): a prévia já mostra as compostas recomendadas (~5 lotes por
  * composta) no campo ao lado; o analista olha, muda se quiser (ou apaga para não criar agora) e um Confirmar grava tudo. */
 function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ load: "", item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo(), caixa: "" });
+  const [params] = useSearchParams(); // S1: ?load= preenche o campo (não grava sozinho)
+  const [campos, setCampos] = useState({ load: loadDoEndereco(params, 10), item: "", fabrica: "", lotes: "", data: hojeEmSaoPaulo(), caixa: "" });
   const [compostas, setCompostas] = useState<string | null>(null); // null = as recomendadas
   const [previa, setPrevia] = useState<Resposta | null>(null);
   const [feito, setFeito] = useState("");
@@ -456,12 +461,14 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
       ref={formulario}
       className="cartao"
       aria-label="Registrar recebimento"
+      onKeyDown={naoApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void enviar(false);
       }}
     >
       <h2>Registrar recebimento</h2>
+      <p className="texto-secundario">Preencha na ordem (Tab pula de campo, Enter confere). Nada é gravado antes de você confirmar.</p>
       {feito && (
         <p className="recado-feito" role="status">
           <span aria-hidden="true">✓ </span>Registrado. {feito}
@@ -679,7 +686,7 @@ function Resultados({
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" aria-label="Procurar load, fábrica ou item" placeholder="Load, fábrica ou item" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input type="search" onKeyDown={naoApagarComEsc} aria-label="Procurar load, fábrica ou item" placeholder="Load, fábrica ou item" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
         <button
           type="button"
@@ -787,6 +794,8 @@ function Resultados({
                         <td key={a.cod}>
                           <input
                             className="entrada-resultado"
+                            data-col={a.cod}
+                            onKeyDown={(e) => enterProximaLinha(e)}
                             aria-label={`${a.rotulo} do load ${l.load} lote ${l.lote}`}
                             maxLength={12}
                             value={valores[l.id] ?? ""}
@@ -899,7 +908,7 @@ function Compostas({ pode, buscaInicial }: { pode: boolean; buscaInicial: string
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" aria-label="Procurar load" placeholder="Número do load" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input type="search" onKeyDown={naoApagarComEsc} aria-label="Procurar load" placeholder="Número do load" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
       </div>
       {erro && (

@@ -123,7 +123,9 @@ export default function TabelaDePendencias({
                         </span>
                       </span>
                     </td>
-                    <td className="so-largo texto-secundario celula-refs">{resumoDos(l.itens)}</td>
+                    <td className="so-largo texto-secundario celula-refs">
+                      {resumoDos(l.itens)}
+                    </td>
                     <td className="numero-coluna">
                       <strong>{l.itens.length}</strong>
                     </td>

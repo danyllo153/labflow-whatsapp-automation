@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -155,6 +155,76 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
     await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "abc");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Use só números");
+  });
+
+  describe("aviso antes de salvar fora do limite (S5, CT-C6)", () => {
+    const LIMITES = { dia: "2026-12-01", tanquinho: { ct: { alerta: 15, acao: 20 }, bl: { alerta: null, acao: null } }, swab_srk: { ct: { alerta: null, acao: 2 }, bl: { alerta: null, acao: null } } };
+    const pendente = () => lista([coleta([bomba(0, { ct48: null, ct_situacao: "pendente" })])]);
+    const abrirCompletar = (limites: unknown = LIMITES) =>
+      abrir("/analises/tanquinhos-fcoj?aba=resultados", pendente(), {
+        "GET /fcoj-micro/limites-vigentes?dia=2026-12-01": () => ({ status: 200, corpo: limites }),
+        "PUT /fcoj-micro/tanquinhos/bombas/10": () => ({ status: 200, corpo: lista([coleta([bomba(0)])]) }),
+      });
+    const gravacoes = (api: ReturnType<typeof abrir>) => api.chamadas.filter((c) => c.rota === "PUT /fcoj-micro/tanquinhos/bombas/10");
+
+    it("acima da ação pergunta; cancelar não grava; confirmar grava uma vez", async () => {
+      const api = abrirCompletar();
+      await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "25");
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(await screen.findByText("C.T 48h = 25: acima da ação (20). Salvar mesmo assim?")).toBeInTheDocument();
+      expect(gravacoes(api)).toHaveLength(0);
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(screen.queryByText(/Salvar mesmo assim\?/)).toBeNull();
+      expect(gravacoes(api)).toHaveLength(0);
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Salvar mesmo assim" }));
+      await waitFor(() => expect(gravacoes(api)).toHaveLength(1));
+      expect(gravacoes(api)[0].corpo).toEqual({ ct48: "25" });
+    });
+
+    it("acima só do alerta também pergunta", async () => {
+      abrirCompletar();
+      await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "17");
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(await screen.findByText("C.T 48h = 17: acima do alerta (15). Salvar mesmo assim?")).toBeInTheDocument();
+    });
+
+    it('"<10" não pergunta e grava direto', async () => {
+      const api = abrirCompletar({ ...LIMITES, tanquinho: { ...LIMITES.tanquinho, ct: { alerta: 1, acao: 2 } } });
+      await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "<10");
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(gravacoes(api)).toHaveLength(1));
+      expect(screen.queryByText(/Salvar mesmo assim\?/)).toBeNull();
+    });
+
+    it("sem limite cadastrado não pergunta e grava direto", async () => {
+      const vazio = { alerta: null, acao: null };
+      const api = abrirCompletar({ ...LIMITES, tanquinho: { ct: vazio, bl: vazio } });
+      await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "999");
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(gravacoes(api)).toHaveLength(1));
+      expect(screen.queryByText(/Salvar mesmo assim\?/)).toBeNull();
+    });
+  });
+
+  it("S3: a coleta registrada aparece embaixo do formulário, sem trocar de aba", async () => {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    let gravada = false;
+    abrir("/analises/tanquinhos-fcoj", lista(), {
+      "GET /fcoj-micro/tanquinhos": () => ({ status: 200, corpo: lista(gravada ? [{ ...coleta([bomba(0, { ct48: null, ct_situacao: "pendente" })]), coletado_em: hoje }] : []) }),
+      "POST /fcoj-micro/tanquinhos": (corpo) => {
+        if (!corpo.previa) gravada = true;
+        return { status: 200, corpo: { ...coleta([bomba(0, { id: corpo.previa ? null : 10 })]), coletado_em: hoje, id: corpo.previa ? null : 1 } };
+      },
+    });
+    expect(await screen.findByText("Nada lançado hoje ainda.")).toBeInTheDocument();
+    const grupo = await screen.findByRole("group", { name: "Bombas coletadas" });
+    await userEvent.click(within(grupo).getByRole("button", { name: "Bomba 0" }));
+    await userEvent.click(screen.getByRole("button", { name: "Conferir" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+    const lancado = await screen.findByRole("region", { name: "Lançado hoje" });
+    expect(await within(lancado).findByText("Bomba 0")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Registrar Tanquinhos de FCOJ" })).toBeInTheDocument(); // continua na mesma aba
   });
 
   it("quem só consulta não vê o registrar", async () => {

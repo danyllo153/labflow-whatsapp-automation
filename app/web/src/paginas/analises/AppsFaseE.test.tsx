@@ -36,7 +36,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "POST /analises/tanques/placas": (c) => gravacao(c.previa ? "Placas:\ntanque 44 normal CT = <1,<1,2" : "Placas:\ntanque 44 normal CT = <1,<1,2", c.previa),
     });
     await userEvent.type(await screen.findByRole("textbox", { name: "Placas de 44 Normal C.T 48h" }), "<1, <1, 2");
-    await userEvent.click(screen.getByRole("button", { name: "Ler as placas (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lançar resultado (1)" }));
     expect(await screen.findByRole("status", { name: "O que vai ser gravado" })).toHaveTextContent("tanque 44 normal CT = <1,<1,2");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(posts("POST /analises/tanques/placas")).toEqual([
@@ -589,12 +589,12 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     const drop = { drop_id: 5, drop: "D10", origem: "Terra", tanque: "44", navio: null, data_coleta: "2026-10-14", prevista: "2026-10-24", situacao: "Vence hoje" };
     const { posts } = abrir("/analises/drops", {
       "GET /analises/drops": () => ({ status: 200, corpo: { pendentes: [drop], desvios: [] } }),
-      "POST /analises/drops/concluir": (c) => gravacao("1 drop: tanque 44 D10.", c.previa),
+      "POST /analises/concluir-lote": (c) => gravacao("1 drop: tanque 44 D10.", c.previa),
     });
     expect(await screen.findByRole("checkbox", { name: /tanque 44 · D10/ })).toBeChecked(); // a lista vem toda marcada
     await userEvent.click(screen.getByRole("button", { name: "Concluir (1)" }));
     await userEvent.click(await screen.findByRole("button", { name: "Salvar" }));
-    expect(posts("POST /analises/drops/concluir")).toEqual([{ ids: [5], previa: true }, { ids: [5], previa: false }]);
+    expect(posts("POST /analises/concluir-lote")).toEqual([{ tipo: "drops", ids: [5], previa: true }, { tipo: "drops", ids: [5], previa: false }]);
   });
 
   it("Desvios: abre o desvio de uma leitura não ok só depois do Confirmar", async () => {
@@ -618,7 +618,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "POST /analises/recebimento-nfc/lancar": (c) => gravacao("load 43777 lote 123 fresh · C.T 48h: lido 12 → 120 (10^1)", c.previa),
     });
     await userEvent.type(await screen.findByRole("textbox", { name: "C.T 48h do load 43777 lote 123 fresh" }), "12");
-    await userEvent.click(screen.getByRole("button", { name: "Revisar (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lançar resultado (1)" }));
     expect(await screen.findByText(/lido 12 → 120/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(posts("POST /analises/recebimento-nfc/lancar").map((c) => c.previa)).toEqual([true, false]);

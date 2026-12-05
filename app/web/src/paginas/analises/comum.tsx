@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
@@ -29,6 +29,11 @@ export interface Aba {
 
 export function hojeEmSaoPaulo(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
+
+/** Esc não apaga o que foi digitado (S12): o navegador limpa campo de busca e fecha o que está aberto; aqui a tecla não faz nada no formulário. */
+export function semApagarComEsc(e: KeyboardEvent<HTMLElement>) {
+  if (e.key === "Escape") e.preventDefault();
 }
 
 export function mensagem(e: unknown, padrao: string) {
@@ -314,7 +319,7 @@ export function Busca({ valor, aoMudar, rotulo, dica }: { valor: string; aoMudar
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input type="search" aria-label={rotulo} placeholder={dica} maxLength={40} value={valor} onChange={(e) => aoMudar(e.target.value)} />
+        <input type="search" aria-label={rotulo} placeholder={dica} maxLength={40} value={valor} onChange={(e) => aoMudar(e.target.value)} onKeyDown={semApagarComEsc} />
       </label>
     </div>
   );

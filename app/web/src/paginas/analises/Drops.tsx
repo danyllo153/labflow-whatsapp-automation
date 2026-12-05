@@ -17,6 +17,7 @@ import {
   useLista,
   useMarcados,
 } from "./comum";
+import { BotaoConcluirLote, MAXIMO_POR_VEZ, URL_DO_LOTE } from "./ConcluirEmLote";
 import { ABAS_FINAIS } from "./Instrucao";
 
 /** Drops D5, D10 e D15 e o desvio de drop em 7, 13 e 25 °C (Fase E, E5; funções da 044). */
@@ -92,11 +93,12 @@ export default function Drops() {
 
 function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; aoGravar: () => void }) {
   const m = useMarcados<number>();
-  const g = useGravacao("/analises/drops/concluir", () => (m.limpar(), aoGravar()));
+  const g = useGravacao(URL_DO_LOTE, () => (m.limpar(), aoGravar()));
   const acao = useAcao(() => aoGravar());
   const ids = drops.map((d) => d.drop_id);
-  // a lista vem toda marcada (decisão de 24/10), como no "Concluir drops" do Início; o analista desmarca o que não fez
-  useEffect(() => m.todos(ids.filter((i) => !m.tem(i))), [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a lista vem marcada (decisão de 24/10), como no "Concluir drops" do Início; o analista desmarca o que não fez.
+  // O lote vai até 50 por vez: com mais drops, só os 50 primeiros vêm marcados.
+  useEffect(() => m.todos(ids.slice(0, MAXIMO_POR_VEZ).filter((i) => !m.tem(i))), [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   if (drops.length === 0) return <p className="texto-secundario">Nenhum drop atrasado nem para hoje.</p>;
   const marcados = drops.filter((d) => m.tem(d.drop_id));
   return (
@@ -141,14 +143,7 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
         ))}
       </ul>
       {pode && !g.previa && (
-        <button
-          type="button"
-          className="botao botao-principal"
-          disabled={marcados.length === 0 || g.enviando}
-          onClick={() => void g.ver({ ids: marcados.map((d) => d.drop_id) })}
-        >
-          Concluir ({marcados.length})
-        </button>
+        <BotaoConcluirLote quantidade={marcados.length} enviando={g.enviando} aoVer={() => void g.ver({ tipo: "drops", ids: marcados.map((d) => d.drop_id) })} />
       )}
       <PreviaDaGravacao g={g} titulo="O que vai ser concluído" />
       <PerguntaDaAcao a={acao} titulo="Abrir o desvio de drop" />

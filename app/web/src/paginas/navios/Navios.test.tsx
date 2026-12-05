@@ -80,6 +80,17 @@ describe("Aba Navios (N06)", () => {
     expect(screen.getByRole("link", { name: "Destinos" })).toHaveAttribute("href", "/navios/destinos");
   });
 
+  it("S10: o cartão mostra a próxima ação que veio do servidor, só como texto", async () => {
+    abrir({
+      "GET /navios/viagens": () => ({ status: 200, corpo: [viagem({ proxima_acao: "faltam 6 coletas" }), viagem({ id: 8, viagem: "12", proxima_acao: "<b>Concluída</b>" })] }),
+    });
+    const cartao = await screen.findByRole("article", { name: "Navio NAVIO EXEMPLO viagem 999" });
+    expect(cartao).toHaveTextContent("Próxima ação: faltam 6 coletas");
+    const outro = screen.getByRole("article", { name: "Navio NAVIO EXEMPLO viagem 12" });
+    expect(outro).toHaveTextContent("<b>Concluída</b>"); // texto, nunca HTML
+    expect(outro.querySelector("b")).toBeNull();
+  });
+
   it("o filtro Em andamento pede só as viagens em andamento", async () => {
     const api = abrir();
     await screen.findByRole("article", { name: "Navio NAVIO EXEMPLO viagem 12" });

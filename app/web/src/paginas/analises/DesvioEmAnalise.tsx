@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
+import { loadDoEndereco } from "../../atalhos";
 import { enviarJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import { usePessoasAtivas } from "../../componentes/QuemFez";
@@ -80,7 +82,10 @@ export default function DesvioEmAnalise() {
   const pode = !!pessoa?.pode.includes("ver_paginas");
   const lista = useLista<ListaDeDesvios>(BASE_ANALISE);
   const { pessoas, eu } = usePessoasAtivas();
-  const [folha, setFolha] = useState<Folha>(VAZIA);
+  // S1: "?load=" preenche o Load / Batch de um desvio novo (só preenche: nada é salvo sozinho)
+  const [params] = useSearchParams();
+  const loadDaUrl = loadDoEndereco(params, 30);
+  const [folha, setFolha] = useState<Folha>(() => (loadDaUrl ? { ...VAZIA, load_batch: loadDaUrl } : VAZIA));
   const [editando, setEditando] = useState<number | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -163,7 +168,13 @@ export default function DesvioEmAnalise() {
   return (
     <>
       {pode ? (
-        <form className="cartao form-desvio" aria-label="Desvio em análise" onSubmit={(e) => e.preventDefault()}>
+        <form className="cartao form-desvio" aria-label="Desvio em análise"
+          onSubmit={(e) => {
+            // S12: Enter num campo guarda o rascunho (uma vez só: o botão fica desligado enquanto envia)
+            e.preventDefault();
+            if (!enviando) void salvarRascunho();
+          }}
+        >
           <h2>{editando === null ? "Novo desvio em análise" : `Editando o desvio nº ${editando}`}</h2>
           <p className="texto-secundario">Os campos na ordem da folha. Salve como rascunho e volte quando quiser; finalize quando tiver a Conclusão.</p>
           <div className="grade-desvio">
@@ -227,7 +238,7 @@ export default function DesvioEmAnalise() {
             </div>
           </div>
           <div className="botoes-lado">
-            <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => void salvarRascunho()}>
+            <button type="submit" className="botao botao-simples" disabled={enviando}>
               Salvar rascunho
             </button>
             <button type="button" className="botao botao-principal" disabled={enviando} onClick={pedirFinalizar}>

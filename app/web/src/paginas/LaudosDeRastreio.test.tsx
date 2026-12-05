@@ -78,6 +78,13 @@ const MEIOS: MeiosELotes = {
   ],
 };
 
+/** O jsdom não traz `File.text()`: o arquivo de teste ganha o método que o navegador tem. */
+function csvFalso(conteudo: string): File {
+  const arquivo = new File([conteudo], "historico.csv", { type: "text/csv" });
+  Object.defineProperty(arquivo, "text", { value: () => Promise.resolve(conteudo) });
+  return arquivo;
+}
+
 describe("Meios e lotes (APP-036)", () => {
   it("mostra o lote em uso, troca com um toque e cadastra lote novo", async () => {
     const api = abrir("/meios-lotes", {
@@ -95,6 +102,41 @@ describe("Meios e lotes (APP-036)", () => {
     await userEvent.click(within(form).getByLabelText("Já passa a ser o lote em uso"));
     await userEvent.click(within(form).getByRole("button", { name: "Cadastrar lote" }));
     expect(api.chamadas.find((c) => c.rota === "POST /meios")?.corpo).toMatchObject({ meio: "OSA", lote: "1000004", conservacao: "OK", ph: "OK", usar: true });
+  });
+
+  it("S11: importar o histórico mostra a prévia (N linhas, M com erro) e só grava no Confirmar", async () => {
+    const previa = (campos = {}) => ({ total: 3, entram: 2, ja_existiam: 0, com_erro: 0, erros: [], ...campos });
+    const api = abrir("/meios-lotes", {
+      "GET /meios": () => ({ status: 200, corpo: { ...MEIOS, pode_importar: true } }),
+      "PUT /meios/importar/previa": () => ({ status: 200, corpo: previa() }),
+      "PUT /meios/importar": () => ({ status: 200, corpo: { importados: 2, ja_existiam: 0, erros: [] } }),
+    });
+    const campo = await screen.findByLabelText("Arquivo CSV do histórico de lotes");
+    await userEvent.upload(campo, csvFalso("meio;lote;recebido_em\nOSA;1;01.01.2026\n"));
+    const regiao = await screen.findByRole("region", { name: "Prévia da importação" });
+    expect(regiao).toHaveTextContent("Vão entrar 2 linha(s), 0 com erro");
+    expect(api.vezes("PUT /meios/importar")).toBe(0); // nada grava antes do Confirmar
+    await userEvent.click(within(regiao).getByRole("button", { name: "Confirmar importação" }));
+    expect(await screen.findByText("2 lote(s) importado(s), 0 já estavam cadastrados.")).toBeInTheDocument();
+    expect(api.vezes("PUT /meios/importar")).toBe(1);
+  });
+
+  it("S11: com erro na planilha a prévia mostra linha e motivo e não deixa confirmar", async () => {
+    const api = abrir("/meios-lotes", {
+      "GET /meios": () => ({ status: 200, corpo: { ...MEIOS, pode_importar: true } }),
+      "PUT /meios/importar/previa": () => ({
+        status: 200,
+        corpo: { total: 2, entram: 1, ja_existiam: 0, com_erro: 1, erros: [{ linha: 2, motivo: "meio desconhecido: <b>XYZ</b>" }] },
+      }),
+    });
+    const campo = await screen.findByLabelText("Arquivo CSV do histórico de lotes");
+    await userEvent.upload(campo, csvFalso("x"));
+    const regiao = await screen.findByRole("region", { name: "Prévia da importação" });
+    expect(regiao).toHaveTextContent("Vão entrar 1 linha(s), 1 com erro");
+    expect(regiao).toHaveTextContent("Linha 2: meio desconhecido: <b>XYZ</b>"); // texto, nunca HTML
+    expect(regiao.querySelector("b")).toBeNull();
+    expect(within(regiao).getByRole("button", { name: "Confirmar importação" })).toBeDisabled();
+    expect(api.vezes("PUT /meios/importar")).toBe(0);
   });
 
   it("corrige desde quando o lote em uso já era usado", async () => {

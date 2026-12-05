@@ -79,6 +79,7 @@ export default function Navios() {
             <p>{v.amostras} amostras</p>
             <Barra rotulo="coletadas" valor={v.coletadas} total={v.amostras} />
             <Barra rotulo="analisadas" valor={v.analisadas} total={v.amostras} />
+            {v.proxima_acao && <p className="proxima-acao-navio">Próxima ação: {v.proxima_acao}</p>}
           </article>
         ))}
       </div>

@@ -1,6 +1,10 @@
+import { enterProximaLinha, loadDoEndereco } from "../../atalhos";
 import { CampoData } from "../../componentes/CampoData";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+
+import Dica from "../../componentes/Dica";
 
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
@@ -17,6 +21,7 @@ import {
   PreviaDaGravacao,
   RegistradoNoTopo,
   Resultados,
+  semApagarComEsc,
   SoQuemGrava,
   useGravacao,
   useLista,
@@ -49,7 +54,7 @@ interface LinhaDeLote {
 }
 
 export const ABAS_NFC = [
-  { aba: "registrar", rotulo: "Registrar" },
+  { aba: "registrar", rotulo: "Receber e lançar" },
   { aba: "tabelas", rotulo: "Resultados" },
   { aba: "laudo", rotulo: "Laudo" },
   ...ABAS_FINAIS,
@@ -128,7 +133,9 @@ export default function RecebimentoNfc() {
 
 function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const vazia = (): LinhaDeLote => ({ lote: "", amostra: "fresh", diluicao: "0" });
-  const [campos, setCampos] = useState({ load: "", fabrica: "", data: hojeEmSaoPaulo() });
+  // o endereço pode trazer o load (?load=90001): só preenche o campo, nunca grava sozinho (S1/S12)
+  const [params] = useSearchParams();
+  const [campos, setCampos] = useState({ load: loadDoEndereco(params, 10), fabrica: "", data: hojeEmSaoPaulo() });
   const [linhas, setLinhas] = useState<LinhaDeLote[]>([vazia()]);
   const formulario = useRef<HTMLFormElement>(null);
   // volta limpa para o próximo recebimento: fábrica e data ficam; load e lotes saem
@@ -140,8 +147,10 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       ref={formulario}
       className="cartao"
       aria-label="Registrar recebimento NFC"
+      onKeyDown={semApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
+        if (g.previa || g.enviando) return; // Enter de novo não repete o pedido nem lança em dobro
         void g.ver({ ...campos, lotes: validas.map((l) => ({ lote: Number(l.lote), amostra: l.amostra, diluicao: Number(l.diluicao) })) });
       }}
     >
@@ -181,7 +190,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
             </select>
           </label>
           <label className="campo campo-hora">
-            Diluição 10^
+            <Dica texto="Quantas vezes a amostra foi diluída: 10 elevado a 0 (pura) até 9"><span>Diluição 10^</span></Dica>
             <select value={l.diluicao} aria-label={`Diluição da linha ${i + 1}`} onChange={(e) => mudarLinha(i, { diluicao: e.target.value })}>
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                 <option key={n}>{n}</option>
@@ -217,6 +226,7 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
   if (pendentes.length === 0) return <p className="texto-secundario">Nenhum resultado de NFC atrasado nem para hoje.</p>;
   const chave = (p: Pendente) => `${p.id}-${p.analise}`;
   const preenchidos = pendentes.filter((p) => (valores[chave(p)] ?? "").trim());
+  const enviar = () => void g.ver({ itens: preenchidos.map((p) => ({ id: p.id, analise: p.analise, resultado: valores[chave(p)].trim() })) });
   return (
     <div className="cartao">
       <h2>Resultados para lançar</h2>
@@ -264,10 +274,16 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
                   <td>
                     <input
                       className="entrada-resultado"
+                      data-col="resultado"
                       aria-label={`${ROTULO[p.analise]} do load ${p.load} lote ${p.lote} ${p.amostra}`}
                       maxLength={12}
                       value={valores[chave(p)] ?? ""}
                       onChange={(e) => (setValores({ ...valores, [chave(p)]: e.target.value }), g.voltar())}
+                      onKeyDown={(e) => {
+                        semApagarComEsc(e);
+                        if (enterProximaLinha(e)) return;
+                        if (e.key === "Enter" && !g.previa && !g.enviando && preenchidos.length > 0) (e.preventDefault(), enviar());
+                      }}
                       onBlur={(e) => setValores({ ...valores, [chave(p)]: zeroParaMenorQue(e.target.value, "<1") })}
                     />
                   </td>
@@ -298,9 +314,9 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
           type="button"
           className="botao botao-principal"
           disabled={g.enviando}
-          onClick={() => void g.ver({ itens: preenchidos.map((p) => ({ id: p.id, analise: p.analise, resultado: valores[chave(p)].trim() })) })}
+          onClick={enviar}
         >
-          Revisar ({preenchidos.length})
+          Lançar resultado ({preenchidos.length})
         </button>
       )}
       <PreviaDaGravacao g={g} titulo="O que vai ser gravado" />
