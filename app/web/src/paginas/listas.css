@@ -1,0 +1,78 @@
+﻿/*
+ * Ajustes das telas de lista (CT-A6, 05/12): Início, Coletas, Navios (viagens), Desvios, Água do processo, Assistente e
+ * "não encontrada". Só tamanho e espaço; as cores vêm do kit (kit-visual.css). `:root:root` para vencer as folhas globais.
+ */
+
+/* D18: "Abrir" com a mesma largura em todas as abas; "Imprimir" com espaço entre o ícone e o texto */
+:root:root .botao-largura-abrir {
+  min-width: 84px;
+  justify-content: center;
+  text-align: center;
+}
+:root:root .botao-com-icone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* D8 + V5: cartões das viagens sem coluna vazia; barras grossas com o número ao lado */
+:root:root .grade-cartoes-navio {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 380px));
+}
+:root:root .cartao-viagem .barra-linha {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 8px 0;
+}
+:root:root .cartao-viagem .barra-linha progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 12px;
+}
+:root:root .cartao-viagem .barra-numero {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* D6: botões da mesma largura, texto da linha sem quebrar no meio */
+:root:root .cartao-desvios .lista-marcavel > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+:root:root .cartao-desvios .lista-marcavel > li > span:first-child {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+:root:root .cartao-desvios .botao-largura {
+  min-width: 9.5rem;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* D12: ponto já coletado: selo "feito" legível, sem risco que parece desligado */
+:root:root .ponto-feito-selo {
+  margin-left: 6px;
+  font-size: 0.75em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* V12: tela quase vazia com o botão grande no centro */
+:root:root .pagina-vazia {
+  text-align: center;
+  padding: 32px 16px;
+}
+:root:root .pagina-vazia .botao-grande {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  min-width: 240px;
+  padding: 0 28px;
+  font-size: 1.1rem;
+}

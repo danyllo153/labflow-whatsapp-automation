@@ -88,6 +88,7 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     expect(within(linha).getByText("1 atrasado")).toBeInTheDocument();
     expect(within(linha).getByText("1 para hoje")).toBeInTheDocument();
     expect(within(linha).getByRole("link", { name: /^Abrir .*B\.L 72h$/ })).toHaveAttribute("href", "/leituras?aba=recebimento&analise=BL72");
+    expect(within(linha).getByRole("link", { name: /^Abrir / })).toHaveClass("botao-largura-abrir"); // D18: mesma largura em todas as abas
   });
 
   it("as estufas e as atividades fixas não ficam mais no Início", async () => {

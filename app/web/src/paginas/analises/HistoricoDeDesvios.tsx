@@ -48,7 +48,7 @@ const juntar = (...partes: (string | null)[]) => partes.filter(Boolean).join(" Â
 /** O PDF do laudo de um desvio (tanque ou histÃ³rico): abre numa aba nova, no modelo da empresa. */
 export function LinkDoLaudo({ tipo, id, nome }: { tipo: "tanque" | "historico"; id: number; nome: string }) {
   return (
-    <a className="botao botao-simples" href={`${BASE}/laudo/${tipo}/${id}`} target="_blank" rel="noreferrer" aria-label={`Laudo do desvio ${nome}`}>
+    <a className="botao botao-simples botao-largura" title="Abre o laudo em PDF numa aba nova" href={`${BASE}/laudo/${tipo}/${id}`} target="_blank" rel="noreferrer" aria-label={`Laudo do desvio ${nome}`}>
       Laudo
     </a>
   );

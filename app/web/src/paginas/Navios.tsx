@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { lerJson } from "../api";
 import { useSessao } from "../sessao";
 
+import "./listas.css";
 import NovoNavio from "./navios/NovoNavio";
 import { formatarData, type ViagemResumo } from "./navios/tipos";
 
@@ -38,10 +39,10 @@ export default function Navios() {
       <h1>Navios</h1>
       <p className="texto-secundario">Cada cartão é uma viagem: o navio e a viagem são o rastreio das coletas, análises, embarque e laudos.</p>
       <p className="acoes">
-        <Link to="/navios/nossos" className="botao">
+        <Link to="/navios/nossos" className="botao botao-simples">
           Nossos navios
         </Link>{" "}
-        <Link to="/navios/destinos" className="botao">
+        <Link to="/navios/destinos" className="botao botao-simples">
           Destinos
         </Link>{" "}
         {podeEscrever && (
@@ -99,6 +100,9 @@ function Barra({ rotulo, valor, total }: { rotulo: string; valor: number; total:
     <p className="barra-linha">
       <span>
         {valor} de {total} {rotulo}
+      </span>
+      <span className="barra-numero" aria-hidden="true">
+        {total > 0 ? Math.round((valor / total) * 100) : 0}%
       </span>
       <progress value={valor} max={Math.max(total, 1)} aria-label={`${valor} de ${total} ${rotulo}`} />
     </p>
