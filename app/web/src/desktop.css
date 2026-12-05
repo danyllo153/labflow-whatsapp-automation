@@ -1178,6 +1178,13 @@
     height: 18px;
     margin: 0;
   }
+
+  /* Navios > Destinos: a caixinha fica sozinha na linha; o botão Cadastrar/Salvar desce para a linha de baixo */
+  :root .conteudo form > .marcar-feito.destino-tab {
+    display: flex;
+    width: fit-content;
+    margin-bottom: var(--e2);
+  }
 }
 
 /* Registros diários: os cartões dividem a largura toda; Início: o cartão fica na altura do conteúdo, não do gráfico ao lado */

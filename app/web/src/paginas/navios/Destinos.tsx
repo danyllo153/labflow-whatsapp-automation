@@ -140,7 +140,7 @@ export default function Destinos() {
             ))}
             <input type="color" aria-label="Outra cor" value={COR.test(cor) ? cor : PALETA[0]} onChange={(e) => setCor(e.target.value)} />
           </fieldset>
-          <label className="campo">
+          <label className="marcar-feito destino-tab">
             <input type="checkbox" checked={tab} onChange={(e) => setTab(e.target.checked)} /> TAB individual (sem composta)
           </label>
           <button type="submit" className="botao">
