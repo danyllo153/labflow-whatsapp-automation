@@ -12,10 +12,12 @@ from typing import Any, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
+from labflow_api.destinos_analises import HOWARD, TAB_INDIVIDUAL, RegraDestino, analises_extras
 from labflow_api.montagem_navio import TanqueRevisao, sugerir_compostas
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
@@ -581,6 +583,86 @@ def compostas_sugeridas(
     grupos = [[int(x) for x in g] for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros])]
     faixas = [_faixas(g) for g in grupos]
     return CompostasSugeridas(grupos=faixas, texto="".join(f"({f})" for f in faixas))
+
+
+class SugestaoDaRevisao(BaseModel):
+    encontrada: bool  # achou a viagem, a revisão atual e pelo menos um tanque FCOJ dessa linha e fase
+    tab: bool = False
+    howard: bool = False
+    tab_destinos: list[str] = []
+    howard_destinos: list[str] = []
+    texto: str = ""  # "Sugerido pela revisão: TAB (destino X), Howard (destino EUA)"
+
+
+def _viagem_do_texto(con: psycopg.Connection, texto: str) -> int | None:
+    """"NAVIO TESTE 190" (como o embarque guarda: nome + viagem) -> id da viagem do cadastro novo (nome atual ou antigo; zeros à esquerda
+    da viagem não contam)."""
+    partes = texto.strip().upper().rsplit(" ", 1)
+    if len(partes) != 2:
+        return None
+    nome, viagem = partes[0].strip(), re.sub(r"^0+(?=.)", "", partes[1])
+    achado = con.execute(
+        """SELECT v.id FROM app.navio_viagens v
+           WHERE regexp_replace(v.viagem, '^0+(?=.)', '') = %(viagem)s
+             AND (v.navio_id IN (SELECT id FROM app.navios_nossos WHERE nome = %(nome)s)
+                  OR v.navio_id IN (SELECT navio_id FROM app.navio_nomes WHERE nome = %(nome)s))
+           ORDER BY v.id LIMIT 1""",
+        {"nome": nome, "viagem": viagem},
+    ).fetchone()
+    return achado[0] if achado else None
+
+
+def _numero_da_linha(linha: str | None) -> int | None:
+    m = re.fullmatch(r"L?0*(\d+)", (linha or "").strip(), re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+@roteador.get("/embarque/sugestao-analises", response_model=SugestaoDaRevisao)
+def sugestao_analises_do_embarque(
+    navio: str = Query(max_length=60),
+    linha: int = Query(ge=1, le=99),
+    fase: int = Query(ge=1, le=99),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> SugestaoDaRevisao:
+    """TAB e Howard sugeridos pelos destinos dos tanques FCOJ da revisão atual que enchem esta linha e fase (a mesma regra da revisão e da
+    Previsão: destino com TAB individual pede TAB; destino do grupo EUA pede Howard). Coliformes segue a regra de sempre. Só sugere: quem
+    decide é a pessoa, ao marcar as compostas."""
+    vazio = SugestaoDaRevisao(encontrada=False)
+    viagem_id = _viagem_do_texto(con, navio)
+    if viagem_id is None:
+        return vazio
+    tanques = con.cursor(row_factory=dict_row).execute(
+        """SELECT t.linha, t.item, d.nome AS destino_nome, d.grupo AS destino_grupo, d.tab_individual AS destino_tab
+           FROM app.navio_revisoes r JOIN app.navio_revisao_tanques t ON t.revisao_id = r.id
+           LEFT JOIN app.navio_destinos d ON d.id = t.destino_id
+           WHERE r.viagem_id = %s AND r.atual AND NOT t.vazio AND t.fase = %s ORDER BY t.id""",
+        (viagem_id, fase),
+    ).fetchall()
+    tab: list[str] = []
+    howard: list[str] = []
+    achou = False
+    for t in tanques:
+        if _numero_da_linha(t["linha"]) != linha:
+            continue
+        regra = RegraDestino(grupo=t["destino_grupo"], tab_individual=bool(t["destino_tab"])) if t["destino_nome"] else None
+        extras = analises_extras(regra, t["item"])
+        if not extras:  # NFC: sem análise extra
+            continue
+        achou = True
+        if TAB_INDIVIDUAL in extras and t["destino_nome"] not in tab:
+            tab.append(t["destino_nome"])
+        if HOWARD in extras and t["destino_nome"] not in howard:
+            howard.append(t["destino_nome"])
+    if not achou:
+        return vazio
+    partes = []
+    if tab:
+        partes.append(f"TAB ({', '.join(tab)})")
+    if howard:
+        partes.append(f"Howard ({', '.join(howard)})")
+    texto = f"Sugerido pela revisão: {', '.join(partes)}." if partes else ""
+    return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard, texto=texto)
 
 
 @roteador.post("/embarque/compostas", response_model=Gravacao)

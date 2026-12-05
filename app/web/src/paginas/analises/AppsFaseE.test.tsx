@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,8 +90,9 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       tq("1C", "129", ["90010"], 1, null), tq("2P", "129", ["90011"], 1, null), tq("3S", "129", ["90012"], 2, null),
     ] },
   ];
-  async function abrirRegistrar(revisao: unknown) {
+  async function abrirRegistrar(revisao: unknown, extras: Parameters<typeof servidorFalso>[0] = {}) {
     const r = abrir("/analises/embarque-fcoj?aba=registrar", {
+      ...extras,
       "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
       "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({
         status: 200, corpo: [{ id: 7, navio_id: 1, navio: "NAVIO TESTE", navio_ativo: true, viagem: "1", destino: null, situacao: "em andamento", revisao: 1,
@@ -262,6 +263,49 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     await userEvent.clear(campo);
     await userEvent.type(campo, "(1-3)(4-12)");
     expect(campo).toHaveValue("(1-3)(4-12)");
+  });
+
+  const SUGESTAO = { encontrada: true, tab: true, howard: true, tab_destinos: ["DESTINO X"], howard_destinos: ["DESTINO EUA"], texto: "Sugerido pela revisão: TAB (DESTINO X), Howard (DESTINO EUA)." };
+  const VIAGEM_7 = {
+    status: 200, corpo: [{ id: 7, navio_id: 1, navio: "NAVIO TESTE", navio_ativo: true, viagem: "1", destino: null, situacao: "em andamento", revisao: 1,
+      data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
+  };
+
+  it("Embarque › Compostas: TAB e Howard vêm marcados pela revisão, dá para desmarcar e o pedido leva as marcas", async () => {
+    const { posts } = abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: SUGESTAO }),
+      "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
+    });
+    const form = await screen.findByRole("form", { name: "Compostas do embarque" });
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 2" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
+    expect(await within(form).findByText(/Sugerido pela revisão: TAB \(DESTINO X\), Howard \(DESTINO EUA\)\./)).toBeInTheDocument();
+    const marcas = within(form).getByRole("group", { name: "Análises das compostas novas" });
+    expect(within(marcas).getByRole("button", { name: "TAB" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(marcas).getByRole("button", { name: "Howard" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(marcas).getByRole("button", { name: "Coliformes" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(marcas).getByRole("button", { name: "Howard" })); // a pessoa desmarca
+    await userEvent.type(within(form).getByLabelText("Compostas"), "(1-3)");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, tab: true, coliformes: true, howard: false });
+  });
+
+  it("Embarque › Registrar: mostra o aviso da sugestão da revisão e sem sugestão não mostra nada", async () => {
+    const { form } = await abrirRegistrar(REVISAO, {
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=7&fase=1": () => ({ status: 200, corpo: SUGESTAO }),
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=8&fase=1": () => ({ status: 200, corpo: { encontrada: false, tab: false, howard: false, texto: "" } }),
+    });
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 7" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 1" }));
+    expect(await within(form).findByText(/Sugerido pela revisão: TAB \(DESTINO X\), Howard \(DESTINO EUA\)\./)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 8" }));
+    await waitFor(() => expect(within(form).queryByText(/Sugerido pela revisão/)).toBeNull());
   });
 
   it("Embarque: sugerir grupos sem amostras na linha/fase avisa na tela (final14)", async () => {

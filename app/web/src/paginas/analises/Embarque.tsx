@@ -319,6 +319,32 @@ export function tanquesDaRevisao(tanques: TanqueDaRevisao[], linha: string, fase
   };
 }
 
+/** TAB e Howard que os destinos da revisão atual pedem para esta linha e fase (GET /analises/embarque/sugestao-analises). */
+export interface SugestaoDaRevisao {
+  encontrada: boolean;
+  tab: boolean;
+  howard: boolean;
+  texto: string;
+}
+
+/** Busca a sugestão quando navio (nome + viagem), linha e fase estão escolhidos; falhou ou não achou, não sugere nada. */
+function useSugestaoDaRevisao(navio: string, linha: string, fase: string): SugestaoDaRevisao | null {
+  const [sugestao, setSugestao] = useState<SugestaoDaRevisao | null>(null);
+  useEffect(() => {
+    setSugestao(null);
+    if (!navio || !linha || !fase) return;
+    let vivo = true;
+    const q = new URLSearchParams({ navio, linha, fase }).toString();
+    lerJson<SugestaoDaRevisao>(`/analises/embarque/sugestao-analises?${q}`)
+      .then((r) => vivo && setSugestao(r.encontrada ? r : null))
+      .catch(() => vivo && setSugestao(null));
+    return () => {
+      vivo = false;
+    };
+  }, [navio, linha, fase]);
+  return sugestao;
+}
+
 const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
 /** "43.865" -> "43865": a revisão escreve load e item com ponto de milhar; o servidor só aceita letras e números (igual aos registros antigos). */
 export const semPontoDeMilhar = (t: string) => t.replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, "");
@@ -358,6 +384,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
     };
   }, [viagemId]);
 
+  const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase);
   const achados = revisao && campos.linha && campos.fase ? tanquesDaRevisao(revisao, campos.linha, campos.fase) : null;
   const doisGrupos = !!achados && achados.fcoj.length > 0 && achados.nfc.length > 0;
   const grupoAtivo = !achados ? null : doisGrupos ? (grupo ?? "fcoj") : achados.fcoj.length ? "fcoj" : achados.nfc.length ? "nfc" : null;
@@ -397,6 +424,11 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       <RegistradoNoTopo g={g} />
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
+      {sugestao?.texto && (
+        <p className="texto-secundario" role="status">
+          {sugestao.texto} Na aba Compostas deste embarque, essas análises já vêm marcadas (dá para desmarcar).
+        </p>
+      )}
       {doisGrupos && (
         <p className="texto-secundario">
           {grupoAtivo === "fcoj" ? "FCOJ da revisão. " : "NFC da revisão. "}
@@ -580,6 +612,11 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
   const recentes = useLista<TestesDaComposta[]>("/analises/embarque/compostas-recentes");
   const amostras = useLista<Amostra[]>("/analises/embarque/amostras");
   const pendentes = semComposta(amostras.dados);
+  const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase);
+  // a revisão manda: TAB e Howard já vêm marcados quando os destinos pedem (a pessoa pode desmarcar); Coliformes segue como está
+  useEffect(() => {
+    if (sugestao) setMarcas((m) => ({ ...m, tab: sugestao.tab, howard: sugestao.howard }));
+  }, [sugestao]);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   const [aviso, setAviso] = useState("");
@@ -664,6 +701,11 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         )}
         {aviso && <p className="texto-secundario">{aviso}</p>}
         <p className="texto-secundario">O que essas compostas vão fazer (ficam esperando no TAB, no Coliformes e no Howard):</p>
+        {sugestao?.texto && (
+          <p className="texto-secundario" role="status">
+            {sugestao.texto} Já vem marcado; desmarque se não for o caso.
+          </p>
+        )}
         <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />
         {!g.previa && (
           <button type="submit" className="botao botao-principal" disabled={g.enviando}>
