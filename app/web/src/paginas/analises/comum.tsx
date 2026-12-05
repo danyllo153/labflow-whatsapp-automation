@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
+import { naoApagarComEsc } from "../../atalhos";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 import Instrucao, { type AppComInstrucao } from "./Instrucao";
 import { PAGINAS, type DefinicaoDePagina } from "../dados/definicoes";
@@ -314,7 +315,7 @@ export function Busca({ valor, aoMudar, rotulo, dica }: { valor: string; aoMudar
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input type="search" aria-label={rotulo} placeholder={dica} maxLength={40} value={valor} onChange={(e) => aoMudar(e.target.value)} />
+        <input type="search" onKeyDown={naoApagarComEsc} aria-label={rotulo} placeholder={dica} maxLength={40} value={valor} onChange={(e) => aoMudar(e.target.value)} />
       </label>
     </div>
   );

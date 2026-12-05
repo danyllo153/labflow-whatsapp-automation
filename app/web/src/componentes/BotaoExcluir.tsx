@@ -93,7 +93,7 @@ export default function BotaoExcluir({ texto = "Excluir", className = "link-bota
   const [confirmando, setConfirmando] = useState(false);
   if (!confirmando) {
     return (
-      <button type="button" className={className} aria-label={`Excluir ${registro.oQue}`} onClick={() => setConfirmando(true)}>
+      <button type="button" className={className} title="Vai para a Lixeira por 30 dias" aria-label={`Excluir ${registro.oQue}`} onClick={() => setConfirmando(true)}>
         {texto}
       </button>
     );
@@ -113,7 +113,7 @@ export function useExclusaoEmLinha() {
 
 export function BotaoDaLinha({ oQue, aoClicar }: { oQue: string; aoClicar: () => void }) {
   return (
-    <button type="button" className="link-botao link-excluir" aria-label={`Excluir ${oQue}`} onClick={aoClicar}>
+    <button type="button" className="link-botao link-excluir" title="Vai para a Lixeira por 30 dias" aria-label={`Excluir ${oQue}`} onClick={aoClicar}>
       Excluir
     </button>
   );
