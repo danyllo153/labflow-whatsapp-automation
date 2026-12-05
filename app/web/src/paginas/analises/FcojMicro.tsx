@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { zeroParaMenorQue } from "./zeroUfc";
 import { enviarJson, lerJson } from "../../api";
+import Dica from "../../componentes/Dica";
 import { CampoData } from "../../componentes/CampoData";
 import { formatar } from "../dados/formatos";
 import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
@@ -133,7 +134,7 @@ export default function Tanquinhos() {
               <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
             </SoQuemGrava>
           )}
-          {(aba === "registrar" || aba === "resultados") && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
+          {aba === "resultados" && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
           {aba === "resultados" && t.lista?.pode_exportar && <Exportar />}
           {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
           {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
@@ -200,7 +201,7 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
       <div className="botoes-tipo" role="group" aria-label="Bombas coletadas">
         {BOMBAS.map((b) => (
           <div key={b}>
-            <button type="button" className="botao-secundario botao-tipo" aria-pressed={marcadas.includes(b)} onClick={() => alternar(b)}>
+            <button type="button" className="botao botao-simples botao-tipo" aria-pressed={marcadas.includes(b)} onClick={() => alternar(b)}>
               Bomba {b}
             </button>
             <label className="campo-marcar">
@@ -259,9 +260,15 @@ function Exportar() {
         <label htmlFor="bombas-ate">Até</label>
         <CampoData id="bombas-ate" value={ate} min={de || undefined} max={hojeEmSaoPaulo()} onChange={(e) => setAte(e.target.value)} />
       </div>
-      <a className="botao-icone" aria-label="Exportar Excel" title="Exportar para o Excel no padrão da planilha das bombas" href={`/fcoj-micro/importar-bombas/exportar${consulta ? `?${consulta}` : ""}`} download>
-        Exportar Excel
-      </a>
+      <Dica texto="Baixa o Excel no padrão da planilha das bombas, no período escolhido">
+        <a className="botao botao-simples" aria-label="Exportar Excel" href={`/fcoj-micro/importar-bombas/exportar${consulta ? `?${consulta}` : ""}`} download>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+            <path d="M14 3v6h6M9 13l6 6M15 13l-6 6" />
+          </svg>
+          Exportar Excel
+        </a>
+      </Dica>
     </div>
   );
 }
