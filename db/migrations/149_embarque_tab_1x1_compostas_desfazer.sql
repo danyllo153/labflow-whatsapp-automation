@@ -24,11 +24,13 @@ BEGIN
     END IF;
 END $$;
 
+DROP TRIGGER IF EXISTS testes_conferir ON public.testes;
 DROP TRIGGER IF EXISTS compostas_testes_conferir ON app.compostas_testes;
 DROP TRIGGER IF EXISTS composta_lotes_conferir ON public.composta_lotes;
 DROP FUNCTION IF EXISTS criar_compostas_embarque_analises(bigint, text, int, int, jsonb, boolean, boolean, boolean, boolean);
 DROP FUNCTION IF EXISTS trg_marcas_conferir();
 DROP FUNCTION IF EXISTS trg_lotes_conferir();
+DROP FUNCTION IF EXISTS trg_testes_conferir();
 DROP FUNCTION IF EXISTS composta_conferir_analises(bigint, text[]);
 DROP FUNCTION IF EXISTS embarque_amostra_conflitos(bigint[], text[], bigint);
 DROP FUNCTION IF EXISTS composta_analises(bigint);

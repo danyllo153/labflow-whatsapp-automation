@@ -12,8 +12,8 @@
 --     do embarque SEM marca (as de antes) conta como Coliformes + Howard (a regra da 081). composta_analises(composta) devolve essa lista.
 --   * regra nova (no banco, vale para qualquer caminho): a amostra não pode estar em duas compostas que tenham a MESMA análise.
 --     Trigger em app.compostas_testes (ao marcar/desmarcar) e em composta_lotes (ao ligar a amostra a uma composta já marcada).
---     Composta ainda sem marca e sem teste não é conferida ao ganhar amostra (a restauração da Lixeira religa as amostras antes das
---     marcas); a conferência vem quando a marca é gravada. Recusa com RAISE EXCEPTION em português.
+--     Composta do embarque sem marca e sem teste é conferida pela regra padrão (Coliformes + Howard). Trigger também em testes
+--     (registrar TAB/Coliformes/Howard numa composta). Recusa com RAISE EXCEPTION em português.
 --   * criar_compostas_embarque_analises(...): como a criar_compostas_embarque (103), mas recebe tab/coliformes/howard, grava a marca
 --     NA MESMA transação e só recusa a amostra que já está em composta com a mesma análise. A criar_compostas_embarque de 6 argumentos
 --     (usada pelo comando do bot, 069) NÃO muda: continua recusando amostra que já está em qualquer composta.
@@ -84,7 +84,7 @@ BEGIN
     SELECT COALESCE(array_agg(DISTINCT x ORDER BY x), '{}') INTO v_analises FROM (
         SELECT 'TAB' AS x WHERE NEW.tab UNION SELECT 'COLIFORMES' WHERE NEW.coliformes UNION SELECT 'HOWARD' WHERE NEW.howard
         UNION SELECT tipo FROM testes WHERE composta_id = NEW.composta_id) q;
-    PERFORM pg_advisory_xact_lock(1490, a::int) FROM (SELECT DISTINCT cl.embarque_amostra_id AS a FROM composta_lotes cl
+    PERFORM pg_advisory_xact_lock(1490000000000::bigint + a) FROM (SELECT DISTINCT cl.embarque_amostra_id AS a FROM composta_lotes cl
         WHERE cl.composta_id = NEW.composta_id AND cl.embarque_amostra_id IS NOT NULL ORDER BY 1) s;
     PERFORM composta_conferir_analises(NEW.composta_id, v_analises);
     RETURN NEW;
@@ -94,9 +94,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 CREATE OR REPLACE FUNCTION trg_lotes_conferir() RETURNS trigger AS $$
 BEGIN
     IF NEW.embarque_amostra_id IS NULL THEN RETURN NEW; END IF;
-    PERFORM pg_advisory_xact_lock(1490, NEW.embarque_amostra_id::int);
-    IF EXISTS (SELECT 1 FROM app.compostas_testes WHERE composta_id = NEW.composta_id)
-       OR EXISTS (SELECT 1 FROM testes WHERE composta_id = NEW.composta_id) THEN
+    PERFORM pg_advisory_xact_lock(1490000000000::bigint + NEW.embarque_amostra_id);
+    -- sempre que a composta for do embarque (composta sem marca e sem teste conta como Coliformes + Howard, composta_analises)
+    IF EXISTS (SELECT 1 FROM compostas WHERE id = NEW.composta_id AND embarque_id IS NOT NULL) THEN
         IF EXISTS (SELECT 1 FROM embarque_amostra_conflitos(ARRAY[NEW.embarque_amostra_id], composta_analises(NEW.composta_id), NEW.composta_id)) THEN
             RAISE EXCEPTION 'Cada análise fica em uma composta só por amostra: a amostra % já está em outra composta com a mesma análise.',
                 (SELECT 'A' || numero FROM embarque_amostras WHERE id = NEW.embarque_amostra_id);
@@ -112,6 +112,19 @@ CREATE TRIGGER compostas_testes_conferir BEFORE INSERT OR UPDATE OF tab, colifor
 DROP TRIGGER IF EXISTS composta_lotes_conferir ON public.composta_lotes;
 CREATE TRIGGER composta_lotes_conferir BEFORE INSERT ON public.composta_lotes
     FOR EACH ROW EXECUTE FUNCTION trg_lotes_conferir();
+
+-- testes: registrar TAB/Coliformes/Howard numa composta também respeita a regra (as funções de 043 aceitam qualquer composta)
+CREATE OR REPLACE FUNCTION trg_testes_conferir() RETURNS trigger AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(1490000000000::bigint + a) FROM (SELECT DISTINCT cl.embarque_amostra_id AS a FROM composta_lotes cl
+        WHERE cl.composta_id = NEW.composta_id AND cl.embarque_amostra_id IS NOT NULL ORDER BY 1) s;
+    PERFORM composta_conferir_analises(NEW.composta_id, ARRAY[NEW.tipo]);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+DROP TRIGGER IF EXISTS testes_conferir ON public.testes;
+CREATE TRIGGER testes_conferir BEFORE INSERT OR UPDATE OF tipo, composta_id ON public.testes
+    FOR EACH ROW WHEN (NEW.composta_id IS NOT NULL) EXECUTE FUNCTION trg_testes_conferir();
 
 -- 5) criar compostas do embarque dizendo a análise de cada uma (tab 1x1, coliformes/howard em grupos)
 CREATE OR REPLACE FUNCTION criar_compostas_embarque_analises(p_quem bigint, p_navio text, p_linha int, p_fase int, p_grupos jsonb,
@@ -140,7 +153,7 @@ BEGIN
     IF v_em IS NULL THEN
         RAISE EXCEPTION 'Embarque % linha % fase % não encontrado. Registre o embarque primeiro.', v_navio, p_linha, p_fase;
     END IF;
-    PERFORM pg_advisory_xact_lock(1490, ea.id::int) FROM (SELECT id FROM embarque_amostras WHERE embarque_id = v_em ORDER BY id) ea;
+    PERFORM pg_advisory_xact_lock(1490000000000::bigint + ea.id) FROM (SELECT id FROM embarque_amostras WHERE embarque_id = v_em ORDER BY id) ea;
     WITH pedidos AS (
         SELECT x::int AS numero FROM jsonb_array_elements(p_grupos) gg, jsonb_array_elements_text(gg) x
     ), am AS (

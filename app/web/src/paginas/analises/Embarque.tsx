@@ -42,6 +42,7 @@ interface Amostra {
   bl72: string | null;
   bl120: string | null;
   composta: number | null;
+  compostas?: number[]; // todas as compostas da amostra (149: pode ter uma de TAB e uma de Coliformes/Howard)
   situacao?: string; // Não ok, Atrasado, Para hoje, No prazo, Ok (01/11)
 }
 
@@ -333,6 +334,11 @@ export interface SugestaoDaRevisao {
   esperadas?: number | null; // amostras FCOJ que a revisão prevê para a linha e fase
   registradas?: number;
   texto: string;
+  // destino com TAB individual (149): TAB uma composta por amostra; Coliformes e Howard em grupos de 5, nas mesmas amostras
+  tab_1x1?: string[];
+  texto_tab_1x1?: string;
+  grupos_coliformes_howard?: string[];
+  texto_grupos?: string;
 }
 
 /** Busca a sugestão quando navio (nome + viagem), linha e fase estão escolhidos; falhou ou não achou, não sugere nada. */
@@ -574,10 +580,10 @@ interface TestesDaComposta extends Marcas {
 }
 
 /** Os três cartões marcáveis (TAB, Coliformes, Howard): a composta fica esperando o que estiver marcado (27/10). */
-function MarcasDeTeste({ marcas, mudar, rotulo, travados = [] }: { marcas: Marcas; mudar: (m: Marcas) => void; rotulo: string; travados?: string[] }) {
+function MarcasDeTeste({ marcas, mudar, rotulo, travados = [], sem = [] }: { marcas: Marcas; mudar: (m: Marcas) => void; rotulo: string; travados?: string[]; sem?: string[] }) {
   return (
     <div className="marcas-de-teste" role="group" aria-label={rotulo}>
-      {TESTES_DA_COMPOSTA.map((t) => (
+      {TESTES_DA_COMPOSTA.filter((t) => !sem.includes(t.rotulo)).map((t) => (
         <button
           key={t.chave}
           type="button"
@@ -634,7 +640,7 @@ function semComposta(amostras: Amostra[] | null): SemComposta[] {
 function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial?: EscolhaDoEmbarque | null }) {
   const [campos, setCampos] = useState({
     navio: inicial?.navio ?? "", viagemId: inicial?.viagemId ?? (null as number | null), navioId: inicial?.navioId ?? (null as number | null),
-    linha: inicial?.linha ?? "", fase: inicial?.fase ?? "", grupos: "",
+    linha: inicial?.linha ?? "", fase: inicial?.fase ?? "", grupos: "", tab1x1: "",
   });
   const [marcas, setMarcas] = useState<Marcas>({ tab: false, coliformes: true, howard: false });
   const recentes = useLista<TestesDaComposta[]>("/analises/embarque/compostas-recentes");
@@ -645,11 +651,17 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
   const previstas = sugestao?.esperadas ?? null;
   const registradas = sugestao?.registradas ?? 0;
   const completa = previstas !== null && registradas >= previstas;
+  // destino com TAB individual (149): dois blocos, TAB uma composta por amostra e Coliformes/Howard em grupos de 5, nas mesmas amostras
+  const individual = !!sugestao?.tab;
+  const listaTab = (sugestao?.tab_1x1 ?? []).map(Number);
+  const gruposSugeridos = sugestao?.grupos_coliformes_howard ?? [];
+  const tab1x1Sugerido = listaTab.length ? faixas(listaTab) : "";
   const gruposAtuais = useRef(campos.grupos);
   gruposAtuais.current = campos.grupos;
+  const veioDaLista = useRef(false); // "Fazer compostas" da lista de pendentes: já preenche o TAB quando a sugestão chegar
   // completa: vem a sugestão de grupos de 5 (só se o campo está vazio; o que a pessoa digitou fica)
   useEffect(() => {
-    if (!completa) return;
+    if (!completa || individual) return;
     let vivo = true;
     void sugerir(campos.navio, campos.linha, campos.fase).then((texto) => {
       if (vivo && texto && gruposAtuais.current === "") setCampos((c) => ({ ...c, grupos: texto }));
@@ -658,12 +670,23 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completa, campos.navio, campos.linha, campos.fase]);
-  // a revisão manda: TAB e Howard já vêm marcados quando os destinos pedem (a pessoa pode desmarcar); Coliformes segue como está
+  }, [completa, individual, campos.navio, campos.linha, campos.fase]);
+  // TAB individual: a sugestão do servidor já traz os dois conjuntos (só preenche o que está vazio)
   useEffect(() => {
-    if (sugestao) setMarcas((m) => ({ ...m, tab: sugestao.tab, howard: sugestao.howard }));
+    if (!individual || !(completa || veioDaLista.current)) return;
+    setCampos((c) => ({
+      ...c,
+      tab1x1: c.tab1x1 === "" ? tab1x1Sugerido : c.tab1x1,
+      grupos: c.grupos === "" ? (sugestao?.texto_grupos ?? "") : c.grupos,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [individual, completa, sugestao]);
+  // a revisão manda: Howard já vem marcado quando o destino pede (a pessoa pode desmarcar); Coliformes segue como está.
+  // O TAB individual não é marca: vai no bloco próprio (uma composta por amostra).
+  useEffect(() => {
+    if (sugestao) setMarcas((m) => ({ ...m, tab: false, howard: sugestao.howard }));
   }, [sugestao]);
-  const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
+  const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "", tab1x1: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   const [aviso, setAviso] = useState("");
   /** N10: grupos de 5 na ordem das amostras que faltam (a pessoa ajusta o texto e confirma); falhou, fica o que já havia. */
@@ -705,6 +728,7 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
                   className="botao-secundario"
                   aria-label={`Fazer as compostas de ${p.embarque}`}
                   onClick={async () => {
+                    veioDaLista.current = true;
                     const texto = await sugerir(p.navio, p.linha, p.fase);
                     const achada = await lerJson<{ navio_id: number | null; viagem_id: number | null }>(
                       `/analises/embarque/viagem-do-texto?${new URLSearchParams({ navio: p.navio })}`,
@@ -726,22 +750,46 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!campos.navio || !campos.linha || !campos.fase) return;
-          const { viagemId: _v, navioId: _n, ...resto } = campos;
+          const { viagemId: _v, navioId: _n, tab1x1, ...resto } = campos;
+          if (individual) {
+            if (!tab1x1.trim() && !campos.grupos.trim()) return;
+            void g.ver({ ...resto, tab_1x1: tab1x1.trim(), linha: Number(campos.linha), fase: Number(campos.fase), ...marcas, tab: false });
+            return;
+          }
           void g.ver({ ...resto, linha: Number(campos.linha), fase: Number(campos.fase), ...marcas });
         }}
       >
         <h2>Compostas do embarque</h2>
-        <p className="texto-secundario">Uma composta por grupo de amostras, ex.: (1-3)(4-6) junta A1 a A3 e A4 a A6.</p>
+        <p className="texto-secundario">
+          {individual ? "Destino com TAB individual: o TAB é uma composta por amostra e Coliformes e Howard ficam em grupos de 5, nas mesmas amostras." : "Uma composta por grupo de amostras, ex.: (1-3)(4-6) junta A1 a A3 e A4 a A6."}
+        </p>
         <CamposDoEmbarque campos={campos} mudar={mudar} />
+        {individual && (
+          <label className="campo">
+            {listaTab.length ? `TAB: uma composta por amostra (amostras ${tab1x1Sugerido.replace(/-/g, " a ")})` : "TAB: uma composta por amostra"}
+            <input maxLength={300} value={campos.tab1x1} placeholder="ex.: 1-12" onChange={(e) => mudar({ tab1x1: e.target.value })} />
+          </label>
+        )}
         <label className="campo">
-          Compostas
-          <input required maxLength={300} value={campos.grupos} placeholder="ex.: (1-3)(4-6)" onChange={(e) => mudar({ grupos: e.target.value })} />
+          {individual ? (gruposSugeridos.length ? `Coliformes e Howard: grupos de 5 (${gruposSugeridos.join(", ")})` : "Coliformes e Howard: grupos de 5") : "Compostas"}
+          <input
+            required={!individual}
+            maxLength={300}
+            value={campos.grupos}
+            placeholder="ex.: (1-3)(4-6)"
+            aria-label={individual ? "Coliformes e Howard em grupos" : undefined}
+            onChange={(e) => mudar({ grupos: e.target.value })}
+          />
         </label>
         {campos.navio && campos.linha && campos.fase && (
           <button
             type="button"
             className="botao-secundario"
             onClick={async () => {
+              if (individual) {
+                mudar({ tab1x1: tab1x1Sugerido, grupos: sugestao?.texto_grupos ?? "" });
+                return;
+              }
               const texto = await sugerir(campos.navio, campos.linha, campos.fase);
               if (texto) mudar({ grupos: texto });
             }}
@@ -761,10 +809,10 @@ function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial
         {sugestao?.texto && (
           <p className="texto-secundario" role="status">
             {sugestao.texto}{" "}
-            {sugestao.tab ? "O TAB deste destino é por amostra: ajuste as compostas se precisar." : "Já vem marcado; desmarque se não for o caso."}
+            {individual ? "" : "Já vem marcado; desmarque se não for o caso."}
           </p>
         )}
-        <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />
+        <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" sem={individual ? ["TAB"] : []} />
         {!g.previa && (
           <button type="submit" className="botao botao-principal" disabled={g.enviando}>
             Revisar
@@ -885,7 +933,7 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                     <td key={a.cod}>{am[a.chave] ?? <span className="texto-secundario">—</span>}</td>
                   ),
                 )}
-                <td>{am.composta ? `#${am.composta}` : "—"}</td>
+                <td>{am.compostas?.length ? am.compostas.map((c) => `#${c}`).join(", ") : am.composta ? `#${am.composta}` : "—"}</td>
                 <td>{am.situacao && <span className={classeDaSituacao(am.situacao === "Para hoje" ? "Vence hoje" : am.situacao)}>{am.situacao}</span>}</td>
                 {pode && (
                   <td className="acoes-celula">

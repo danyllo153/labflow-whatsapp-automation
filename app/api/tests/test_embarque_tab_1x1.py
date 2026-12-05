@@ -133,3 +133,47 @@ def test_o_banco_nao_deixa_amostra_em_duas_compostas_com_a_mesma_analise(cliente
     with pytest.raises(Exception, match="mesma análise"):
         conexao.execute("INSERT INTO composta_lotes (composta_id, embarque_amostra_id) VALUES (%s, %s)", (nova, am))
     conexao.rollback()
+
+
+def test_tab_registrado_num_grupo_de_coliformes_que_repete_o_tab_da_amostra_e_recusado(cliente, logado, hoje, conexao):
+    """Segurança: a regra também vale ao gravar em `testes` (as funções de TAB/Howard aceitam qualquer composta)."""
+    logado()
+    _registrar(cliente, hoje, "1-5")
+    _confirmar(cliente, COMPOSTAS, {**_base(), "tab_1x1": "1-5"})
+    _, feito = _confirmar(cliente, COMPOSTAS, {**_base(), "grupos": "(1-5)"})
+    grupo = feito["dados"]["ids"][0]
+    r = cliente.post("/analises/testes/feito", json={"tipo": "TAB", "composta_ids": [grupo], "data": str(hoje), "previa": False})
+    assert r.status_code == 422 and "também faz TAB" in r.json()["detail"], r.text
+    assert conexao.execute("SELECT count(*) FROM testes WHERE composta_id = %s", (grupo,)).fetchone()[0] == 0
+    # o TAB na composta 1x1 (que é a dele) segue valendo
+    um_a_um = [c for c in cliente.get("/analises/testes/compostas", params={"tipo": "TAB"}).json() if "NAVIO TESTE A 190" in c["alvo"]]
+    r = cliente.post("/analises/testes/feito", json={"tipo": "TAB", "composta_ids": [um_a_um[0]["composta_id"]], "data": str(hoje), "previa": False})
+    assert r.status_code == 200, r.text
+
+
+def _lixeira_cenario(cliente, hoje, conexao):
+    _registrar(cliente, hoje, "1-3")
+    _, tab = _confirmar(cliente, COMPOSTAS, {**_base(), "tab_1x1": "1"})
+    _, col = _confirmar(cliente, COMPOSTAS, {**_base(), "grupos": "(1-3)"})
+    quem = conexao.execute("SELECT min(id) FROM usuarios").fetchone()[0]
+    return tab["dados"]["ids"][0], col["dados"]["ids"][0], quem
+
+
+def test_lixeira_restaura_composta_de_tab_1x1_sem_conflito(cliente, logado, hoje, conexao):
+    logado()
+    tab, col, quem = _lixeira_cenario(cliente, hoje, conexao)
+    lix = conexao.execute("SELECT app.lixeira_excluir('compostas', %s, %s)", (tab, quem)).fetchone()[0]
+    assert conexao.execute("SELECT count(*) FROM compostas WHERE id = %s", (tab,)).fetchone()[0] == 0
+    conexao.execute("SELECT app.lixeira_restaurar(%s, %s)", (lix, quem))
+    assert conexao.execute("SELECT count(*) FROM composta_lotes WHERE composta_id = %s", (tab,)).fetchone()[0] == 1
+    assert conexao.execute("SELECT tab, coliformes FROM app.compostas_testes WHERE composta_id = %s", (tab,)).fetchone() == (True, False)
+
+
+def test_lixeira_recusa_restaurar_quando_ja_ha_outra_composta_com_a_mesma_analise(cliente, logado, hoje, conexao):
+    logado()
+    tab, col, quem = _lixeira_cenario(cliente, hoje, conexao)
+    lix = conexao.execute("SELECT app.lixeira_excluir('compostas', %s, %s)", (tab, quem)).fetchone()[0]
+    _confirmar(cliente, COMPOSTAS, {**_base(), "tab_1x1": "1"})  # alguém refez o TAB da A1 enquanto isso
+    with pytest.raises(Exception, match="mesma análise|outra composta"):
+        conexao.execute("SELECT app.lixeira_restaurar(%s, %s)", (lix, quem))
+    conexao.rollback()
