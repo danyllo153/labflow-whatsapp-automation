@@ -360,3 +360,8 @@
   color: #14161d;
   border-color: rgba(0, 0, 0, 0.2);
 }
+
+/* Selo dentro de tabela: um pouco menor, para não apertar colunas de texto (Início em 1366). */
+:root .conteudo table .etiqueta {
+  --kit-selo-largura: 72px;
+}
