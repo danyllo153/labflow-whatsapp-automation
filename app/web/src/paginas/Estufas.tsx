@@ -1,3 +1,4 @@
+import "../turno-telas.css";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../api";
@@ -53,7 +54,7 @@ export interface AlertaEstufa {
 export function AlertasEstufas({ alertas }: { alertas: AlertaEstufa[] | undefined }) {
   if (!alertas || alertas.length === 0) return null;
   return (
-    <div className="cartao alerta-estufas" role="alert" aria-label="Estufas fora da faixa">
+    <div className="cartao alerta-estufas aviso-turno" role="alert" aria-label="Estufas fora da faixa">
       <h2>Estufas fora da faixa</h2>
       <ul className="lista-simples">
         {alertas.map((a) => (

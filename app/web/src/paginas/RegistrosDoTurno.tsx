@@ -102,7 +102,7 @@ export default function RegistrosDoTurnoCartao() {
             <span>O que foi feito</span>
             <input value={texto} maxLength={200} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: troca das ponteiras da bancada 2" />
           </label>
-          <button type="submit" className="botao" disabled={enviando || !texto.trim()}>
+          <button type="submit" className="botao botao-principal" disabled={enviando || !texto.trim()}>
             Anotar
           </button>
         </form>
@@ -123,7 +123,7 @@ export default function RegistrosDoTurnoCartao() {
               <span className="texto-secundario quem-registro">{r.quem}</span>
               <span className="hora-registro">{r.quando}</span>
               {r.pode_excluir && r.id !== null && (
-                <>
+                <span className="acoes-registro">
                   <BotaoCorrigir
                     tipo="registros_turno"
                     id={r.id}
@@ -132,7 +132,7 @@ export default function RegistrosDoTurnoCartao() {
                     aoCorrigir={() => void carregar()}
                   />
                   <BotaoExcluir tipo="registros_turno" id={r.id} oQue={`a anotação "${r.texto}"`} aoExcluir={() => void carregar()} />
-                </>
+                </span>
               )}
             </li>
           ))}

@@ -1,3 +1,4 @@
+import "../turno-telas.css";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BotaoImprimir } from "../componentes/CabecalhoDaPagina";
 import { Link, useSearchParams } from "react-router-dom";

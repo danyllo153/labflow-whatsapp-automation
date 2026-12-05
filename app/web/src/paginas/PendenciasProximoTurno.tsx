@@ -1,3 +1,4 @@
+import Dica from "../componentes/Dica";
 import { useCallback, useEffect, useState } from "react";
 
 import { enviarJson, lerJson } from "../api";
@@ -110,17 +111,26 @@ export default function PendenciasProximoTurno() {
                 placeholder="Escreva a pendência"
               />
             </label>
-            <button type="button" className="botao" aria-pressed={aberta === "preparar"} onClick={() => setAberta(aberta === "preparar" ? null : "preparar")}>
-              Preparar
-            </button>
-            <button
-              type="button"
-              className="botao"
-              aria-pressed={aberta === "esterilizar"}
-              onClick={() => setAberta(aberta === "esterilizar" ? null : "esterilizar")}
-            >
-              Esterilizar
-            </button>
+            <Dica texto="Escolhe os meios que o próximo turno precisa preparar">
+              <button
+                type="button"
+                className="botao botao-secundario"
+                aria-pressed={aberta === "preparar"}
+                onClick={() => setAberta(aberta === "preparar" ? null : "preparar")}
+              >
+                Preparar
+              </button>
+            </Dica>
+            <Dica texto="Escolhe os itens que o próximo turno precisa esterilizar">
+              <button
+                type="button"
+                className="botao botao-secundario"
+                aria-pressed={aberta === "esterilizar"}
+                onClick={() => setAberta(aberta === "esterilizar" ? null : "esterilizar")}
+              >
+                Esterilizar
+              </button>
+            </Dica>
           </div>
 
           {aberta && (

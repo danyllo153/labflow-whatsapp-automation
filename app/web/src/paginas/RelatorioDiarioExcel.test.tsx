@@ -14,7 +14,11 @@ describe("Relatório diário em Excel", () => {
     await userEvent.type(de, "01/10/2026");
     await userEvent.clear(ate);
     await userEvent.type(ate, "03/10/2026");
-    expect(screen.getByRole("link", { name: "Relatório de período (Excel)" })).toHaveAttribute("href", "/relatorio-diario/excel?de=2026-10-01&ate=2026-10-03");
+    const periodo = screen.getByRole("link", { name: "Relatório de período (Excel)" });
+    expect(periodo).toHaveAttribute("href", "/relatorio-diario/excel?de=2026-10-01&ate=2026-10-03");
+    // D5b: mesmo estilo (principal) do botão do dia
+    expect(periodo).toHaveClass("botao-principal");
+    expect(screen.getByRole("link", { name: "Relatório do dia (Excel)" })).toHaveClass("botao-principal");
   });
 
   it("não deixa baixar com a data final antes da inicial", async () => {

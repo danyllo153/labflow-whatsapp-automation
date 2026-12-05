@@ -88,7 +88,13 @@ describe("Turno como central (APP-033)", () => {
     expect(await within(cartao).findByText("Ana Souza")).toBeInTheDocument();
     expect(within(cartao).getByText("17:05")).toBeInTheDocument();
 
-    await userEvent.click(within(cartao).getByRole("button", { name: 'Excluir a anotação "Limpeza da capela"' }));
+    // D5a: Corrigir e Excluir ficam no mesmo item, lado a lado (um só container), e Anotar usa o botão principal
+    const corrigir = within(cartao).getByRole("button", { name: 'Corrigir a anotação "Limpeza da capela"' });
+    const excluir = within(cartao).getByRole("button", { name: 'Excluir a anotação "Limpeza da capela"' });
+    expect(corrigir.parentElement).toBe(excluir.parentElement);
+    expect(corrigir.parentElement).toHaveClass("acoes-registro");
+    expect(within(cartao).getByRole("button", { name: "Anotar" })).toHaveClass("botao-principal");
+    await userEvent.click(excluir);
     await userEvent.click(within(within(cartao).getByRole("group", { name: /Confirmar exclusão/ })).getByRole("button", { name: "Excluir" }));
     expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "registros_turno", id: 9 });
     expect(await within(cartao).findByText(/Nada registrado|Bruno Lima/)).toBeInTheDocument();
@@ -148,6 +154,7 @@ describe("Turno como central (APP-033)", () => {
       }),
     });
     const aviso = await screen.findByRole("alert", { name: "Estufas fora da faixa" });
+    expect(aviso).toHaveClass("aviso-turno"); // V9: cartão de aviso do kit, não barra vermelha cheia
     expect(aviso).toHaveTextContent("Estufa 03 · field fora da faixa desde 22/10 09:10 (última: 44,1 °C) · porta aberta");
   });
 });

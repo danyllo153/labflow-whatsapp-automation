@@ -1,0 +1,94 @@
+/*
+ * Turno [012-015] (CT-A4, 05/12): só tamanho e espaço, usando as variáveis do kit (kit-visual.css). Não muda logo, ícones nem menu.
+ * D5a: Corrigir e Excluir juntos na linha; D5b: Excel do período igual ao do dia, numa linha; D5/V9: faixa de estufas como cartão
+ * de aviso; seletor "Adicionar ao turno" do tamanho dos botões; D2: Preparar/Esterilizar com cara de botão; D17: relatório sem vão.
+ */
+
+/* D5a: Corrigir + Excluir na mesma célula da linha do "Quem fez o quê" (antes o Excluir caía numa linha só dele) */
+:root .conteudo .registros-turno .linha-do-tempo li > .acoes-registro {
+  grid-column: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+/* abriu a confirmação ou o formulário: ocupa a linha inteira, como antes */
+:root .conteudo .registros-turno .linha-do-tempo li > .acoes-registro:has(.confirmar-exclusao, .corrigir-registro) {
+  grid-column: 1 / -1;
+  display: block;
+  white-space: normal;
+}
+
+/* D5b: os dois botões do Excel iguais, numa linha só, com o ícone de baixar ao lado do texto */
+:root .relatorio-diario-excel .botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+:root .relatorio-diario-excel .linha-formulario {
+  align-items: flex-end;
+}
+
+/* D5 / V9: "Estufas fora da faixa" vira cartão claro com borda vermelha (a classe aviso-turno vem do kit) */
+:root .cartao.alerta-estufas.aviso-turno {
+  padding: 12px 14px;
+}
+
+:root .cartao.alerta-estufas.aviso-turno > h2:first-child {
+  background: transparent;
+  color: var(--kit-perigo);
+  padding: 0;
+  margin: 0 0 6px;
+}
+
+/* D5: seletor "Adicionar ao turno" na altura dos botões */
+:root .equipe-colocar select {
+  height: var(--kit-alt-botao);
+  min-width: 280px;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+:root .equipe-colocar .botao,
+:root .equipe-acoes > .botao {
+  height: var(--kit-alt-botao);
+}
+
+/* D2: Preparar e Esterilizar são botões de contorno; ligado (aria-pressed) fica cheio */
+:root .pendencias-proximo-turno .linha-registro .botao-secundario[aria-pressed="true"] {
+  background: var(--kit-acao);
+  border-color: var(--kit-acao);
+  color: var(--kit-acao-texto);
+}
+
+:root .conteudo .linha-registro .botao {
+  height: var(--kit-alt-botao);
+  align-self: flex-end;
+}
+
+/* D17: relatório do turno em duas colunas que se encaixam (sem o vão ao lado do cartão curto) */
+@media screen and (min-width: 1100px) {
+  :root .conteudo .relatorio-turno {
+    display: block;
+    column-count: 2;
+    column-gap: var(--e3);
+  }
+
+  :root .conteudo .relatorio-turno > .cartao {
+    break-inside: avoid;
+    margin-bottom: var(--e3);
+  }
+
+  :root .conteudo .relatorio-turno > :not(.cartao),
+  :root .conteudo .relatorio-turno > form.cartao {
+    column-span: all;
+  }
+
+  :root .conteudo .relatorio-turno > form.cartao {
+    break-inside: avoid;
+  }
+}
