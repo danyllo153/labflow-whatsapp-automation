@@ -47,7 +47,7 @@ function Detalhe({ titulo, linhas, vazio }: { titulo: string; linhas: Linha[]; v
       {linhas.length === 0 ? (
         <p className="texto-secundario">{vazio}</p>
       ) : (
-        <table className="tabela-dados" aria-label={`Detalhe ${titulo}`}>
+        <table className="tabela-dados tabela-previsao" aria-label={`Detalhe ${titulo}`}>
           <tbody>
             {linhas.map((l) => (
               <tr key={l.chave}>
@@ -84,34 +84,34 @@ export default function PrevisaoAnalise({ viagemId }: { viagemId: number }) {
   const porAnalise = dados.tanques_por_analise ?? {};
   return (
     <>
-      <p aria-label="Marcas da previsão">
+      <p className="previsao-marcas" aria-label="Marcas da previsão">
         {MARCAS.map((m) => (
           <span key={m} className={marcas[m] ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>
-            {m}: {marcas[m] ? "sim" : "não"}
+            {marcas[m] ? m : `${m}: não`}
           </span>
         ))}
       </p>
-      <div className="cartoes-numeros">
-        <div className="cartao-numero estatico">
+      <div className="previsao-contagens">
+        <div className="previsao-contagem">
           <span className="numero">{dados.n_fcoj ?? 0}</span>
           <span className="rotulo">Amostras FCOJ</span>
         </div>
-        <div className="cartao-numero estatico">
+        <div className="previsao-contagem">
           <span className="numero">{dados.t_nfc ?? 0}</span>
           <span className="rotulo">Tanques NFC</span>
         </div>
       </div>
       <section className="cartao" aria-label="Quantidade total">
         <h2>Quantidade total</h2>
-        <div className="cartoes-numeros">
+        <div className="previsao-total">
           {(dados.total ?? []).map((l) => (
-            <div key={l.chave} className="cartao-numero estatico">
+            <div key={l.chave} className="previsao-item">
               <span className="numero">{l.valor === null ? "a definir" : l.valor.toLocaleString("pt-BR")}</span>
               <span className="rotulo">
                 {l.rotulo}
                 {l.unidade ? ` (${l.unidade})` : ""}
-                {l.detalhe ? ` · ${l.detalhe}` : ""}
               </span>
+              {l.detalhe && <span className="volume">{l.detalhe}</span>}
             </div>
           ))}
         </div>
@@ -120,7 +120,7 @@ export default function PrevisaoAnalise({ viagemId }: { viagemId: number }) {
       <Detalhe titulo="NFC" linhas={dados.nfc ?? []} vazio="Sem tanques NFC nesta revisão." />
       <section className="cartao" aria-label="Tanques por análise">
         <h2>Tanques para cada análise</h2>
-        <table className="tabela-dados" aria-label="Tanques por análise">
+        <table className="tabela-dados tabela-previsao" aria-label="Tanques por análise">
           <tbody>
             {ANALISES.map((a) => (
               <tr key={a}>

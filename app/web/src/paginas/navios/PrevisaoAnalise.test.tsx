@@ -46,11 +46,12 @@ async function abrir(corpo: unknown) {
 describe("Aba Previsão de análise", () => {
   it("mostra marcas, totais, blocos e tanques por análise; texto como texto, nunca HTML; BAT com volume", async () => {
     await abrir(PREVISAO);
-    expect(await screen.findByText("FCOJ: sim")).toBeInTheDocument();
+    expect(within(await screen.findByLabelText("Marcas da previsão")).getByText("FCOJ")).toBeInTheDocument();
     expect(screen.getByText("TAB: não")).toBeInTheDocument();
     const total = screen.getByRole("region", { name: "Quantidade total" });
     expect(within(total).getByText("450")).toBeInTheDocument();
-    expect(within(total).getByText(/Caldo BAT \(frascos\) · 450 ml/)).toBeInTheDocument();
+    expect(within(total).getByText("Caldo BAT (frascos)")).toBeInTheDocument();
+    expect(within(total).getByText("450 ml")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "FCOJ" })).getByText("(450 ml)")).toBeInTheDocument();
     const tabela = screen.getByRole("table", { name: "Tanques por análise" });
     expect(within(tabela).getByText("4P / <b>4S</b>")).toBeInTheDocument();
