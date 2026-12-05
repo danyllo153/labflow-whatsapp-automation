@@ -91,9 +91,11 @@ describe("Turno como central (APP-033)", () => {
     // D5a: Corrigir e Excluir ficam no mesmo item, lado a lado (um só container), e Anotar usa o botão principal
     const corrigir = within(cartao).getByRole("button", { name: 'Corrigir a anotação "Limpeza da capela"' });
     const excluir = within(cartao).getByRole("button", { name: 'Excluir a anotação "Limpeza da capela"' });
-    expect(corrigir.parentElement).toBe(excluir.parentElement);
-    expect(corrigir.parentElement).toHaveClass("acoes-registro");
+    expect(corrigir.closest(".acoes-registro")).toBe(excluir.closest(".acoes-registro"));
+    expect(corrigir.closest(".acoes-registro")).not.toBeNull();
     expect(within(cartao).getByRole("button", { name: "Anotar" })).toHaveClass("botao-principal");
+    // CT-B2c (S6): o Excluir avisa da Lixeira já na dica, antes do clique
+    expect(document.getElementById(excluir.getAttribute("aria-describedby") ?? "")).toHaveTextContent(/Lixeira por 30 dias/);
     await userEvent.click(excluir);
     await userEvent.click(within(within(cartao).getByRole("group", { name: /Confirmar exclusão/ })).getByRole("button", { name: "Excluir" }));
     expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "registros_turno", id: 9 });

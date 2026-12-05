@@ -84,6 +84,10 @@ export default function LimitesDoAdmin() {
         Digite o alerta e a ação de cada resultado e a data em que passam a valer. O valor antigo fica no histórico, e cada amostra é
         avaliada pelo limite que valia no dia da coleta. Enquanto não houver limite cadastrado, o resultado não fica verde nem vermelho.
       </p>
+      <p className="texto-secundario" aria-label="O que é cada campo">
+        <strong>Alerta</strong>: o resultado passa a pedir atenção. <strong>Ação</strong>: o resultado pede providência do analista.{" "}
+        <strong>Vale a partir de</strong>: a data em que o valor novo começa a valer; antes dela, continua o valor antigo.
+      </p>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}

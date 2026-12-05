@@ -515,7 +515,7 @@ export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
       <FaixasDoRecebimento aoMudar={aoMudar} />
       <section className="cartao" aria-label="Faixas de caixas por navio">
         <h2>Faixas de caixas por navio</h2>
-        <p className="texto-secundario">Cada navio tem uma faixa de caixas. O embarque novo vai direto para a próxima caixa livre da faixa do navio; faixa cheia, o app avisa. Uma faixa não pode pegar caixas de outro navio nem do recebimento (veja "Caixas do recebimento", acima).</p>
+        <p className="texto-secundario"><strong>Faixa</strong> é o intervalo de caixas (da primeira à última) reservado para um navio. Cada navio tem uma faixa de caixas. O embarque novo vai direto para a próxima caixa livre da faixa do navio; faixa cheia, o app avisa. Uma faixa não pode pegar caixas de outro navio nem do recebimento (veja "Caixas do recebimento", acima).</p>
         <div className="tabela-rolavel">
           <table className="tabela-arquivo">
             <thead>
@@ -534,7 +534,16 @@ export function ConfigurarFaixas({ aoMudar }: { aoMudar: () => void }) {
                 </tr>
               )}
               {dados.faixas.map((f) => (
-                <tr key={f.nome}>
+                <tr
+                  key={f.nome}
+                  onKeyDown={(e) => {
+                    // S12: Enter num campo da linha salva a faixa (só se algo mudou); Esc não apaga o digitado
+                    if (e.key === "Enter" && e.target instanceof HTMLInputElement && mudou(f)) {
+                      e.preventDefault();
+                      void salvar({ nome: campoFaixa(f.nome, "nome"), de: Number(campoFaixa(f.nome, "de")), ate: Number(campoFaixa(f.nome, "ate")), nome_antigo: f.nome });
+                    }
+                  }}
+                >
                   <td>
                     <input className="nome-faixa" aria-label={`Nome da faixa ${f.nome}`} maxLength={40} value={campoFaixa(f.nome, "nome")} onChange={(e) => mudar(f, "nome", e.target.value)} />
                   </td>
