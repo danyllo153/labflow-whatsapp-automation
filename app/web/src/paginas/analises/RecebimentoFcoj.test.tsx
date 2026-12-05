@@ -123,6 +123,32 @@ describe("Recebimento FCOJ como app (Fase E, E2)", () => {
     expect(enviado).toMatchObject({ load: "98701", item: "99902", fabrica: "AQA", lotes: "1-3", compostas: "(1-3)", previa: false });
   });
 
+  it("S3: o lote registrado aparece em \"Recebido hoje\", embaixo do formulário, sem trocar de aba", async () => {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    let gravou = false;
+    abrir("/analises/recebimento-fcoj?aba=registrar", {
+      "GET /analises/recebimento-fcoj/resultados?busca=&fabrica=&dias=1": () => ({
+        status: 200,
+        corpo: { total: gravou ? 1 : 0, lotes: gravou ? [{ id: 1, load: "98701", item: "99902", fabrica: "AQA", lote: 1, recebido_em: hoje, situacao: "No prazo" }] : [] },
+      }),
+      "POST /analises/recebimento-fcoj/registrar": (corpo) => {
+        if (!corpo.previa) gravou = true;
+        return { status: 200, corpo: { ok: true, previa: corpo.previa, texto: "Load 98701 novo.", gravados: corpo.previa ? 0 : 1, alarmes: 0, compostas: "(1)" } };
+      },
+    });
+    const lista = await screen.findByRole("region", { name: "Recebido hoje" });
+    expect(await within(lista).findByText("Nada registrado hoje ainda.")).toBeInTheDocument();
+    const form = await screen.findByRole("form", { name: "Registrar recebimento" });
+    await userEvent.type(within(form).getByLabelText("Load"), "98701");
+    await userEvent.type(within(form).getByLabelText("Item"), "99902");
+    await userEvent.selectOptions(within(form).getByLabelText("Fábrica"), "AQA");
+    await userEvent.type(within(form).getByLabelText("Lotes"), "1");
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Salvar" }));
+    expect(await within(lista).findByText("98701")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Registrar recebimento" })).toBeInTheDocument();
+  });
+
   it("Caixa: campo ao lado de Compostas, vai no registro e a prévia mostra o arquivamento", async () => {
     const api = abrir("/analises/recebimento-fcoj?aba=registrar", {
       "POST /analises/recebimento-fcoj/registrar": (corpo) => ({

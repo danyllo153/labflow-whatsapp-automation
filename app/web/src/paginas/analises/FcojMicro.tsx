@@ -5,6 +5,9 @@ import { zeroParaMenorQue } from "./zeroUfc";
 import { enviarJson, lerJson } from "../../api";
 import Dica from "../../componentes/Dica";
 import { CampoData } from "../../componentes/CampoData";
+import { AvisoDeLimite, useAvisoDeLimite } from "../../componentes/AvisoDeLimite";
+import { perguntaDeLimite } from "../../limites-aviso";
+import { useBuscarLimite, type BuscarLimite } from "./limitesVigentes";
 import { formatar } from "../dados/formatos";
 import { AppDeAnalise, hojeEmSaoPaulo, SoQuemGrava } from "./comum";
 import ImportarBombas from "./ImportarBombas";
@@ -109,6 +112,8 @@ function useTanquinhos() {
 
 export default function Tanquinhos() {
   const t = useTanquinhos();
+  const buscarLimite = useBuscarLimite();
+  const [gravadas, setGravadas] = useState<number[]>([]); // coletas registradas nesta tela (ficam na lista "Lançado hoje" mesmo com outra data)
   return (
     <AppDeAnalise
       app="recebimento-fcoj"
@@ -118,7 +123,7 @@ export default function Tanquinhos() {
       descricao="Bomba 0 a 5, com Swab opcional, C.T 48h, B.L 72h e B.L 120h, a situação pelo alerta e pela ação, e o laudo."
       abas={ABAS_TANQUINHOS}
     >
-      {(aba, irPara) => (
+      {(aba) => (
         <>
           {t.erro && (
             <p className="mensagem-erro" role="alert">
@@ -132,12 +137,15 @@ export default function Tanquinhos() {
           )}
           {aba === "registrar" && (
             <SoQuemGrava pode={!!t.lista?.pode_lancar}>
-              <Registrar aoGravar={async () => { await t.carregar(); irPara("resultados"); }} />
+              <Registrar aoGravar={async (c) => { if (c.id !== null) setGravadas((g) => [...g, c.id as number]); await t.carregar(); }} />
             </SoQuemGrava>
+          )}
+          {aba === "registrar" && t.lista?.pode_lancar && (
+            <LancadoHoje lista={t.lista} gravadas={gravadas} aoMudar={t.carregar} aoErro={t.setErro} buscarLimite={buscarLimite} />
           )}
           {aba === "resultados" && t.lista?.pode_lancar && <ImportarBombas aoMudar={t.carregar} />}
           {aba === "resultados" && t.lista?.pode_exportar && <Exportar />}
-          {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} />}
+          {aba === "resultados" && t.lista && <Resultados lista={t.lista} aoMudar={t.carregar} aoErro={t.setErro} buscarLimite={buscarLimite} />}
           {aba === "laudo" && <AbaLaudo laudo="tanquinhos-fcoj" />}
         </>
       )}
@@ -145,7 +153,7 @@ export default function Tanquinhos() {
   );
 }
 
-function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
+function Registrar({ aoGravar }: { aoGravar: (c: Coleta) => Promise<void> }) {
   const [dia, setDia] = useState(hojeEmSaoPaulo);
   const [marcadas, setMarcadas] = useState<number[]>([]);
   const [swab, setSwab] = useState<number[]>([]);
@@ -179,11 +187,11 @@ function Registrar({ aoGravar }: { aoGravar: () => Promise<void> }) {
     setEnviando(true);
     setErro("");
     try {
-      await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(false));
+      const gravada = await enviarJson<Coleta>("/fcoj-micro/tanquinhos", corpo(false));
       setMarcadas([]);
       setSwab([]);
       setPrevia(null);
-      await aoGravar();
+      await aoGravar(gravada);
     } catch (x) {
       setErro(x instanceof Error ? x.message : "Não foi possível registrar.");
     } finally {
@@ -274,7 +282,25 @@ function Exportar() {
   );
 }
 
-function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => Promise<void>; aoErro: (m: string) => void }) {
+/** S3 (piloto): o que foi lançado hoje (e o que se acabou de registrar) aparece embaixo do formulário, sem trocar de aba. */
+function LancadoHoje({ lista, gravadas, ...resto }: { lista: Lista; gravadas: number[]; aoMudar: () => Promise<void>; aoErro: (m: string) => void; buscarLimite: BuscarLimite }) {
+  const hoje = hojeEmSaoPaulo();
+  const coletas = lista.coletas.filter((c) => c.coletado_em === hoje || (c.id !== null && gravadas.includes(c.id)));
+  return (
+    <section aria-label="Lançado hoje">
+      <h2>Lançado hoje</h2>
+      {coletas.length === 0 ? (
+        <div className="cartao">
+          <p className="texto-secundario">Nada lançado hoje ainda.</p>
+        </div>
+      ) : (
+        <Resultados lista={{ ...lista, coletas }} {...resto} />
+      )}
+    </section>
+  );
+}
+
+function Resultados({ lista, aoMudar, aoErro, buscarLimite }: { lista: Lista; aoMudar: () => Promise<void>; aoErro: (m: string) => void; buscarLimite: BuscarLimite }) {
   if (lista.coletas.length === 0) {
     return (
       <div className="cartao">
@@ -314,7 +340,7 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
                         {b[x.campo] !== null ? (
                           <span className={classeDoValorMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
                         ) : lista.pode_lancar && b.id !== null ? (
-                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} swab={b.swab} aoSalvar={aoMudar} aoErro={aoErro} />
+                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} swab={b.swab} dia={c.coletado_em} buscarLimite={buscarLimite} aoSalvar={aoMudar} aoErro={aoErro} />
                         ) : (
                           "—"
                         )}
@@ -336,11 +362,13 @@ function Resultados({ lista, aoMudar, aoErro }: { lista: Lista; aoMudar: () => P
 
 /** O resultado que ainda não foi lido: digita e salva só o que estava vazio. */
 function Completar({
-  id, campo, rotulo, nome, swab, aoSalvar, aoErro,
+  id, campo, rotulo, nome, swab, dia, buscarLimite, aoSalvar, aoErro,
 }: {
-  id: number; swab: boolean; campo: Campo; rotulo: string; nome: string; aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
+  id: number; swab: boolean; campo: Campo; rotulo: string; nome: string; dia: string; buscarLimite: BuscarLimite;
+  aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
 }) {
   const [valor, setValor] = useState("");
+  const aviso = useAvisoDeLimite();
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     const n = resultadoMicro(valor);
@@ -348,6 +376,11 @@ function Completar({
       aoErro("Use só números (ex.: 12, 12,5, <10 ou >300), sem sinal de menos.");
       return;
     }
+    // S5: acima do alerta ou da ação do limite vigente, só pergunta (não bloqueia); sem limite cadastrado, grava direto
+    const limite = await buscarLimite(dia, swab, campo === "ct48" ? "ct" : "bl");
+    aviso.pedir(perguntaDeLimite(rotulo, n, limite, swab ? "limite" : "ação"), () => gravar(n));
+  }
+  async function gravar(n: string) {
     try {
       await enviarJson(`/fcoj-micro/tanquinhos/bombas/${id}`, { [campo]: n }, "PUT");
       aoErro("");
@@ -362,6 +395,7 @@ function Completar({
       <button type="submit" className="botao-secundario">
         Salvar
       </button>
+      <AvisoDeLimite aviso={aviso} />
     </form>
   );
 }
