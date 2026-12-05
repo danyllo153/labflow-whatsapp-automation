@@ -322,7 +322,7 @@ describe("Página do navio (N07)", () => {
     const quadro = screen.getByRole("region", { name: "TT da revisão" });
     expect(quadro).toHaveTextContent("TT 36 (prévia, 04/01/2027) enche 2P, 2S");
     expect(quadro).toHaveTextContent("Faltando: TT 11 (9C)");
-    expect(screen.getAllByRole("tab").map((a) => a.textContent)).toEqual(["Amostras", "Revisões", "Histórico", "Planta", "Anexos"]);
+    expect(screen.getAllByRole("tab").map((a) => a.textContent)).toEqual(["Amostras", "Revisões", "Histórico", "Planta", "Anexos", "Previsão de análise"]);
   });
 
   it("aba Revisões: atual e antiga, e a nova revisão mostra entra, sai e muda antes de confirmar", async () => {
