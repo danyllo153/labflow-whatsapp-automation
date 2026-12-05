@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useId, useState } from "react";
+import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 /**
@@ -18,6 +18,24 @@ export default function Dica({ texto, children }: Props) {
   const [foco, setFoco] = useState(false);
   const [fechadaPorEsc, setFechadaPorEsc] = useState(false);
   const aberta = (mouse || foco) && !fechadaPorEsc;
+  const balao = useRef<HTMLSpanElement>(null);
+
+  // Botão perto da borda: empurra a dica para dentro da janela (antes ela saía cortada à direita) e, se faltar
+  // espaço em cima, mostra embaixo.
+  useLayoutEffect(() => {
+    const el = balao.current;
+    if (!el) return;
+    el.style.removeProperty("--dica-desloca");
+    el.classList.remove("dica-abaixo");
+    if (!aberta) return;
+    const margem = 8;
+    const r = el.getBoundingClientRect();
+    let desloca = 0;
+    if (r.right > window.innerWidth - margem) desloca = window.innerWidth - margem - r.right;
+    else if (r.left < margem) desloca = margem - r.left;
+    if (desloca) el.style.setProperty("--dica-desloca", `${Math.round(desloca)}px`);
+    if (r.top < margem) el.classList.add("dica-abaixo");
+  }, [aberta]);
 
   useEffect(() => {
     if (!aberta) return;
@@ -46,7 +64,7 @@ export default function Dica({ texto, children }: Props) {
       onBlur={() => setFoco(false)}
     >
       {cloneElement(children, { "aria-describedby": id })}
-      <span id={id} role="tooltip" className="dica-balao" hidden={!aberta}>
+      <span ref={balao} id={id} role="tooltip" className="dica-balao" hidden={!aberta}>
         {texto}
       </span>
     </span>

@@ -333,7 +333,7 @@
   position: absolute;
   left: 50%;
   bottom: calc(100% + 8px);
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--dica-desloca, 0px)));
   z-index: 50;
   max-width: 260px;
   width: max-content;
@@ -348,6 +348,11 @@
   text-align: left;
   white-space: normal;
   pointer-events: none;
+}
+
+.dica-balao.dica-abaixo {
+  bottom: auto;
+  top: calc(100% + 8px);
 }
 
 :root[data-tema="escuro"] .dica-balao {
