@@ -23,12 +23,32 @@ interface Achado {
 }
 
 const ESPERA_MS = 250; // espera parar de digitar antes de perguntar à API
+export const CHAVE_ULTIMA_BUSCA = "labflow.ultima_busca"; // S9: só o texto, só neste PC (localStorage); nunca vai ao servidor
+
+function lerUltima(): string {
+  try {
+    return (window.localStorage.getItem(CHAVE_ULTIMA_BUSCA) ?? "").slice(0, 40);
+  } catch {
+    return "";
+  }
+}
+
+function guardarUltima(texto: string) {
+  try {
+    if (texto) window.localStorage.setItem(CHAVE_ULTIMA_BUSCA, texto.slice(0, 40));
+    else window.localStorage.removeItem(CHAVE_ULTIMA_BUSCA);
+  } catch {
+    /* navegador sem armazenamento: a busca funciona do mesmo jeito, só não lembra */
+  }
+}
 
 export default function BuscaRapida() {
   const navegar = useNavigate();
   const { pessoa } = useSessao();
   const [texto, setTexto] = useState("");
   const [rastreio, setRastreio] = useState<Achado[]>([]);
+  const [ultima, setUltima] = useState(lerUltima);
+  const [foco, setFoco] = useState(false);
   const coletor = pessoa?.cargo === "Coletor";
   const podeRastrear = !coletor && !!pessoa?.pode.includes("ver_paginas");
 
@@ -57,6 +77,11 @@ export default function BuscaRapida() {
   }, [texto, podeRastrear]);
 
   function abrir(caminho: string) {
+    const t = texto.trim();
+    if (t.length >= 2) {
+      guardarUltima(t);
+      setUltima(t.slice(0, 40));
+    }
     setTexto("");
     setRastreio([]);
     navegar(caminho);
@@ -68,9 +93,21 @@ export default function BuscaRapida() {
     if (primeiro) abrir(primeiro);
   }
 
-  const aberto = achados.length > 0 || rastreio.length > 0;
+  function limparUltima() {
+    guardarUltima("");
+    setUltima("");
+  }
+
+  const mostrarUltima = foco && !texto.trim() && !!ultima;
+  const aberto = achados.length > 0 || rastreio.length > 0 || mostrarUltima;
   return (
-    <form className="busca-rapida" role="search" onSubmit={enviar}>
+    <form
+      className="busca-rapida"
+      role="search"
+      onSubmit={enviar}
+      onFocus={() => setFoco(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFoco(false)}
+    >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
@@ -86,6 +123,24 @@ export default function BuscaRapida() {
       />
       {aberto && (
         <div className="busca-rapida-sugestoes">
+          {mostrarUltima && (
+            <>
+              <p className="busca-rapida-grupo">Última busca neste PC</p>
+              <ul aria-label="Última busca">
+                <li>
+                  <button type="button" onClick={() => setTexto(ultima)}>
+                    <strong>{ultima}</strong>
+                    <span>Buscar de novo</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={limparUltima}>
+                    <span>Limpar a última busca</span>
+                  </button>
+                </li>
+              </ul>
+            </>
+          )}
           {rastreio.length > 0 && (
             <>
               <p className="busca-rapida-grupo">Rastreio</p>

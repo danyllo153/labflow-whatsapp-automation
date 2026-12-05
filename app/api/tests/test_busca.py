@@ -91,3 +91,47 @@ def test_sem_nada_parecido_vem_vazio(cliente, logado):
 def test_coletor_nao_rastreia(cliente, logado):
     logado("Coletor")
     assert cliente.get("/busca", params={"q": "90"}).status_code == 403
+
+
+def _navio_cadastrado(conexao, nome="O.ALFA", viagem="7", destino="PORTO TESTE", apelido="ALFINHA"):
+    nid = conexao.execute("INSERT INTO app.navios_nossos (nome) VALUES (%s) RETURNING id", (nome,)).fetchone()[0]
+    conexao.execute("INSERT INTO app.navio_viagens (navio_id, viagem, destino) VALUES (%s, %s, %s)", (nid, viagem, destino))
+    if apelido:
+        conexao.execute("INSERT INTO public.navio_apelidos (apelido, nome) VALUES (%s, %s)", (apelido, nome))
+
+
+def test_acha_navio_por_apelido_e_por_destino(cliente, logado, conexao):
+    logado()
+    _navio_cadastrado(conexao)
+    for q in ("alfinha", "porto test", "o.alfa"):
+        achados = cliente.get("/busca", params={"q": q}).json()
+        navio = next(a for a in achados if a["tipo"] == "Navio" and a["titulo"] == "O.ALFA 7")
+        assert navio["caminho"] == "/paginas/navios/O.ALFA 7"
+    assert "PORTO TESTE" in next(a for a in cliente.get("/busca", params={"q": "porto"}).json() if a["titulo"] == "O.ALFA 7")["detalhe"]
+
+
+def test_curinga_e_injecao_viram_texto(cliente, logado, conexao):
+    logado()
+    _navio_cadastrado(conexao)
+    antes = _um(conexao, "SELECT count(*) FROM app.navios_nossos")
+    # "%" e "_" sozinhos não casam com tudo: são só texto
+    for q in ("%", "_", "%%", "O._LFA"):
+        assert [a for a in cliente.get("/busca", params={"q": q}).json() if a["tipo"] == "Navio"] == []
+    resposta = cliente.get("/busca", params={"q": "'; DROP TABLE app.navios_nossos; --"})
+    assert resposta.status_code == 200 and resposta.json() == []
+    assert _um(conexao, "SELECT count(*) FROM app.navios_nossos") == antes
+
+
+def test_busca_de_navio_tem_limite_de_resultados(cliente, logado, conexao):
+    logado()
+    nid = conexao.execute("INSERT INTO app.navios_nossos (nome) VALUES ('O.LIMITE') RETURNING id").fetchone()[0]
+    for v in range(1, 13):
+        conexao.execute("INSERT INTO app.navio_viagens (navio_id, viagem, destino) VALUES (%s, %s, 'PORTO LIMITE')", (nid, str(v)))
+    achados = [a for a in cliente.get("/busca", params={"q": "porto limite"}).json() if a["tipo"] == "Navio"]
+    assert len(achados) == 6
+
+
+def test_coletor_nao_busca_navio_por_destino(cliente, logado, conexao):
+    logado("Coletor")
+    _navio_cadastrado(conexao)
+    assert cliente.get("/busca", params={"q": "porto"}).status_code == 403
