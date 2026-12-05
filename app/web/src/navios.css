@@ -108,3 +108,8 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 .destino-colorido .amostra-cor { margin: 0 4px 0 0; }
 
 .bloco-revisao { margin: 0 0 16px; }
+
+/* Nossos navios: navio desativado apaga só o nome e a etiqueta (os botões ficam normais); confirmação de excluir com cara de alerta */
+.navio-desativado { opacity: 0.6; }
+.aviso-exclusao { background: var(--aviso-fundo, var(--laranja-suave)); color: var(--texto); border: 1px solid var(--nao-ok); border-left: 4px solid var(--nao-ok); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.aviso-exclusao p { margin: 0 0 8px; font-weight: 600; }

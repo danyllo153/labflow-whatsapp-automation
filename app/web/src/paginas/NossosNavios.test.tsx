@@ -103,6 +103,34 @@ describe("Navios › Nossos navios (N03)", () => {
     expect(within(form).getByRole("alert")).toHaveTextContent("O nome do navio não leva a viagem: escolha o navio da lista e digite a viagem no campo Viagem.");
     await userEvent.click(within(form).getByRole("button", { name: "Cadastrar navio" }));
     expect(api.chamadas.some((c) => c.rota.startsWith("POST"))).toBe(false);
+    expect(screen.getAllByText(/O nome do navio não leva a viagem/)).toHaveLength(1); // só abaixo do campo, não repete no topo
+  });
+
+  it("confirmação omite o que é zero e abrir Excluir navio fecha o Excluir revisão do mesmo cartão", async () => {
+    abrir([navio()], {
+      "GET /navios/1/exclusao": () => ({ status: 200, corpo: { viagens: 2, revisoes: 0, amostras_previstas: 0, registrado: {}, pode_excluir: true, motivo: null } }),
+      "GET /navios/viagens?navio_id=1": () => ({ status: 200, corpo: [{ id: 7, viagem: "999" }] }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir revisão" }));
+    expect(await screen.findByLabelText("Viagem")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Excluir navio NAVIO EXEMPLO" }));
+    const aviso = await screen.findByRole("alertdialog");
+    expect(aviso).toHaveTextContent("Sai junto com 2 viagens.");
+    expect(aviso).not.toHaveTextContent("0 revisões");
+    expect(screen.queryByLabelText("Viagem")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Excluir revisão" })); // e o contrário
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("confirmação com tudo zero é só a pergunta; navio desativado apaga só o nome, não os botões", async () => {
+    abrir([navio({ ativo: false, situacao: "desativado" })], {
+      "GET /navios/1/exclusao": () => ({ status: 200, corpo: { viagens: 0, revisoes: 0, amostras_previstas: 0, registrado: {}, pode_excluir: true, motivo: null } }),
+    });
+    const cartao = await screen.findByRole("region", { name: "Navio NAVIO EXEMPLO" });
+    expect(cartao).not.toHaveClass("navio-desativado");
+    expect(within(cartao).getByRole("heading")).toHaveClass("navio-desativado");
+    await userEvent.click(within(cartao).getByRole("button", { name: "Excluir navio NAVIO EXEMPLO" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(/^Excluir o navio NAVIO EXEMPLO\? Fica 30 dias/);
   });
 
   it("Excluir navio: confirma dizendo o que vai junto e exclui", async () => {
@@ -115,7 +143,8 @@ describe("Navios › Nossos navios (N03)", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Excluir navio NAVIO EXEMPLO" }));
     const aviso = await screen.findByRole("alertdialog");
-    expect(aviso).toHaveTextContent("1 viagem e 2 revisões");
+    expect(aviso).toHaveTextContent("Sai junto com 1 viagem e 2 revisões");
+    expect(within(aviso).getByRole("button", { name: "Sim, excluir navio" })).toHaveClass("botao-perigo");
     expect(aviso).toHaveTextContent("Lixeira");
     expect(api.chamadas.some((c) => c.rota === "DELETE /navios/1")).toBe(false); // só depois do "sim"
     await userEvent.click(within(aviso).getByRole("button", { name: "Sim, excluir navio" }));

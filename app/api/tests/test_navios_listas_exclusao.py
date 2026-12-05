@@ -192,6 +192,7 @@ def test_excluir_navio_com_amostra_coletada_da_409_e_sugere_desativar(cliente, l
     r = cliente.delete(f"/navios/{nid}")
     assert r.status_code == 409
     assert "desative em vez de excluir" in r.json()["detail"] and "NAVIO TESTE A" in r.json()["detail"]
+    assert "1 amostra coletada e 1 coleta registrada:" in r.json()["detail"]  # concordância no singular
     assert cliente.get(f"/navios/{nid}/exclusao").json()["pode_excluir"] is False
     assert _um(conexao, "SELECT count(*) FROM app.navios_nossos WHERE id = %s", nid) == 1  # nada foi apagado
     assert _um(conexao, "SELECT count(*) FROM app.lixeira WHERE tipo = 'navios_nossos'") == 0

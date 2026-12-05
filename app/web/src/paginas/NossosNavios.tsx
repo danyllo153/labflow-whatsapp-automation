@@ -37,6 +37,16 @@ function etiqueta(n: Navio): string {
   return n.situacao === "desativado" ? "Desativado" : "Ativo";
 }
 
+/** "Excluir o navio X de vez? Sai junto com 2 viagens e 1 revisão (sem amostra registrada)..." — só o que não é zero. */
+function textoDaConfirmacao(nome: string, r: ResumoExclusao): string {
+  const juntos = [
+    r.viagens ? plural(r.viagens, "viagem", "viagens") : "",
+    r.revisoes ? plural(r.revisoes, "revisão", "revisões") : "",
+  ].filter(Boolean);
+  if (juntos.length === 0) return `Excluir o navio ${nome}? Fica 30 dias na Lixeira, de onde dá para restaurar.`;
+  return `Excluir o navio ${nome} de vez? Sai junto com ${juntos.join(" e ")}. Fica 30 dias na Lixeira, de onde dá para restaurar.`;
+}
+
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export default function NossosNavios() {
@@ -80,7 +90,7 @@ export default function NossosNavios() {
     evento.preventDefault();
     const nome = novo.trim();
     if (!nome) return setErro("Digite o nome do navio.");
-    if (nomeLevaViagem(nome)) return setErro(MSG_NOME_COM_VIAGEM);
+    if (nomeLevaViagem(nome)) return setErro(""); // o aviso já está abaixo do campo; não repete no topo
     if (await gravar(() => enviarJson("/navios", { nome }), `Navio ${nome.toUpperCase()} cadastrado.`)) setNovo("");
   }
 
@@ -143,8 +153,8 @@ export default function NossosNavios() {
 
       {navios && navios.length === 0 && <p className="texto-secundario">Nenhum navio cadastrado ainda.</p>}
       {navios?.map((n) => (
-        <section key={n.id} className="cartao" aria-label={`Navio ${n.nome}`} style={n.ativo ? undefined : { opacity: 0.65 }}>
-          <h2>
+        <section key={n.id} className="cartao" aria-label={`Navio ${n.nome}`}>
+          <h2 className={n.ativo ? undefined : "navio-desativado"}>
             {n.nome} <span className={`etiqueta ${n.situacao === "atracado" ? "etiqueta-ok" : n.situacao === "ativo" ? "etiqueta-no-prazo" : "etiqueta-pendente"}`}>{etiqueta(n)}</span>
           </h2>
           <p className="texto-secundario">
@@ -191,7 +201,7 @@ export default function NossosNavios() {
                 type="button"
                 className="botao botao-secundario"
                 aria-expanded={excluindoRevisao === n.id}
-                onClick={() => setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id)}
+                onClick={() => (setExcluindoNavio(null), setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id))}
               >
                 Excluir revisão
               </button>{" "}
@@ -200,22 +210,18 @@ export default function NossosNavios() {
                 className="botao botao-secundario"
                 aria-label={`Excluir navio ${n.nome}`}
                 aria-expanded={excluindoNavio?.id === n.id}
-                onClick={() => (excluindoNavio?.id === n.id ? setExcluindoNavio(null) : void pedirExclusao(n))}
+                onClick={() => (setExcluindoRevisao(null), excluindoNavio?.id === n.id ? setExcluindoNavio(null) : void pedirExclusao(n))}
               >
                 Excluir navio
               </button>
             </p>
           )}
           {excluindoNavio?.id === n.id && (
-            <div role="alertdialog" aria-label={`Confirmar exclusão de ${n.nome}`} className="aviso">
+            <div role="alertdialog" aria-label={`Confirmar exclusão de ${n.nome}`} className="aviso-exclusao">
               {excluindoNavio.resumo.pode_excluir ? (
                 <>
-                  <p>
-                    Excluir o navio {n.nome} de vez? Sai do app junto com {plural(excluindoNavio.resumo.viagens, "viagem", "viagens")} e{" "}
-                    {plural(excluindoNavio.resumo.revisoes, "revisão", "revisões")} dele (sem nenhuma amostra coletada). Fica 30 dias na
-                    Lixeira, de onde dá para restaurar.
-                  </p>
-                  <button type="button" className="botao" onClick={() => void excluirNavio(n)}>
+                  <p>{textoDaConfirmacao(n.nome, excluindoNavio.resumo)}</p>
+                  <button type="button" className="botao botao-perigo" onClick={() => void excluirNavio(n)}>
                     Sim, excluir navio
                   </button>{" "}
                   <button type="button" className="botao botao-secundario" onClick={() => setExcluindoNavio(null)}>

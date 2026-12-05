@@ -205,6 +205,17 @@ _REGISTRADOS = (
 )
 
 
+# como cada item aparece na frase do 409, com a concordância: "1 coleta registrada", "2 coletas registradas"
+_FRASES = {
+    "amostras coletadas": ("amostra coletada", "amostras coletadas"),
+    "coletas": ("coleta registrada", "coletas registradas"),
+    "embarques": ("embarque registrado", "embarques registrados"),
+    "caixas no arquivo": ("caixa no arquivo", "caixas no arquivo"),
+    "coletas de água de consumo": ("coleta de água de consumo", "coletas de água de consumo"),
+    "anexos": ("anexo registrado", "anexos registrados"),
+}
+
+
 def _resumo_exclusao(con: psycopg.Connection, nome: str, navio_id: int) -> ResumoExclusao:
     viagens, revisoes, previstas = con.execute(
         """SELECT (SELECT count(*) FROM app.navio_viagens WHERE navio_id = %(n)s),
@@ -220,8 +231,9 @@ def _resumo_exclusao(con: psycopg.Connection, nome: str, navio_id: int) -> Resum
             registrado[rotulo] = n
     motivo = None
     if registrado:
-        itens = ", ".join(f"{n} {r}" for r, n in registrado.items())
-        motivo = f"{nome} tem {itens} registrad{'o' if sum(registrado.values()) == 1 else 'os'}: desative em vez de excluir (o histórico continua abrindo)."
+        itens = [f"{n} {_FRASES[r][0] if n == 1 else _FRASES[r][1]}" for r, n in registrado.items()]
+        lista = itens[0] if len(itens) == 1 else ", ".join(itens[:-1]) + " e " + itens[-1]
+        motivo = f"{nome} tem {lista}: desative em vez de excluir (o histórico continua abrindo)."
     return ResumoExclusao(
         viagens=viagens, revisoes=revisoes, amostras_previstas=previstas, registrado=registrado, pode_excluir=not registrado, motivo=motivo
     )
