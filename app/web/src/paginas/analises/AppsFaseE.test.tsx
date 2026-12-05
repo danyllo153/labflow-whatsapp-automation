@@ -589,12 +589,12 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     const drop = { drop_id: 5, drop: "D10", origem: "Terra", tanque: "44", navio: null, data_coleta: "2026-10-14", prevista: "2026-10-24", situacao: "Vence hoje" };
     const { posts } = abrir("/analises/drops", {
       "GET /analises/drops": () => ({ status: 200, corpo: { pendentes: [drop], desvios: [] } }),
-      "POST /analises/drops/concluir": (c) => gravacao("1 drop: tanque 44 D10.", c.previa),
+      "POST /analises/concluir-lote": (c) => gravacao("1 drop: tanque 44 D10.", c.previa),
     });
     expect(await screen.findByRole("checkbox", { name: /tanque 44 · D10/ })).toBeChecked(); // a lista vem toda marcada
     await userEvent.click(screen.getByRole("button", { name: "Concluir (1)" }));
     await userEvent.click(await screen.findByRole("button", { name: "Salvar" }));
-    expect(posts("POST /analises/drops/concluir")).toEqual([{ ids: [5], previa: true }, { ids: [5], previa: false }]);
+    expect(posts("POST /analises/concluir-lote")).toEqual([{ tipo: "drops", ids: [5], previa: true }, { tipo: "drops", ids: [5], previa: false }]);
   });
 
   it("Desvios: abre o desvio de uma leitura não ok só depois do Confirmar", async () => {
