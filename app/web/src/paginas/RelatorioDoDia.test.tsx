@@ -151,6 +151,35 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
   });
 });
 
+describe("Leituras: todo ?aba= antigo abre a mesma aba (CT-B1)", () => {
+  const CASOS: Array<[string, string, string]> = [
+    ["dia", "Dia", "Relatório do dia"], ["recebimento", "Recebimento", "Recebimento concentrado"], ["embarque", "Navios", "Embarque FCOJ"],
+    ["recebimento-nfc", "Recebimento", "Recebimento NFC"], ["tanques-terra", "Tanques", "Tanques terra"], ["tanques-navio", "Navios", "Tanques navio"],
+    ["drops", "Tanques", "Drops"], ["agua-processo", "Dia", "Água do processo"], ["cip-linha", "Dia", "CIP linha de embarque"], ["cip-baia", "Dia", "CIP baia"],
+    ["tab", "Dia", "TAB"], ["coliformes", "Dia", "Coliformes"], ["agua-consumo", "Dia", "Água de consumo"],
+  ];
+  it.each(CASOS)("?aba=%s abre o grupo %s na aba %s", async (aba, grupo, rotulo) => {
+    servidorFalso({
+      "GET /me": () => ({ status: 200, corpo: ANA }),
+      "GET /relatorio-do-dia": () => ({ status: 200, corpo: REL }),
+      "GET /leituras/pendentes": () => ({ status: 200, corpo: { leituras: [], analises: [] } }),
+    });
+    render(
+      <MemoryRouter initialEntries={[`/leituras?aba=${aba}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ProvedorDeSessao>
+          <App />
+        </ProvedorDeSessao>
+      </MemoryRouter>,
+    );
+    const nav = await screen.findByRole("navigation", { name: "Partes de Leituras" });
+    expect(within(nav).getByRole("button", { name: new RegExp(`^${grupo}`) })).toHaveAttribute("aria-current", "page");
+    {
+      const sub = screen.getByRole("navigation", { name: `Leituras de ${grupo}` });
+      expect(within(sub).getByRole("button", { name: new RegExp(`^${rotulo}`) })).toHaveAttribute("aria-current", "page");
+    }
+  });
+});
+
 describe("Leituras com uma aba por análise (27/10)", () => {
   it("o atalho do Turno abre a aba certa e a leitura dos drops pede Confirmar", async () => {
     const DROPS = {
@@ -229,9 +258,24 @@ describe("Leituras com uma aba por análise (27/10)", () => {
         </ProvedorDeSessao>
       </MemoryRouter>,
     );
+    // CT-B1: o número de cada aba aparece nas pílulas do grupo; o do grupo é a soma
     const nav = await screen.findByRole("navigation", { name: "Partes de Leituras" });
-    await waitFor(() => expect(within(nav).getByRole("button", { name: /^Coliformes/ })).toHaveTextContent("Coliformes3"));
-    for (const aba of abas) expect(within(nav).getByRole("button", { name: new RegExp(`^${aba}`) })).toHaveTextContent(`${aba}3`);
+    await waitFor(() => expect(within(nav).getByRole("button", { name: /^Dia/ })).toHaveTextContent("Dia18"));
+    expect(within(nav).getByRole("button", { name: /^Recebimento/ })).toHaveTextContent("Recebimento6");
+    expect(within(nav).getByRole("button", { name: /^Tanques/ })).toHaveTextContent("Tanques6");
+    expect(within(nav).getByRole("button", { name: /^Navios/ })).toHaveTextContent("Navios6");
+    const porGrupo: Record<string, string[]> = {
+      Dia: ["Água de consumo", "Água do processo", "CIP linha de embarque", "CIP baia", "TAB", "Coliformes"],
+      Recebimento: ["Recebimento concentrado", "Recebimento NFC"],
+      Tanques: ["Tanques terra", "Drops"],
+      Navios: ["Embarque FCOJ", "Tanques navio"],
+    };
+    expect(Object.values(porGrupo).flat().sort()).toEqual([...abas].sort());
+    for (const [grupo, lista] of Object.entries(porGrupo)) {
+      await userEvent.click(within(nav).getByRole("button", { name: new RegExp(`^${grupo}`) }));
+      const sub = screen.getByRole("navigation", { name: `Leituras de ${grupo}` });
+      for (const aba of lista) expect(within(sub).getByRole("button", { name: new RegExp(`^${aba}`) })).toHaveTextContent(`${aba}3`);
+    }
   });
 
   it("o endereço antigo do relatório do dia leva a Leituras", async () => {
