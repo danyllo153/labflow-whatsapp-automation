@@ -357,7 +357,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
 
   it("Embarque › Resultados: amostra com duas compostas mostra as duas", async () => {
     abrir("/leituras?aba=embarque", {
-      "GET /analises/embarque/amostras": () => ({
+      "GET /analises/embarque/amostras?so_pendentes=true": () => ({
         status: 200, corpo: [{ id: 1, embarque: "NAVIO TESTE 1 L1 F1", amostra: "A1", load: "22232", data: "2026-12-01", ct: null, bl72: null, bl120: null, composta: 11, compostas: [11, 12] }],
       }),
     });
