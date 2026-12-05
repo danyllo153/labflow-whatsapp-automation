@@ -16,6 +16,7 @@ import { FABRICAS } from "../dados/definicoes";
 import { classeDaSituacao } from "../dados/formatos";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import Instrucao from "./Instrucao";
+import RecebidosHoje from "./RecebidosHoje";
 import { Resultados as TabelasDoApp } from "./comum";
 
 const GraficoLotes = lazy(() => import("../dados/GraficoLotes"));
@@ -163,6 +164,7 @@ export default function RecebimentoFcoj() {
   const aba = ATALHOS_DO_APP.some((a) => a.aba === params.get("aba")) ? (params.get("aba") as string) : "painel";
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState("");
+  const [registros, setRegistros] = useState(0); // sobe a cada registro: a lista "Recebido hoje" recarrega
 
   const carregarPainel = useCallback(async () => {
     try {
@@ -211,7 +213,8 @@ export default function RecebimentoFcoj() {
       {aba === "painel" && (painel ? <PainelDoRecebimento painel={painel} /> : !erro && <p className="carregando">Carregando...</p>)}
       {aba === "registrar" && (
         <>
-          <Registrar pode={painel?.pode_registrar ?? false} aoGravar={() => void carregarPainel()} />
+          <Registrar pode={painel?.pode_registrar ?? false} aoGravar={() => (setRegistros((n) => n + 1), void carregarPainel())} />
+          {painel?.pode_registrar && <RecebidosHoje versao={registros} hoje={hojeEmSaoPaulo()} />}
           <details className="cartao compostas-antigas">
             <summary>Loads já recebidos com lote fora de composta</summary>
             <Compostas pode={painel?.pode_registrar ?? false} buscaInicial={params.get("busca") ?? ""} />

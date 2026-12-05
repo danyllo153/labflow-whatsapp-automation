@@ -41,6 +41,7 @@ from labflow_api.rotas_email_relatorio import roteador as roteador_email_relator
 from labflow_api.rotas_fabrica_apelidos import roteador as roteador_fabrica_apelidos
 from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
+from labflow_api.rotas_limites_vigentes import roteador as roteador_limites_vigentes
 from labflow_api.rotas_navios import roteador as roteador_navios
 from labflow_api.rotas_navios_revisao import roteador as roteador_navios_revisao
 from labflow_api.rotas_previsao_analise import roteador as roteador_previsao_analise
@@ -151,6 +152,7 @@ app.include_router(roteador_turno)
 app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)
 app.include_router(roteador_importar_bombas)  # importar o histórico das bombas (127)
 app.include_router(roteador_limites)  # Admin › Limites (124)
+app.include_router(roteador_limites_vigentes)  # limite vigente de um dia, só leitura (CT-C6)
 app.include_router(roteador_destinos)  # cadastro de Destinos dos navios (133); antes do roteador de navios
 app.include_router(roteador_navios)  # Navios › Nossos navios (130)
 app.include_router(roteador_navio_anexos)  # Navios: aba Anexos da viagem (N14, 132)
