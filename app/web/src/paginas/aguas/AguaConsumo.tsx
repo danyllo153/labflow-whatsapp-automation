@@ -5,9 +5,11 @@ import { useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/CabecalhoDaPagina";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
+import Dica from "../../componentes/Dica";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import ImportarAguaFq from "./ImportarAguaFq";
+import "../cadastros.css";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -309,7 +311,7 @@ function NovaColeta({ dados, escolha, tipo, aoGravar }: { dados: AguaDeConsumo; 
         <span className="texto-secundario">
           {marcados.length} de {opcoes.length} {opcoes.length === 1 ? "ponto" : "pontos"}
         </span>
-        <button type="submit" className="botao botao-registrar" disabled={enviando || marcados.length === 0 || (escolha === "Navio" && viagemId === null)}>
+        <button type="submit" className="botao botao-principal" disabled={enviando || marcados.length === 0 || (escolha === "Navio" && viagemId === null)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M20 6 9 17l-5-5" />
           </svg>
@@ -506,11 +508,11 @@ function LinhaDoPonto({ ponto, tipo, enviar }: { ponto: Ponto; tipo: Tipo; envia
           }
         }}
       />
+      <Dica texto={mudou ? "Salva o novo nome deste ponto" : "Sem mudança para salvar"}>
       <button
         type="button"
         className="botao-icone"
         aria-label={`Salvar o nome do ponto ${ponto.ordem}`}
-        title={mudou ? "Salvar" : "Sem mudança"}
         disabled={!mudou}
         onClick={() => void salvar()}
       >
@@ -519,6 +521,7 @@ function LinhaDoPonto({ ponto, tipo, enviar }: { ponto: Ponto; tipo: Tipo; envia
           <path d="M17 21v-8H7v8M7 3v5h8" />
         </svg>
       </button>
+      </Dica>
       {tipo === "mensal" && (
         <label className="marca-ponto" title="Ponto fixo do semanal: mede também pH e cloro e vale como a coleta semanal">
           <input
