@@ -337,43 +337,98 @@ function ListaDeLotes({ doMeio, pode, aoMudar, aoExcluir }: { doMeio: DoMeio; po
   );
 }
 
+interface PreviaImportacao {
+  total: number;
+  entram: number;
+  ja_existiam: number;
+  com_erro: number;
+  erros: { linha: number; motivo: string }[];
+}
+
 function Importar({ aoImportar }: { aoImportar: () => void }) {
   const [resultado, setResultado] = useState("");
   const [erro, setErro] = useState("");
+  const [previa, setPrevia] = useState<{ texto: string; dados: PreviaImportacao } | null>(null);
+  const [gravando, setGravando] = useState(false);
 
-  async function enviar(evento: ChangeEvent<HTMLInputElement>) {
+  // 1º passo: só lê o arquivo e pede a prévia ao servidor; nada é gravado aqui.
+  async function escolher(evento: ChangeEvent<HTMLInputElement>) {
     const arquivo = evento.target.files?.[0];
     if (!arquivo) return;
     setErro("");
     setResultado("");
+    setPrevia(null);
+    try {
+      const texto = await arquivo.text();
+      const dados = await enviarArquivo<PreviaImportacao>("/meios/importar/previa", new Blob([texto], { type: "text/csv" }));
+      setPrevia({ texto, dados });
+    } catch (e) {
+      setErro(mensagem(e, "Não foi possível ler a planilha."));
+    } finally {
+      evento.target.value = "";
+    }
+  }
+
+  // 2º passo: só depois do Confirmar o servidor grava.
+  async function confirmar() {
+    if (!previa) return;
+    setGravando(true);
+    setErro("");
     try {
       const r = await enviarArquivo<{ importados: number; ja_existiam: number; erros: string[] }>(
         "/meios/importar",
-        new Blob([await arquivo.text()], { type: "text/csv" }),
+        new Blob([previa.texto], { type: "text/csv" }),
       );
       if (r.erros.length) setErro(`Nada foi gravado: ${r.erros.join("; ")}`);
       else setResultado(`${r.importados} lote(s) importado(s), ${r.ja_existiam} já estavam cadastrados.`);
+      setPrevia(null);
       aoImportar();
     } catch (e) {
       setErro(mensagem(e, "Não foi possível importar."));
     } finally {
-      evento.target.value = "";
+      setGravando(false);
     }
   }
 
   return (
     <div className="cartao modelo-laudo" aria-label="Importar histórico">
       <h2>Importar histórico de lotes (planilha CSV)</h2>
-      <p className="texto-secundario">Uma vez só: escolha a planilha do histórico em papel. Lotes já cadastrados não se repetem.</p>
+      <p className="texto-secundario">Uma vez só: escolha a planilha do histórico em papel. Antes de gravar, você vê quantas linhas entram e quais têm erro. Lotes já cadastrados não se repetem.</p>
       {erro && (
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
       )}
       {resultado && <p role="status">{resultado}</p>}
+      {previa && (
+        <div role="region" aria-label="Prévia da importação">
+          <p role="status">
+            Vão entrar {previa.dados.entram} linha(s), {previa.dados.com_erro} com erro
+            {previa.dados.ja_existiam > 0 ? `; ${previa.dados.ja_existiam} já cadastrada(s) serão puladas` : ""}.
+          </p>
+          {previa.dados.erros.length > 0 && (
+            <>
+              <ul>
+                {previa.dados.erros.map((x) => (
+                  <li key={`${x.linha}-${x.motivo}`}>
+                    Linha {x.linha}: {x.motivo}
+                  </li>
+                ))}
+              </ul>
+              <p className="texto-secundario">Corrija a planilha e escolha de novo: com erro, nada é gravado.</p>
+            </>
+          )}
+          <button type="button" className="botao botao-principal" disabled={gravando || previa.dados.com_erro > 0 || previa.dados.entram === 0} onClick={() => void confirmar()}>
+            Confirmar importação
+          </button>{" "}
+          <button type="button" className="botao-secundario" disabled={gravando} onClick={() => setPrevia(null)}>
+            Cancelar
+          </button>
+        </div>
+      )}
       <label className="botao-secundario botao-arquivo">
         Escolher a planilha
-        <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={enviar} />
+        <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={escolher} />
       </label>
     </div>
   );

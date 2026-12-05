@@ -291,17 +291,26 @@ def _data_do_csv(texto: str) -> date:
     raise ValueError(f"data inválida: {texto}")
 
 
-@roteador.put("/importar", response_model=Importacao)
-async def importar(
-    pedido: Request, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")), con: psycopg.Connection = Depends(obter_conexao)
-) -> Importacao:
-    """Carga do histórico em papel (uma vez): CSV `meio;lote;recebido_em;conservacao;ph;observacao;em_uso`.
+class ErroLinha(BaseModel):
+    linha: int
+    motivo: str
 
-    Linhas já cadastradas (mesmo meio, lote e data) são puladas; `em_uso` = "sim" marca o lote em uso do meio.
-    """
+
+class PreviaImportacao(BaseModel):
+    total: int  # linhas de dados lidas
+    entram: int  # lotes novos que serão gravados
+    ja_existiam: int  # lotes já cadastrados (ou repetidos no próprio arquivo): são pulados
+    com_erro: int
+    erros: list[ErroLinha]
+
+
+async def _ler_csv(pedido: Request) -> tuple[list[tuple], list[ErroLinha]]:
+    """Lê e valida o CSV do histórico SEM gravar nada: devolve as linhas boas e os erros (linha e motivo)."""
     bruto = (await pedido.body()).decode("utf-8-sig", errors="replace")
     if len(bruto) > 200_000:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Arquivo grande demais.")
+    if "\x00" in bruto or bruto.startswith("PK"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Envie uma planilha em CSV (texto), não um arquivo do Excel.")
     separador = ";" if bruto.count(";") >= bruto.count(",") else ","
     linhas = [l for l in csv.reader(io.StringIO(bruto), delimiter=separador) if any(c.strip() for c in l)]
     if linhas and linhas[0] and linhas[0][0].strip().lower() == "meio":
@@ -317,7 +326,42 @@ async def importar(
                 raise ValueError("lote vazio")
             validas.append((meio, l[1].strip(), _data_do_csv(l[2]), _texto(l[3], "OK"), _texto(l[4], "OK"), _texto(l[5]) if l[5].strip() not in ("-", "") else None, l[6].strip().lower() in ("sim", "s", "x", "1")))
         except ValueError as e:
-            erros.append(f"linha {n}: {e}")
+            erros.append(ErroLinha(linha=n, motivo=str(e)))
+    return validas, erros
+
+
+@roteador.put("/importar/previa", response_model=PreviaImportacao)
+async def previa_importar(
+    pedido: Request, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")), con: psycopg.Connection = Depends(obter_conexao)
+) -> PreviaImportacao:
+    """S11: "vão entrar N linhas, M com erro (linha e motivo)". Só lê: nada é gravado antes do Confirmar (o PUT /meios/importar)."""
+    validas, erros = await _ler_csv(pedido)
+    vistas: set[tuple] = set()
+    entram = ja = 0
+    for meio, lote, recebido, *_ in validas:
+        chave = (meio, lote.strip().lower(), recebido)
+        existe = chave in vistas or con.execute(
+            "SELECT 1 FROM app.lotes_meio WHERE meio = %s AND lower(trim(lote)) = lower(trim(%s)) AND recebido_em = %s AND excluido_em IS NULL",
+            (meio, lote, recebido),
+        ).fetchone()
+        vistas.add(chave)
+        if existe:
+            ja += 1
+        else:
+            entram += 1
+    return PreviaImportacao(total=len(validas) + len(erros), entram=entram, ja_existiam=ja, com_erro=len(erros), erros=erros[:200])
+
+
+@roteador.put("/importar", response_model=Importacao)
+async def importar(
+    pedido: Request, pessoa: PessoaLogada = Depends(exigir("configurar_turnos")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Importacao:
+    """Carga do histórico em papel (uma vez): CSV `meio;lote;recebido_em;conservacao;ph;observacao;em_uso`.
+
+    Linhas já cadastradas (mesmo meio, lote e data) são puladas; `em_uso` = "sim" marca o lote em uso do meio.
+    """
+    validas, achados = await _ler_csv(pedido)
+    erros = [f"linha {e.linha}: {e.motivo}" for e in achados]
     if erros:
         return Importacao(importados=0, ja_existiam=0, erros=erros)  # nada é gravado se alguma linha estiver errada
     importados = ja = 0

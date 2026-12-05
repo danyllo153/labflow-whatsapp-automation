@@ -621,3 +621,13 @@ def test_banco_tambem_recusa_nome_de_arquivo_ruim_e_aceita_bom(cliente, logado, 
             conexao.execute(sql, (vid, i, uid, ruim))
         conexao.execute("ROLLBACK TO SAVEPOINT s")
     conexao.execute(sql, (vid, 20, uid, "z" * 255))
+
+
+def test_cartao_da_viagem_traz_a_proxima_acao_do_servidor(cliente, logado, destinos, conexao):
+    """S10: o campo `proxima_acao` vem calculado no servidor e acompanha as coletas."""
+    nid = _navio(cliente)
+    assert _pedido_criar(cliente, nid).status_code == 201
+    cartao = cliente.get("/navios/viagens").json()[0]
+    assert cartao["proxima_acao"] == f"faltam {cartao['amostras']} coletas"
+    conexao.execute("UPDATE app.navio_viagens SET situacao = 'encerrada' WHERE id = %s", (cartao["id"],))
+    assert cliente.get("/navios/viagens").json()[0]["proxima_acao"] == "Viagem encerrada"

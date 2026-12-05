@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 from labflow_api import planta_navio
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.destinos_analises import RegraDestino, analises_extras
+from labflow_api.proxima_acao_navio import proxima_acao
 from labflow_api.montagem_navio import (
     ColetaTT,
     TanqueRevisao,
@@ -1029,7 +1030,7 @@ def listar_viagens(
 ) -> list[dict]:
     """Cartões da aba Navios e seletor navio + viagem das outras telas (`so_andamento=true` = só as em andamento;
     `so_com_revisao=true` = só as que têm revisão atual: o tanque terra "Navio atracado")."""
-    return con.cursor(row_factory=dict_row).execute(
+    linhas = con.cursor(row_factory=dict_row).execute(
         f"""SELECT v.id, v.navio_id, n.nome AS navio, n.ativo AS navio_ativo, v.viagem, v.destino, v.situacao,
                    r.numero AS revisao, r.data_revisao, {_SQL_CONTAGENS}
             FROM app.navio_viagens v
@@ -1040,6 +1041,9 @@ def listar_viagens(
             ORDER BY (v.situacao = 'em andamento') DESC, v.criado_em DESC, v.id DESC""",
         (navio_id, navio_id, so_andamento, so_com_revisao),
     ).fetchall()
+    for v in linhas:  # S10: a próxima ação do cartão, calculada aqui (nunca no navegador)
+        v["proxima_acao"] = proxima_acao(v["situacao"], v["revisao"] is not None, v["amostras"], v["coletadas"], v["analisadas"])
+    return linhas
 
 
 @roteador.get("/viagens/{viagem_id}")
