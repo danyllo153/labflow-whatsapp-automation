@@ -4,7 +4,7 @@ Entradas vindas da revisao atual:
 - n = amostras FCOJ: soma, por tanque FCOJ (item diferente de 129, nao vazio), da quantidade de amostras
   (`quantidade_nao_nfc`: toneladas / 200 para cima, no maximo 5), a mesma regra que monta as amostras do navio;
 - t = tanques NFC (item 129, nao vazio).
-Formulas da planilha do laboratorio. BAT: b = amostras FCOJ com destino TAB individual; Caldo BAT = b frascos de 90 ml; Meio BAT = b placas (25 ml cada).
+Formulas da planilha do laboratorio. Agua de diluicao: 1 frasco de 90 ml por amostra FCOJ. BAT: b = amostras FCOJ com destino TAB individual; Caldo BAT = b frascos de 90 ml; Meio BAT = b placas (25 ml cada).
 """
 
 from math import ceil
@@ -65,7 +65,7 @@ def calcular_previsao(tanques: Optional[list[dict[str, Any]]]) -> dict:
             _linha("osa", "OSA", "ml", 5 * n),
             _linha("pda", "PDA", "ml", 5 * n),
             _linha("pca", "PCA", "ml", 5),
-            _linha("agua", "Água de diluição", "", n),
+            _linha("agua", "Água de diluição", "frascos", n, f"{n * 90} ml"),
             _linha("upeb", "UPEB", "frascos", _para_cima_de_cinco(n)),
             _linha("chr_es", "Chr. ES", "placas", _para_cima_de_cinco(n)),
             _caldo_bat(b),
@@ -98,7 +98,7 @@ def calcular_previsao(tanques: Optional[list[dict[str, Any]]]) -> dict:
         _linha("wort", "WORT", "ml", soma("wort")),
         _linha("wort_sp", "WORT SP", "placas", soma("wort_sp")),
         _linha("yegca", "YEGCA", "placas", soma("yegca")),
-        _linha("agua", "Água de diluição", "", soma("agua")),
+        _linha("agua", "Água de diluição", "frascos", soma("agua"), f"{soma('agua') * 90} ml"),
         _linha("upeb", "UPEB", "frascos", soma("upeb")),
         _linha("chr_es", "Chr. ES", "placas", soma("chr_es")),
         _caldo_bat(soma("caldo_bat")),

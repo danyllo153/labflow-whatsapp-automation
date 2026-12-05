@@ -151,3 +151,11 @@ def test_bat_de_cinco_amostras_tab():
     por = {x["chave"]: x for x in r["total"]}
     assert (por["caldo_bat"]["valor"], por["caldo_bat"]["detalhe"]) == (5, "450 ml")
     assert (por["meio_bat"]["valor"], por["meio_bat"]["detalhe"]) == (5, "125 ml")
+
+
+def test_agua_de_diluicao_em_frascos_de_90_ml():
+    """Água de diluição: 1 frasco de 90 ml por amostra FCOJ, no FCOJ e no total."""
+    r = calcular_previsao([tq("1C", ton=600), tq("5P", item="129")])  # 3 amostras FCOJ
+    for bloco in (r["fcoj"], r["total"]):
+        agua = next(x for x in bloco if x["chave"] == "agua")
+        assert (agua["unidade"], agua["valor"], agua["detalhe"]) == ("frascos", 3, "270 ml")
