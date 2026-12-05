@@ -242,7 +242,7 @@ export function UltimosNavios({
   );
 }
 
-type CamposNavio = { navio: string; linha: string; fase: string; viagemId: number | null };
+type CamposNavio = { navio: string; linha: string; fase: string; viagemId: number | null; navioId?: number | null };
 
 /** Botões de clicar de 1 a 9 (N09). Valor antigo fora de 1–9 continua à vista (selecionado) para o registro abrir sem quebrar. */
 function BotoesDe1a9({ rotulo, valor, mudar }: { rotulo: string; valor: string; mudar: (v: string) => void }) {
@@ -275,6 +275,8 @@ function CamposDoEmbarque({ campos, mudar }: { campos: CamposNavio; mudar: (c: P
     <div className="linha-formulario">
       <SeletorNavioViagem
         valor={campos.viagemId}
+        navioInicial={campos.navioId ?? null}
+        onNavio={(n) => mudar({ navioId: n?.id ?? null })}
         onChange={(v) => mudar({ viagemId: v?.id ?? null, navio: v ? `${v.navio} ${v.viagem}` : "" })}
       />
       {campos.navio && campos.viagemId === null && (
@@ -609,7 +611,7 @@ function semComposta(amostras: Amostra[] | null): SemComposta[] {
 }
 
 function Compostas({ aoGravar }: { aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", grupos: "" });
+  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, navioId: null as number | null, linha: "", fase: "", grupos: "" });
   const [marcas, setMarcas] = useState<Marcas>({ tab: false, coliformes: true, howard: false });
   const recentes = useLista<TestesDaComposta[]>("/analises/embarque/compostas-recentes");
   const amostras = useLista<Amostra[]>("/analises/embarque/amostras");
@@ -636,6 +638,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         if (atual === "" || atual === gruposAuto.current) {
           gruposAuto.current = r.texto;
           setCampos((c) => ({ ...c, grupos: r.texto }));
+          setAviso(""); // o "Sugeridos N grupos de 5" não vale mais: os grupos agora são de 1
         } else if (atual !== r.texto) setUmPorAmostra(r.texto);
       })
       .catch(() => undefined);
@@ -687,9 +690,12 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
                   aria-label={`Fazer as compostas de ${p.embarque}`}
                   onClick={async () => {
                     const texto = await sugerir(p.navio, p.linha, p.fase);
+                    const achada = await lerJson<{ navio_id: number | null; viagem_id: number | null }>(
+                      `/analises/embarque/viagem-do-texto?${new URLSearchParams({ navio: p.navio })}`,
+                    ).catch(() => null); // mantém o navio e a viagem escolhidos no seletor
                     const grupos = texto ?? faixas(p.numeros).split(", ").map((f) => `(${f})`).join("");
                     gruposAuto.current = grupos;
-                    mudar({ navio: p.navio, viagemId: null, linha: p.linha, fase: p.fase, grupos });
+                    mudar({ navio: p.navio, navioId: achada?.navio_id ?? null, viagemId: achada?.viagem_id ?? null, linha: p.linha, fase: p.fase, grupos });
                   }}
                 >
                   Fazer compostas
@@ -705,7 +711,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!campos.navio || !campos.linha || !campos.fase) return;
-          const { viagemId: _v, ...resto } = campos;
+          const { viagemId: _v, navioId: _n, ...resto } = campos;
           void g.ver({ ...resto, linha: Number(campos.linha), fase: Number(campos.fase), ...marcas });
         }}
       >
@@ -735,7 +741,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
             {sugestao.texto} Já vem marcado; desmarque se não for o caso.
           </p>
         )}
-        {sugestao?.tab && (
+        {sugestao?.tab && marcas.tab && (
           <p className="texto-secundario" role="status">
             TAB individual ({(sugestao.tab_destinos ?? []).join(", ")}): uma composta por amostra.
             {sugestao.tab_misto && " Esta linha e fase mistura destinos com e sem TAB individual: ficou uma composta por amostra para todas."}{" "}
@@ -743,7 +749,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
               <button
                 type="button"
                 className="botao-secundario"
-                onClick={() => (setUmPorAmostra(null), gruposAuto.current = umPorAmostra, mudar({ grupos: umPorAmostra }))}
+                onClick={() => (setUmPorAmostra(null), setAviso(""), gruposAuto.current = umPorAmostra, mudar({ grupos: umPorAmostra }))}
               >
                 Usar uma composta por amostra
               </button>

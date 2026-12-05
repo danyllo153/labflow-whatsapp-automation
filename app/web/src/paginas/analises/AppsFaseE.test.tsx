@@ -308,6 +308,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
       "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { ...SUGESTAO, tab_misto: true } }),
       "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2&por_amostra=true": () => ({ status: 200, corpo: { grupos: ["1", "2", "3"], texto: "(1)(2)(3)" } }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { grupos: ["1-2", "3"], texto: "(1-2)(3)" } }),
       "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
     });
     const form = await screen.findByRole("form", { name: "Compostas do embarque" });
@@ -316,11 +317,36 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
     await userEvent.click(within(form).getByRole("button", { name: "Linha 2" }));
     await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
-    const usar = await within(form).findByRole("button", { name: "Usar uma composta por amostra" });
+    await within(form).findByRole("button", { name: "Usar uma composta por amostra" });
     expect(within(form).getByLabelText("Compostas")).toHaveValue("(1-3)"); // o que a pessoa digitou fica
-    await userEvent.click(usar);
+    // o "Sugeridos N grupos de 5" some quando os grupos de 1 entram
+    await userEvent.click(within(form).getByRole("button", { name: "Sugerir grupos de 5" }));
+    expect(await within(form).findByText("Sugeridos 2 grupos de 5 (a última pode ter menos). Ajuste se precisar.")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Usar uma composta por amostra" }));
     expect(within(form).getByLabelText("Compostas")).toHaveValue("(1)(2)(3)");
+    expect(within(form).queryByText(/Sugeridos 2 grupos de 5/)).toBeNull();
     expect(within(form).queryByRole("button", { name: "Usar uma composta por amostra" })).toBeNull();
+    // desmarcou o TAB: a frase do TAB individual sai e os grupos de 1 não voltam
+    expect(within(form).getByText(/TAB individual \(DESTINO X\): uma composta por amostra\./)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "TAB" }));
+    expect(within(form).queryByText(/TAB individual \(DESTINO X\)/)).toBeNull();
+  });
+
+  it("Embarque › Compostas: Fazer compostas mantém o navio e a viagem escolhidos no seletor", async () => {
+    const am = (id: number, n: number) => ({ id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta: null });
+    abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [am(1, 1), am(2, 2)] }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=1&fase=1": () => ({ status: 200, corpo: { grupos: ["1-2"], texto: "(1-2)" } }),
+      "GET /analises/embarque/viagem-do-texto?navio=NAVIO+TESTE+1": () => ({ status: 200, corpo: { navio_id: 1, viagem_id: 7 } }),
+    });
+    const pendentes = await screen.findByRole("region", { name: "Amostras sem composta" });
+    await userEvent.click(await within(pendentes).findByRole("button", { name: "Fazer as compostas de NAVIO TESTE 1 L1 F1" }));
+    const form = screen.getByRole("form", { name: "Compostas do embarque" });
+    await waitFor(() => expect(within(form).getByLabelText("Navio")).toHaveValue("1"));
+    await waitFor(() => expect(within(form).getByLabelText("Viagem")).toHaveValue("7"));
   });
 
   it("Embarque › Registrar: mostra o aviso da sugestão da revisão e sem sugestão não mostra nada", async () => {

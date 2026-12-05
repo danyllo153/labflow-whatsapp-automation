@@ -46,6 +46,11 @@ export default function SeletorNavioViagem({
   const [navioId, setNavioId] = useState<number | null>(navioInicial);
   const [erro, setErro] = useState("");
 
+  // a tela que escolhe o navio por fora (ex.: "Fazer compostas") muda o navioInicial: o seletor acompanha
+  useEffect(() => {
+    if (navioInicial !== null) setNavioId(navioInicial);
+  }, [navioInicial]);
+
   useEffect(() => {
     lerJson<NavioLista[]>(`/navios?so_ativos=true${soComRevisao ? "&so_com_revisao=true" : ""}`)
       .then(setNavios)

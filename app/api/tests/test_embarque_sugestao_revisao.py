@@ -94,3 +94,10 @@ def test_compostas_sugeridas_por_amostra_uma_composta_por_amostra(cliente, logad
     # sem o parâmetro continua em grupos de 5
     r = cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1}).json()
     assert r["texto"] == "(1-5)(6-7)"
+
+
+def test_viagem_do_texto_devolve_navio_e_viagem_do_cadastro(cliente, logado, viagem, conexao):
+    r = cliente.get("/analises/embarque/viagem-do-texto", params={"navio": "NAVIO TESTE A 190"}).json()
+    assert r["viagem_id"] == viagem
+    assert r["navio_id"] == conexao.execute("SELECT navio_id FROM app.navio_viagens WHERE id = %s", (viagem,)).fetchone()[0]
+    assert cliente.get("/analises/embarque/viagem-do-texto", params={"navio": "NAVIO DESCONHECIDO 1"}).json() == {"navio_id": None, "viagem_id": None}

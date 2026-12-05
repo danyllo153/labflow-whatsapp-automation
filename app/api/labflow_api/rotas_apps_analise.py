@@ -620,6 +620,24 @@ def _numero_da_linha(linha: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+class ViagemDoTexto(BaseModel):
+    navio_id: int | None = None
+    viagem_id: int | None = None
+
+
+@roteador.get("/embarque/viagem-do-texto", response_model=ViagemDoTexto)
+def viagem_do_texto(
+    navio: str = Query(max_length=60),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> ViagemDoTexto:
+    """"NAVIO TESTE 190" (como o embarque guarda) -> o navio e a viagem do cadastro novo, para a tela manter o seletor escolhido."""
+    vid = _viagem_do_texto(con, navio)
+    if vid is None:
+        return ViagemDoTexto()
+    return ViagemDoTexto(navio_id=con.execute("SELECT navio_id FROM app.navio_viagens WHERE id = %s", (vid,)).fetchone()[0], viagem_id=vid)
+
+
 @roteador.get("/embarque/sugestao-analises", response_model=SugestaoDaRevisao)
 def sugestao_analises_do_embarque(
     navio: str = Query(max_length=60),
