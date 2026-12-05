@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type React
 import { useSearchParams } from "react-router-dom";
 
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import Dica from "../../componentes/Dica";
 import NavioQueVaiEmbarcar, { viagemSemRevisaoValida, type NavioQueVaiEmbarcarValor } from "../../componentes/NavioQueVaiEmbarcar";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { useSessao } from "../../sessao";
@@ -17,6 +18,7 @@ import {
   PreviaDaGravacao,
   RegistradoNoTopo,
   Resultados,
+  semApagarComEsc,
   SoQuemGrava,
   useGravacao,
   useLista,
@@ -202,7 +204,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
       <h2>Leituras para fazer</h2>
       <p className="texto-secundario">
         Marque as leituras e use <strong>&lt;1 em todas</strong>, ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em{" "}
-        <strong>Ler as placas</strong>. Nada é gravado antes do Confirmar.
+        <strong>Lançar resultado</strong>. Nada é gravado antes do Confirmar.
       </p>
       {grupos.map(([grupo, itens]) => (
         <section key={grupo} className="grupo-leituras" aria-label={grupo}>
@@ -237,6 +239,10 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                     placeholder={MENOR_QUE_1}
                     value={placas[l.chave] ?? ""}
                     onChange={(e) => setPlacas({ ...placas, [l.chave]: e.target.value })}
+                    onKeyDown={(e) => {
+                      semApagarComEsc(e);
+                      if (e.key === "Enter" && !gravacao.previa && !gravacao.enviando && comPlacas.length > 0) (e.preventDefault(), void gravacao.ver({ itens: itensDe(comPlacas, (x) => placas[x.chave]) }));
+                    }}
                   />
                 )}
                 {pode && l.itens.length === 1 && (
@@ -257,14 +263,16 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
           <button type="button" className="botao botao-simples" disabled={marcadas.length === 0 || gravacao.enviando} onClick={menorQue1EmTodas}>
             &lt;1 em todas as leituras ({marcadas.length})
           </button>
-          <button
-            type="button"
-            className="botao botao-principal"
-            disabled={comPlacas.length === 0 || gravacao.enviando}
-            onClick={() => void gravacao.ver({ itens: itensDe(comPlacas, (l) => placas[l.chave]) })}
-          >
-            Ler as placas ({comPlacas.length})
-          </button>
+          <Dica texto="Mostra o que vai ser gravado; só grava depois do Confirmar">
+            <button
+              type="button"
+              className="botao botao-principal"
+              disabled={comPlacas.length === 0 || gravacao.enviando}
+              onClick={() => void gravacao.ver({ itens: itensDe(comPlacas, (l) => placas[l.chave]) })}
+            >
+              Lançar resultado ({comPlacas.length})
+            </button>
+          </Dica>
         </div>
       )}
       <PreviaDaGravacao g={gravacao} titulo="O que vai ser gravado" />
@@ -351,8 +359,10 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
       ref={formulario}
       className="cartao"
       aria-label="Registrar coleta"
+      onKeyDown={semApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
+        if (g.previa || g.enviando) return; // Enter de novo não repete o pedido nem lança em dobro
         void g.ver({ ...campos, tipo_tt: tipo, ...destino });
       }}
     >
@@ -463,8 +473,10 @@ function Analise({ origem, aoGravar }: { origem: Origem; aoGravar: () => void })
       ref={formulario}
       className="cartao"
       aria-label="Registrar análise"
+      onKeyDown={semApagarComEsc}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
+        if (g.previa || g.enviando) return; // Enter de novo não repete o pedido nem lança em dobro
         void g.ver(campos);
       }}
     >

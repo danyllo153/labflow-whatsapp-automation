@@ -36,7 +36,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "POST /analises/tanques/placas": (c) => gravacao(c.previa ? "Placas:\ntanque 44 normal CT = <1,<1,2" : "Placas:\ntanque 44 normal CT = <1,<1,2", c.previa),
     });
     await userEvent.type(await screen.findByRole("textbox", { name: "Placas de 44 Normal C.T 48h" }), "<1, <1, 2");
-    await userEvent.click(screen.getByRole("button", { name: "Ler as placas (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lançar resultado (1)" }));
     expect(await screen.findByRole("status", { name: "O que vai ser gravado" })).toHaveTextContent("tanque 44 normal CT = <1,<1,2");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(posts("POST /analises/tanques/placas")).toEqual([
@@ -618,7 +618,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "POST /analises/recebimento-nfc/lancar": (c) => gravacao("load 43777 lote 123 fresh · C.T 48h: lido 12 → 120 (10^1)", c.previa),
     });
     await userEvent.type(await screen.findByRole("textbox", { name: "C.T 48h do load 43777 lote 123 fresh" }), "12");
-    await userEvent.click(screen.getByRole("button", { name: "Revisar (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lançar resultado (1)" }));
     expect(await screen.findByText(/lido 12 → 120/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(posts("POST /analises/recebimento-nfc/lancar").map((c) => c.previa)).toEqual([true, false]);
