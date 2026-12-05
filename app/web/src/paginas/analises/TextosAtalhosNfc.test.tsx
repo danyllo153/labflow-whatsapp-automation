@@ -36,7 +36,7 @@ describe("textos e atalhos (CT-B2a)", () => {
       "GET /analises/recebimento-nfc/pendentes": () => ({ status: 200, corpo: [] }),
       "POST /analises/recebimento-nfc/registrar": (c) => gravacao("ok", c.previa),
     });
-    expect(await screen.findByRole("button", { name: /Lançar resultado/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Receber e lançar" })).toBeInTheDocument();
     const form = await screen.findByRole("form", { name: "Registrar recebimento NFC" });
     expect(within(form).getByLabelText("Load")).toHaveValue("90077");
     expect(posts("POST /analises/recebimento-nfc/registrar")).toEqual([]);

@@ -53,7 +53,7 @@ interface LinhaDeLote {
 }
 
 export const ABAS_NFC = [
-  { aba: "registrar", rotulo: "Lançar resultado" },
+  { aba: "registrar", rotulo: "Receber e lançar" },
   { aba: "tabelas", rotulo: "Resultados" },
   { aba: "laudo", rotulo: "Laudo" },
   ...ABAS_FINAIS,

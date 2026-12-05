@@ -133,7 +133,7 @@ describe("S6: o Excluir diz que vai para a Lixeira", () => {
       "GET /lixeira/previa?tipo=testes&id=5": () => ({ status: 200, corpo: { junto: [] } }),
     });
     const excluir = await screen.findByRole("button", { name: /Excluir TAB Load 98704/ });
-    expect(excluir).toHaveAttribute("title", "Vai para a Lixeira por 30 dias");
+    expect(excluir).toHaveAccessibleDescription(/Vai para a Lixeira por 30 dias/);
     await userEvent.click(excluir);
     expect(await screen.findByText(/Vai para a Lixeira e dá para restaurar por 30 dias/)).toBeInTheDocument();
   });
