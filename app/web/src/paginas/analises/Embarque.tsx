@@ -327,7 +327,6 @@ export interface SugestaoDaRevisao {
   tab: boolean;
   howard: boolean;
   tab_destinos?: string[];
-  tab_misto?: boolean;
   texto: string;
 }
 
@@ -617,35 +616,9 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
   const amostras = useLista<Amostra[]>("/analises/embarque/amostras");
   const pendentes = semComposta(amostras.dados);
   const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase);
-  // os grupos que o app preencheu sozinho (só esses podem ser trocados sem perguntar) e a sugestão de 1 por amostra que ficou esperando
-  const gruposAuto = useRef("");
-  const gruposAtuais = useRef(campos.grupos);
-  gruposAtuais.current = campos.grupos;
-  const [umPorAmostra, setUmPorAmostra] = useState<string | null>(null);
   // a revisão manda: TAB e Howard já vêm marcados quando os destinos pedem (a pessoa pode desmarcar); Coliformes segue como está
   useEffect(() => {
     if (sugestao) setMarcas((m) => ({ ...m, tab: sugestao.tab, howard: sugestao.howard }));
-    setUmPorAmostra(null);
-    if (!sugestao?.tab) return;
-    // TAB individual: o TAB é amostra por amostra, então cada amostra pendente vira uma composta sozinha (a pessoa pode mudar os grupos).
-    // Se a pessoa já digitou os grupos, não troca: oferece o botão "Usar uma composta por amostra".
-    let vivo = true;
-    const q = new URLSearchParams({ navio: campos.navio, linha: campos.linha, fase: campos.fase, por_amostra: "true" }).toString();
-    lerJson<{ texto: string }>(`/analises/embarque/compostas-sugeridas?${q}`)
-      .then((r) => {
-        if (!vivo || !r.texto) return;
-        const atual = gruposAtuais.current;
-        if (atual === "" || atual === gruposAuto.current) {
-          gruposAuto.current = r.texto;
-          setCampos((c) => ({ ...c, grupos: r.texto }));
-          setAviso(""); // o "Sugeridos N grupos de 5" não vale mais: os grupos agora são de 1
-        } else if (atual !== r.texto) setUmPorAmostra(r.texto);
-      })
-      .catch(() => undefined);
-    return () => {
-      vivo = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sugestao]);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
@@ -694,7 +667,6 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
                       `/analises/embarque/viagem-do-texto?${new URLSearchParams({ navio: p.navio })}`,
                     ).catch(() => null); // mantém o navio e a viagem escolhidos no seletor
                     const grupos = texto ?? faixas(p.numeros).split(", ").map((f) => `(${f})`).join("");
-                    gruposAuto.current = grupos;
                     mudar({ navio: p.navio, navioId: achada?.navio_id ?? null, viagemId: achada?.viagem_id ?? null, linha: p.linha, fase: p.fase, grupos });
                   }}
                 >
@@ -728,7 +700,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
             className="botao-secundario"
             onClick={async () => {
               const texto = await sugerir(campos.navio, campos.linha, campos.fase);
-              if (texto) (gruposAuto.current = texto, mudar({ grupos: texto }));
+              if (texto) mudar({ grupos: texto });
             }}
           >
             Sugerir grupos de 5
@@ -738,22 +710,8 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         <p className="texto-secundario">O que essas compostas vão fazer (ficam esperando no TAB, no Coliformes e no Howard):</p>
         {sugestao?.texto && (
           <p className="texto-secundario" role="status">
-            {sugestao.texto} Já vem marcado; desmarque se não for o caso.
-          </p>
-        )}
-        {sugestao?.tab && marcas.tab && (
-          <p className="texto-secundario" role="status">
-            TAB individual ({(sugestao.tab_destinos ?? []).join(", ")}): uma composta por amostra.
-            {sugestao.tab_misto && " Esta linha e fase mistura destinos com e sem TAB individual: ficou uma composta por amostra para todas."}{" "}
-            {umPorAmostra && (
-              <button
-                type="button"
-                className="botao-secundario"
-                onClick={() => (setUmPorAmostra(null), setAviso(""), gruposAuto.current = umPorAmostra, mudar({ grupos: umPorAmostra }))}
-              >
-                Usar uma composta por amostra
-              </button>
-            )}
+            {sugestao.texto}{" "}
+            {sugestao.tab ? "O TAB deste destino é por amostra: ajuste as compostas se precisar." : "Já vem marcado; desmarque se não for o caso."}
           </p>
         )}
         <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />

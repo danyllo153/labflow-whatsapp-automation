@@ -271,14 +271,14 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       data_revisao: null, amostras: 0, coletadas: 0, analisadas: 0 }],
   };
 
-  it("Embarque › Compostas: TAB e Howard vêm marcados pela revisão, dá para desmarcar e o pedido leva as marcas", async () => {
+  it("Embarque › Compostas: TAB e Howard vêm marcados pela revisão, dá para desmarcar; grupos seguem a sugestão de 5 e o aviso do TAB", async () => {
     const { posts } = abrir("/analises/embarque-fcoj?aba=compostas", {
       "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
       "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
       "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
       "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
-      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { ...SUGESTAO, tab_misto: true } }),
-      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2&por_amostra=true": () => ({ status: 200, corpo: { grupos: ["1", "2", "3"], texto: "(1)(2)(3)" } }),
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: SUGESTAO }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { grupos: ["1-5", "6-7"], texto: "(1-5)(6-7)" } }),
       "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
     });
     const form = await screen.findByRole("form", { name: "Compostas do embarque" });
@@ -287,49 +287,18 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Linha 2" }));
     await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
     expect(await within(form).findByText(/Sugerido pela revisão: TAB \(DESTINO X\), Howard \(DESTINO EUA\)\./)).toBeInTheDocument();
+    expect(within(form).getByText(/O TAB deste destino é por amostra: ajuste as compostas se precisar\./)).toBeInTheDocument();
     const marcas = within(form).getByRole("group", { name: "Análises das compostas novas" });
     expect(within(marcas).getByRole("button", { name: "TAB" })).toHaveAttribute("aria-pressed", "true");
     expect(within(marcas).getByRole("button", { name: "Howard" })).toHaveAttribute("aria-pressed", "true");
     expect(within(marcas).getByRole("button", { name: "Coliformes" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(form).getByLabelText("Compostas")).toHaveValue(""); // nenhum grupo é preenchido sozinho
     await userEvent.click(within(marcas).getByRole("button", { name: "Howard" })); // a pessoa desmarca
-    // TAB individual: uma composta por amostra, já preenchida, com o aviso (inclusive de destinos misturados)
-    expect(await within(form).findByDisplayValue("(1)(2)(3)")).toBeInTheDocument();
-    expect(within(form).getByText(/TAB individual \(DESTINO X\): uma composta por amostra\./)).toBeInTheDocument();
-    expect(within(form).getByText(/mistura destinos com e sem TAB individual/)).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
-    expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, grupos: "(1)(2)(3)", tab: true, coliformes: true, howard: false });
-  });
-
-  it("Embarque › Compostas: grupos já digitados ficam, e o botão aplica uma composta por amostra", async () => {
-    abrir("/analises/embarque-fcoj?aba=compostas", {
-      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
-      "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
-      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
-      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
-      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { ...SUGESTAO, tab_misto: true } }),
-      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2&por_amostra=true": () => ({ status: 200, corpo: { grupos: ["1", "2", "3"], texto: "(1)(2)(3)" } }),
-      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { grupos: ["1-2", "3"], texto: "(1-2)(3)" } }),
-      "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
-    });
-    const form = await screen.findByRole("form", { name: "Compostas do embarque" });
-    await userEvent.type(within(form).getByLabelText("Compostas"), "(1-3)");
-    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
-    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
-    await userEvent.click(within(form).getByRole("button", { name: "Linha 2" }));
-    await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
-    await within(form).findByRole("button", { name: "Usar uma composta por amostra" });
-    expect(within(form).getByLabelText("Compostas")).toHaveValue("(1-3)"); // o que a pessoa digitou fica
-    // o "Sugeridos N grupos de 5" some quando os grupos de 1 entram
     await userEvent.click(within(form).getByRole("button", { name: "Sugerir grupos de 5" }));
-    expect(await within(form).findByText("Sugeridos 2 grupos de 5 (a última pode ter menos). Ajuste se precisar.")).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "Usar uma composta por amostra" }));
-    expect(within(form).getByLabelText("Compostas")).toHaveValue("(1)(2)(3)");
-    expect(within(form).queryByText(/Sugeridos 2 grupos de 5/)).toBeNull();
-    expect(within(form).queryByRole("button", { name: "Usar uma composta por amostra" })).toBeNull();
-    // desmarcou o TAB: a frase do TAB individual sai e os grupos de 1 não voltam
-    expect(within(form).getByText(/TAB individual \(DESTINO X\): uma composta por amostra\./)).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "TAB" }));
-    expect(within(form).queryByText(/TAB individual \(DESTINO X\)/)).toBeNull();
+    expect(await within(form).findByDisplayValue("(1-5)(6-7)")).toBeInTheDocument();
+    expect(within(form).getByText("Sugeridos 2 grupos de 5 (a última pode ter menos). Ajuste se precisar.")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
+    expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, grupos: "(1-5)(6-7)", tab: true, coliformes: true, howard: false });
   });
 
   it("Embarque › Compostas: Fazer compostas mantém o navio e a viagem escolhidos no seletor", async () => {
