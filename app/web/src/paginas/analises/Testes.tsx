@@ -13,6 +13,7 @@ import {
   PerguntaDaAcao,
   PreviaDaGravacao,
   Resultados,
+  semApagarComEsc,
   SoQuemGrava,
   useAcao,
   useGravacao,
@@ -404,8 +405,13 @@ function Howard() {
   const n = Number(campos);
   const valido = campos.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 50;
   const escolhida = lista.dados?.find((c) => c.composta_id === composta);
+  const lancar = () =>
+    acao.perguntar("/analises/testes/howard", `Howard de ${escolhida?.alvo}: ${n} campos positivos de 50 = ${n * 2}%.`, {
+      composta_id: composta,
+      percentual: n * 2,
+    });
   return (
-    <div className="cartao">
+    <div className="cartao" onKeyDown={semApagarComEsc}>
       <h2>Howard</h2>
       <p className="texto-secundario">Compostas do embarque sem Howard. Diga quantos campos deram positivo dos 50 (cada um vale 2%).</p>
       {lista.dados && lista.dados.length === 0 && <p className="texto-secundario">Nenhuma composta do embarque esperando o Howard.</p>}
@@ -424,22 +430,21 @@ function Howard() {
           </label>
           <label className="campo">
             Campos positivos (de 50)
-            <input inputMode="numeric" maxLength={2} value={campos} onChange={(e) => setCampos(e.target.value.replace(/\D/g, ""))} />
+            <input
+              inputMode="numeric"
+              maxLength={2}
+              value={campos}
+              onChange={(e) => setCampos(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={(e) => {
+                semApagarComEsc(e);
+                if (e.key === "Enter" && escolhida && valido && !acao.pedido && !acao.enviando) (e.preventDefault(), lancar());
+              }}
+            />
           </label>
         </div>
       )}
-      <button
-        type="button"
-        className="botao botao-principal"
-        disabled={!escolhida || !valido}
-        onClick={() =>
-          acao.perguntar("/analises/testes/howard", `Howard de ${escolhida?.alvo}: ${n} campos positivos de 50 = ${n * 2}%.`, {
-            composta_id: composta,
-            percentual: n * 2,
-          })
-        }
-      >
-        Salvar
+      <button type="button" className="botao botao-principal" disabled={!escolhida || !valido} onClick={lancar}>
+        Lançar resultado
       </button>
       <PerguntaDaAcao a={acao} titulo="O que vai ser gravado" />
     </div>

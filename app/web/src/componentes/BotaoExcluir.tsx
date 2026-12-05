@@ -13,6 +13,9 @@ export interface Excluido {
   itens: number;
 }
 
+/** Dica do botão Excluir (S6): o aviso aparece antes mesmo do clique. */
+export const AVISO_LIXEIRA = "Vai para a Lixeira por 30 dias; dá para restaurar";
+
 interface Confirmacao {
   tipo: string;
   id: number;
@@ -93,7 +96,7 @@ export default function BotaoExcluir({ texto = "Excluir", className = "link-bota
   const [confirmando, setConfirmando] = useState(false);
   if (!confirmando) {
     return (
-      <button type="button" className={className} aria-label={`Excluir ${registro.oQue}`} onClick={() => setConfirmando(true)}>
+      <button type="button" className={className} aria-label={`Excluir ${registro.oQue}`} title={AVISO_LIXEIRA} onClick={() => setConfirmando(true)}>
         {texto}
       </button>
     );
@@ -113,7 +116,7 @@ export function useExclusaoEmLinha() {
 
 export function BotaoDaLinha({ oQue, aoClicar }: { oQue: string; aoClicar: () => void }) {
   return (
-    <button type="button" className="link-botao link-excluir" aria-label={`Excluir ${oQue}`} onClick={aoClicar}>
+    <button type="button" className="link-botao link-excluir" aria-label={`Excluir ${oQue}`} title={AVISO_LIXEIRA} onClick={aoClicar}>
       Excluir
     </button>
   );
