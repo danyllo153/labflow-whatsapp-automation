@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import Dica from "../../componentes/Dica";
 import { enviarArquivo, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { formatar } from "../dados/formatos";
@@ -126,10 +127,12 @@ export default function ImportarBombas({ aoMudar }: { aoMudar: () => void | Prom
       <div className="importar-topo">
         <h2>Importar histórico das bombas</h2>
         <div className="botoes-lado">
-          <button type="button" className="botao-icone" onClick={() => entrada.current?.click()} title="Importar a planilha mensal das bombas do laboratório">
-            Importar planilha
-          </button>
-          <button type="button" className="link-botao" aria-expanded={listaAberta} onClick={() => setListaAberta(!listaAberta)}>
+          <Dica texto="Lê a planilha mensal das bombas do laboratório e mostra o que vai entrar antes de gravar">
+            <button type="button" className="botao botao-principal" onClick={() => entrada.current?.click()}>
+              Importar planilha
+            </button>
+          </Dica>
+          <button type="button" className="botao botao-simples" aria-expanded={listaAberta} onClick={() => setListaAberta(!listaAberta)}>
             {listaAberta ? "Esconder importações feitas" : "Importações feitas"}
           </button>
         </div>

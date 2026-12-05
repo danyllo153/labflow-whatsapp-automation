@@ -1,3 +1,5 @@
+import "../../telas-fcoj-tab-coli.css";
+import BotaoIcone from "../../componentes/BotaoIcone";
 import { CampoData } from "../../componentes/CampoData";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -196,7 +198,8 @@ export default function RecebimentoFcoj() {
         {ATALHOS_DO_APP.map((a) => (
           <button key={a.aba} type="button" aria-current={aba === a.aba ? "page" : undefined} onClick={() => irPara(a.aba)}>
             {a.rotulo}
-            {a.aba === "painel" && painel && painel.atrasados > 0 && <span className="abas-contador">{painel.atrasados}</span>}
+            {/* D9: o número da aba é o MESMO do sininho (avisos em observação) */}
+            {a.aba === "painel" && painel && painel.pulados.length > 0 && <span className="abas-contador">{painel.pulados.length}</span>}
           </button>
         ))}
       </nav>
@@ -241,10 +244,9 @@ function SinoEmObservacao({ painel, aoAtualizar }: { painel: Painel; aoAtualizar
   const n = painel.pulados.length;
   return (
     <div className="sino-observacao">
-      <button
-        type="button"
-        className="botao-icone sino"
-        aria-label={`Em observação: ${n} ${n > 1 ? "avisos" : "aviso"}`}
+      <BotaoIcone
+        rotulo={`Em observação: ${n} ${n > 1 ? "avisos" : "aviso"}`}
+        className="sino"
         aria-expanded={aberto}
         onClick={() => setAberto(!aberto)}
       >
@@ -252,7 +254,7 @@ function SinoEmObservacao({ painel, aoAtualizar }: { painel: Painel; aoAtualizar
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />
         </svg>
         <span className="sino-contador">{n}</span>
-      </button>
+      </BotaoIcone>
       {aberto && (
         <div className="sino-painel aviso-pulo" role="status" aria-label="Amostras puladas">
           <h2>Em observação</h2>
@@ -465,7 +467,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
           <span aria-hidden="true">✓ </span>Registrado. {feito}
         </p>
       )}
-      <div className="linha-formulario">
+      <div className="linha-formulario linha-recebimento-igual">
         <label className="campo">
           Load
           <input required maxLength={10} inputMode="numeric" data-primeiro="" value={campos.load} onChange={mudar("load")} placeholder="ex.: 90001" />
@@ -484,7 +486,7 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
           </select>
         </label>
       </div>
-      <div className="linha-formulario linha-recebimento">
+      <div className="linha-formulario linha-recebimento linha-recebimento-igual">
         <label className="campo campo-largo">
           Lotes
           <input required maxLength={200} value={campos.lotes} onChange={mudar("lotes")} placeholder="1-14 ou 1-5, 7, 9-10" />
@@ -658,7 +660,7 @@ function Resultados({
           ))}
         </div>
         <div className="acoes-icone">
-          <button type="button" className="botao-icone" aria-pressed={comGrafico} title="Gráfico do resultado" onClick={() => setComGrafico(!comGrafico)}>
+          <button type="button" className="botao botao-simples" aria-pressed={comGrafico} onClick={() => setComGrafico(!comGrafico)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
             </svg>
