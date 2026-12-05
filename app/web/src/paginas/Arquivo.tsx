@@ -200,7 +200,7 @@ export function BarraDeLote({
       <button type="button" className="botao-secundario" onClick={aoMarcarTodas} disabled={enviando}>Marcar todas</button>
       <button type="button" className="botao-secundario" onClick={aoLimpar} disabled={enviando || n === 0}>Desmarcar</button>
       <span className="texto-secundario" role="status" aria-live="polite">{n} {n === 1 ? "selecionada" : "selecionadas"}</span>
-      <button type="button" className="botao" disabled={enviando || n === 0} onClick={() => setConfirmando(true)}>
+      <button type="button" className="botao botao-perigo" disabled={enviando || n === 0} onClick={() => setConfirmando(true)}>
         Descartar ({n}) e liberar
       </button>
       <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => (aoLimpar(), setConfirmando(false), aoLigar(false))}>
@@ -209,7 +209,7 @@ export function BarraDeLote({
       {confirmando && (
         <div className="barra-lote-confirma" role="alertdialog" aria-label="Confirmar o descarte em lote">
           <p>{n} {n === 1 ? "caixa será descartada e ficará livre" : "caixas serão descartadas e ficarão livres"}.</p>
-          <button type="button" className="botao" disabled={enviando} onClick={() => void descartar()}>Confirmar descarte</button>
+          <button type="button" className="botao botao-perigo" disabled={enviando} onClick={() => void descartar()}>Confirmar descarte</button>
           <button type="button" className="botao botao-simples" disabled={enviando} onClick={() => setConfirmando(false)}>Voltar</button>
         </div>
       )}
