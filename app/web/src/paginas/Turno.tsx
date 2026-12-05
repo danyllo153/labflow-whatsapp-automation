@@ -1,3 +1,4 @@
+import "../turno-telas.css";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
