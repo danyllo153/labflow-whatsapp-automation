@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../../api";
 import { alternarFabrica, fabricasDe } from "../dados/fabricas";
 import { useSessao } from "../../sessao";
-import { loadDoEndereco, naoApagarComEsc } from "../../atalhos";
+import { enterProximaLinha, loadDoEndereco, naoApagarComEsc } from "../../atalhos";
 import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import IconeApp from "../../componentes/IconeApp";
 import { Trilha } from "../../componentes/CabecalhoDaPagina";
@@ -794,6 +794,8 @@ function Resultados({
                         <td key={a.cod}>
                           <input
                             className="entrada-resultado"
+                            data-col={a.cod}
+                            onKeyDown={(e) => enterProximaLinha(e)}
                             aria-label={`${a.rotulo} do load ${l.load} lote ${l.lote}`}
                             maxLength={12}
                             value={valores[l.id] ?? ""}

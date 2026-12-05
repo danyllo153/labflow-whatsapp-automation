@@ -1,3 +1,4 @@
+import { enterProximaLinha, loadDoEndereco } from "../../atalhos";
 import { CampoData } from "../../componentes/CampoData";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { Fragment, useRef, useState, type FormEvent } from "react";
@@ -134,7 +135,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
   const vazia = (): LinhaDeLote => ({ lote: "", amostra: "fresh", diluicao: "0" });
   // o endereço pode trazer o load (?load=90001): só preenche o campo, nunca grava sozinho (S1/S12)
   const [params] = useSearchParams();
-  const [campos, setCampos] = useState({ load: (params.get("load") ?? "").trim().slice(0, 10), fabrica: "", data: hojeEmSaoPaulo() });
+  const [campos, setCampos] = useState({ load: loadDoEndereco(params, 10), fabrica: "", data: hojeEmSaoPaulo() });
   const [linhas, setLinhas] = useState<LinhaDeLote[]>([vazia()]);
   const formulario = useRef<HTMLFormElement>(null);
   // volta limpa para o próximo recebimento: fábrica e data ficam; load e lotes saem
@@ -273,12 +274,14 @@ function Lancar({ pendentes, pode, aoGravar }: { pendentes: Pendente[]; pode: bo
                   <td>
                     <input
                       className="entrada-resultado"
+                      data-col="resultado"
                       aria-label={`${ROTULO[p.analise]} do load ${p.load} lote ${p.lote} ${p.amostra}`}
                       maxLength={12}
                       value={valores[chave(p)] ?? ""}
                       onChange={(e) => (setValores({ ...valores, [chave(p)]: e.target.value }), g.voltar())}
                       onKeyDown={(e) => {
                         semApagarComEsc(e);
+                        if (enterProximaLinha(e)) return;
                         if (e.key === "Enter" && !g.previa && !g.enviando && preenchidos.length > 0) (e.preventDefault(), enviar());
                       }}
                       onBlur={(e) => setValores({ ...valores, [chave(p)]: zeroParaMenorQue(e.target.value, "<1") })}

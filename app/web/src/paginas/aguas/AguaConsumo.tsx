@@ -10,6 +10,7 @@ import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import ImportarAguaFq from "./ImportarAguaFq";
 import "../cadastros.css";
+import { enterProximaLinha } from "../../atalhos";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -836,6 +837,8 @@ function LeituraDaColeta({
                     {doPonto(r, coleta.tipo, c) ? (
                       <input
                         className="campo-curto"
+                        data-col={c}
+                        onKeyDown={(e) => enterProximaLinha(e)}
                         aria-label={`${rotulo} de ${r.ponto}`}
                         disabled={!pode}
                         maxLength={c === "observacao" ? 40 : 10}

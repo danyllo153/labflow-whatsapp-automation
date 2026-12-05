@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { loadDoEndereco } from "../../atalhos";
 import { enviarJson } from "../../api";
 import { CampoData } from "../../componentes/CampoData";
 import { usePessoasAtivas } from "../../componentes/QuemFez";
@@ -83,7 +84,7 @@ export default function DesvioEmAnalise() {
   const { pessoas, eu } = usePessoasAtivas();
   // S1: "?load=" preenche o Load / Batch de um desvio novo (só preenche: nada é salvo sozinho)
   const [params] = useSearchParams();
-  const loadDaUrl = (params.get("load") ?? "").trim().slice(0, 30);
+  const loadDaUrl = loadDoEndereco(params, 30);
   const [folha, setFolha] = useState<Folha>(() => (loadDaUrl ? { ...VAZIA, load_batch: loadDaUrl } : VAZIA));
   const [editando, setEditando] = useState<number | null>(null);
   const [confirmando, setConfirmando] = useState(false);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { naoApagarComEsc } from "../../atalhos";
+import { enterProximaLinha, naoApagarComEsc } from "../../atalhos";
 import { zeroParaMenorQue } from "./zeroUfc";
 import { enviarJson, lerJson } from "../../api";
 import Dica from "../../componentes/Dica";
@@ -391,7 +391,7 @@ function Completar({
   }
   return (
     <form onSubmit={salvar} onKeyDown={naoApagarComEsc} aria-label={`Completar ${rotulo} da ${nome}`} className="botoes-lado">
-      <input aria-label={`${rotulo} da ${nome}`} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={(e) => setValor(zeroParaMenorQue(e.target.value, swab ? "<1" : "<10"))} />
+      <input aria-label={`${rotulo} da ${nome}`} data-col={campo} onKeyDown={(e) => { if (enterProximaLinha(e)) e.stopPropagation(); }} className="campo-completar" inputMode="decimal" size={8} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={(e) => setValor(zeroParaMenorQue(e.target.value, swab ? "<1" : "<10"))} />
       <button type="submit" className="botao-secundario">
         Salvar
       </button>

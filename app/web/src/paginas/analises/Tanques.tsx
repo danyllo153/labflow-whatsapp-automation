@@ -1,4 +1,5 @@
 import { CampoData } from "../../componentes/CampoData";
+import { enterProximaLinha } from "../../atalhos";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -206,6 +207,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
         Marque as leituras e use <strong>&lt;1 em todas</strong>, ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em{" "}
         <strong>Lançar resultado</strong>. Nada é gravado antes do Confirmar.
       </p>
+      <div data-linhas="">
       {grupos.map(([grupo, itens]) => (
         <section key={grupo} className="grupo-leituras" aria-label={grupo}>
           <h3>
@@ -235,12 +237,14 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                 {pode && (
                   <input
                     className="entrada-resultado entrada-placas"
+                    data-col="placas"
                     aria-label={`Placas de ${l.tanque} ${l.frasco} ${l.rotulo}`}
                     placeholder={MENOR_QUE_1}
                     value={placas[l.chave] ?? ""}
                     onChange={(e) => setPlacas({ ...placas, [l.chave]: e.target.value })}
                     onKeyDown={(e) => {
                       semApagarComEsc(e);
+                      if (enterProximaLinha(e)) return;
                       if (e.key === "Enter" && !gravacao.previa && !gravacao.enviando && comPlacas.length > 0) (e.preventDefault(), void gravacao.ver({ itens: itensDe(comPlacas, (x) => placas[x.chave]) }));
                     }}
                   />
@@ -258,6 +262,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
           </ul>
         </section>
       ))}
+      </div>
       {pode && (
         <div className="botoes-lado barra-acoes-fixa">
           <button type="button" className="botao botao-simples" disabled={marcadas.length === 0 || gravacao.enviando} onClick={menorQue1EmTodas}>

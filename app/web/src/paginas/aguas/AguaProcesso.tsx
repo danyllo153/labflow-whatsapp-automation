@@ -6,6 +6,7 @@ import { enviarJson, lerJson } from "../../api";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import "../listas.css";
+import { enterProximaLinha } from "../../atalhos";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -406,11 +407,11 @@ function LinhaDaColeta({ coleta, pode, lancar = false, aoMudar, aoExcluir }: { c
                     <div key={p.chave} className="linha-formulario">
                       <label className="campo campo-hora">
                         {p.nome} C.T.
-                        <input maxLength={10} value={ct[p.chave]} onChange={(e) => setCt({ ...ct, [p.chave]: e.target.value })} />
+                        <input maxLength={10} data-col="ct" onKeyDown={(e) => enterProximaLinha(e)} value={ct[p.chave]} onChange={(e) => setCt({ ...ct, [p.chave]: e.target.value })} />
                       </label>
                       <label className="campo campo-hora">
                         {p.nome} B.L.
-                        <input maxLength={10} value={bl[p.chave]} onChange={(e) => setBl({ ...bl, [p.chave]: e.target.value })} />
+                        <input maxLength={10} data-col="bl" onKeyDown={(e) => enterProximaLinha(e)} value={bl[p.chave]} onChange={(e) => setBl({ ...bl, [p.chave]: e.target.value })} />
                       </label>
                     </div>
                   ))}

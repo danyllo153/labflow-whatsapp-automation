@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
-import { loadDoEndereco, naoApagarComEsc } from "../../atalhos";
+import { enterProximaLinha, loadDoEndereco, naoApagarComEsc } from "../../atalhos";
 import BotaoExcluir, { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 
 import { useSessao } from "../../sessao";
@@ -950,6 +950,8 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                     <td key={a.cod}>
                       <input
                         className="entrada-resultado"
+                        data-col={a.cod}
+                        onKeyDown={(e) => enterProximaLinha(e)}
                         aria-label={`${a.rotulo} de ${am.embarque} ${am.amostra}`}
                         maxLength={12}
                         value={valores[am.id] ?? ""}

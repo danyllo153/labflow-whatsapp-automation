@@ -5,6 +5,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/Cabec
 import { enviarJson, lerJson } from "../../api";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
+import { enterProximaLinha } from "../../atalhos";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 // o Chart.js só é baixado quando a aba Gráfico abre (26/10)
@@ -335,6 +336,8 @@ function LinhaDaColeta({ coleta: c, pode, lancar = false, aoMudar, aoExcluir }: 
             {pode && lancar ? (
               <input
                 className="entrada-celula"
+                data-col={campo}
+                onKeyDown={(e) => enterProximaLinha(e)}
                 maxLength={10}
                 aria-label={`${ROTULO[campo]} da ${nome} de ${dm(c.dia)}`}
                 value={valores[campo]}

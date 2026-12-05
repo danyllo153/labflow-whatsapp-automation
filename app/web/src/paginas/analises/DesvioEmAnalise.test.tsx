@@ -207,15 +207,15 @@ describe("Drops: a parte de desvios saiu e os desvios de drop estão em Desvios"
   });
 
   it("CT-B2c: ?load= preenche o Load / Batch e não salva sozinho; Enter guarda o rascunho uma vez só", async () => {
-    const chamadas = abrir(ANALISTA, "/analises/desvios?aba=analise&load=L-77");
+    const chamadas = abrir(ANALISTA, "/analises/desvios?aba=analise&load=L77");
     const form = await screen.findByRole("form", { name: "Desvio em análise" });
     const load = within(form).getByLabelText("Load / Batch");
-    expect(load).toHaveValue("L-77");
+    expect(load).toHaveValue("L77");
     expect(chamadas.some((c) => c.metodo === "POST")).toBe(false);
     await userEvent.type(within(form).getByLabelText("Local da ocorrência"), "NAVIO TESTE{Enter}");
     await screen.findByText(/Rascunho salvo/);
     const posts = chamadas.filter((c) => c.metodo === "POST" && c.url === "/paginas/desvios-analise");
     expect(posts).toHaveLength(1);
-    expect(posts[0].corpo.load_batch).toBe("L-77");
+    expect(posts[0].corpo.load_batch).toBe("L77");
   });
 });
