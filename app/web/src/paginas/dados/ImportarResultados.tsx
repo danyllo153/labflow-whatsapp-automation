@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { enviarArquivo, enviarJson, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import { formatarData } from "../../datas";
 
 /**
  * Importar resultados antigos de TAB e Coliformes (29/11): "Baixar modelo" (o app gera o .xlsx na hora) e "Importar resultados".
@@ -92,7 +93,7 @@ const NOME = { tab: "TAB", coliformes: "Coliformes", nfc: "NFC recebimento" } as
 const TIPO_BINARIO = "application/octet-stream";
 
 function dia(iso: string | null): string {
-  return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+  return iso ? formatarData(iso) : "";
 }
 
 const SEM_FABRICA = "__sem__";

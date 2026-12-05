@@ -77,7 +77,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Relatório do turno (APP-024)", () => {
   it("mostra o turno, os analistas, o que foi feito e o que está pendente", async () => {
     abrir();
-    expect(await screen.findByRole("heading", { level: 1, name: "Relatório do turno · Manhã de 22/10" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Relatório do turno · Manhã de 22/10/2026" })).toBeInTheDocument();
     expect(screen.getByText(/08:00 às 16:00 · em andamento/)).toBeInTheDocument();
     expect(screen.getByText("Bruno Lima")).toBeInTheDocument();
     expect(screen.getByText(/\(horário corrigido\)/)).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("Relatório do turno (APP-024)", () => {
     expect(screen.getByText("Limpeza da capela · Bruno Lima às 10:05")).toBeInTheDocument();
     expect(screen.getByText("Preparar PDA e plaquear · Ana Souza às 11:30")).toBeInTheDocument();
     expect(screen.getByText("Conferir a balança · Ana Souza às 08:00 · resolvida no próprio turno por Bruno Lima às 10:15")).toBeInTheDocument();
-    expect(screen.getByText(/Esterilizar Frascos · passada por Bruno Lima no turno Madrugada de 22\/10 · resolvida por Ana Souza às 09:20/)).toBeInTheDocument();
+    expect(screen.getByText(/Esterilizar Frascos · passada por Bruno Lima no turno Madrugada de 22\/10\/2026 · resolvida por Ana Souza às 09:20/)).toBeInTheDocument();
     expect(screen.getByText(/12 leituras de C.T\/B.L e 5 resultados/)).toBeInTheDocument();
     expect(screen.getByText("NFC Tank farm: 4 hoje, 2 atrasadas")).toBeInTheDocument();
   });
@@ -103,7 +103,7 @@ describe("Relatório do turno (APP-024)", () => {
   it("o adiantado aparece numa linha separada", async () => {
     abrir();
     const bloco = await screen.findByRole("group", { name: "Adiantados" });
-    expect(bloco).toHaveTextContent("Drop D5 · Tanque 41 (coleta 17/10) · prevista 25/10 · Danyllo");
+    expect(bloco).toHaveTextContent("Drop D5 · Tanque 41 (coleta 17/10) · prevista 25/10/2026 · Danyllo");
     expect(bloco).toHaveTextContent("não contam como feitos neste turno");
   });
 
@@ -143,11 +143,11 @@ describe("Relatório do turno (APP-024)", () => {
     abrir({ ...BASE, proximo: { turno_id: 2, turno: "Tarde", dia: "2026-10-22" } }, "/turno/relatorio", {
       "GET /turno/relatorio?turno_id=3&dia=2026-10-22": () => ({ status: 200, corpo: madrugada }),
     });
-    const anterior = await screen.findByRole("link", { name: "Turno anterior (Madrugada 22/10)" });
+    const anterior = await screen.findByRole("link", { name: "Turno anterior (Madrugada 22/10/2026)" });
     expect(anterior).toHaveAttribute("href", "/turno/relatorio?turno=3&dia=2026-10-22");
-    expect(screen.getByRole("link", { name: "Próximo turno (Tarde 22/10)" })).toHaveAttribute("href", "/turno/relatorio?turno=2&dia=2026-10-22");
+    expect(screen.getByRole("link", { name: "Próximo turno (Tarde 22/10/2026)" })).toHaveAttribute("href", "/turno/relatorio?turno=2&dia=2026-10-22");
     await userEvent.click(anterior);
-    expect(await screen.findByRole("heading", { level: 1, name: "Relatório do turno · Madrugada de 22/10" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Relatório do turno · Madrugada de 22/10/2026" })).toBeInTheDocument();
   });
 
   it("mostra o erro da API (turno que ainda não começou)", async () => {

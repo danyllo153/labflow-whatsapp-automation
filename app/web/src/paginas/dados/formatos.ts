@@ -1,29 +1,14 @@
 /** Como cada valor aparece na tela e na impressão. Datas sempre em America/Sao_Paulo. */
 import type { Formato } from "./definicoes";
+import { formatarData, formatarDataHora } from "../../datas";
 
 export function formatar(valor: unknown, formato: Formato = "texto"): string {
   if (valor === null || valor === undefined || valor === "") return "";
   if (formato === "data" && typeof valor === "string") {
-    if (!/^\d{4}-\d{2}-\d{2}/.test(valor)) return valor;
-    const [ano, mes, dia] = valor.slice(0, 10).split("-");
-    return `${dia}/${mes}/${ano}`;
+    return /^\d{4}-\d{2}-\d{2}/.test(valor) ? formatarData(valor.slice(0, 10)) : valor; // coluna de data pura: o dia que veio, sem fuso
   }
   if (formato === "dataHora" && typeof valor === "string") {
-    if (Number.isNaN(new Date(valor).getTime())) return valor; // valor estranho não derruba a tela
-    const partes = Object.fromEntries(
-      new Intl.DateTimeFormat("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      })
-        .formatToParts(new Date(valor))
-        .map((p) => [p.type, p.value]),
-    );
-    return `${partes.day}/${partes.month}/${partes.year} ${partes.hour}:${partes.minute}`;
+    return Number.isNaN(new Date(valor).getTime()) ? valor : formatarDataHora(valor); // valor estranho não derruba a tela
   }
   return String(valor);
 }

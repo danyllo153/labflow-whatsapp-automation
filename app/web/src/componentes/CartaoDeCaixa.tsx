@@ -1,4 +1,5 @@
 import { hojeEmSaoPaulo } from "../paginas/analises/comum";
+import { formatarData } from "../datas";
 
 /**
  * O cartão de uma caixa do arquivo de contra-amostras (29/11): um componente só para as caixas do Recebimento, do Embarque
@@ -28,7 +29,7 @@ export function diasAte(data: string, hoje: string = hojeEmSaoPaulo()): number {
   return Math.round((Date.UTC(a1, m1 - 1, d1) - Date.UTC(a2, m2 - 1, d2)) / 86_400_000);
 }
 
-const dataCurta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const dataCurta = (d: string) => formatarData(d);
 
 export type Prazo = "normal" | "perto" | "vencido";
 

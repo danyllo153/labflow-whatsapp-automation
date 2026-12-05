@@ -1,3 +1,4 @@
+import { formatarData } from "../../datas";
 /** Peças comuns das telas de águas (APP-037). */
 
 export function hojeSP(): string {
@@ -9,8 +10,7 @@ export function agoraSP(): string {
 }
 
 export function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 export function classeDaSituacao(situacao: string): string {

@@ -78,7 +78,7 @@ describe("Turno: atividades fixas do turno (APP-023; no Turno desde 26/10)", () 
     });
     const herdadas = await screen.findByRole("group", { name: "Não feitas do turno anterior" });
     expect(within(herdadas).getByRole("heading", { level: 3 })).toHaveTextContent("Não feitas do turno anterior (2)");
-    expect(herdadas).toHaveTextContent("Calibração · não feito no turno Madrugada de 22/10 (Bruno Lima)");
+    expect(herdadas).toHaveTextContent("Calibração · não feito no turno Madrugada de 22/10/2026 (Bruno Lima)");
     await userEvent.click(within(herdadas).getByRole("checkbox", { name: /Calibração/ }));
     expect(api.chamadas.find((c) => c.rota === "PUT /turno/atividades/9")?.corpo).toEqual({ feito: true });
     await vi.waitFor(() => expect(screen.queryByRole("group", { name: "Não feitas do turno anterior" })).not.toBeInTheDocument());
@@ -89,7 +89,7 @@ describe("Turno: atividades fixas do turno (APP-023; no Turno desde 26/10)", () 
       "PUT /turno/atividades/recados/feito": () => ({ status: 200, corpo: { ...BASE, recados: [] } }),
     });
     const herdadas = await screen.findByRole("group", { name: "Não feitas do turno anterior" });
-    expect(herdadas).toHaveTextContent("Refazer meio X · recado do turno Madrugada de 22/10 (Bruno Lima)");
+    expect(herdadas).toHaveTextContent("Refazer meio X · recado do turno Madrugada de 22/10/2026 (Bruno Lima)");
     await userEvent.click(within(herdadas).getByRole("checkbox", { name: /Refazer meio X/ }));
     expect(api.chamadas.find((c) => c.rota === "PUT /turno/atividades/recados/feito")?.corpo).toEqual({ texto: "Refazer meio X" });
     await vi.waitFor(() => expect(screen.queryByText(/Refazer meio X/)).not.toBeInTheDocument());
@@ -102,7 +102,7 @@ describe("Turno: atividades fixas do turno (APP-023; no Turno desde 26/10)", () 
     });
     const bloco = await screen.findByRole("group", { name: "Pendências passadas ao turno" });
     expect(within(bloco).getByRole("heading", { level: 3 })).toHaveTextContent("Pendências herdadas (1)");
-    expect(bloco).toHaveTextContent("Preparar OSA e plaquear herdada do turno Manhã de 22/10 (Ana Souza)");
+    expect(bloco).toHaveTextContent("Preparar OSA e plaquear herdada do turno Manhã de 22/10/2026 (Ana Souza)");
     expect(screen.queryByRole("group", { name: "Não feitas do turno anterior" })).not.toBeInTheDocument(); // separado das fixas não feitas
     await userEvent.click(within(bloco).getByRole("checkbox", { name: /Preparar OSA e plaquear/ }));
     expect(api.chamadas.some((c) => c.rota === "PUT /turno/pendencias/7/resolver")).toBe(true);

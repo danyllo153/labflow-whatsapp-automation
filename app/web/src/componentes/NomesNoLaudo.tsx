@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { enviarJson, lerJson } from "../api";
+import { formatarData } from "../datas";
 
 /**
  * Quem vai no laudo (086, pedido do Danyllo de 27/11): numa folha em preenchimento, escolher o nome de quem vai em cada
@@ -32,8 +33,7 @@ export interface NomesDaFolha {
 }
 
 function dataBr(dia: string): string {
-  const [ano, mes, d] = dia.split("-");
-  return `${d}/${mes}/${ano}`;
+  return formatarData(dia);
 }
 
 export default function NomesNoLaudo({ laudo, paginaId }: { laudo: string; paginaId: number }) {

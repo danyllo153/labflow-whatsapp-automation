@@ -6,6 +6,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/Cabec
 import Instrucao, { type AppComInstrucao } from "./Instrucao";
 import { PAGINAS, type DefinicaoDePagina } from "../dados/definicoes";
 import PaginaDeDados from "../dados/PaginaDeDados";
+import { formatarData } from "../../datas";
 
 /**
  * Base dos apps de análise da Fase E (APP-061): a moldura com as abas, a prévia com o Confirmar e as listas marcáveis.
@@ -35,9 +36,7 @@ export function mensagem(e: unknown, padrao: string) {
 }
 
 export function dm(data: string | null | undefined): string {
-  if (!data) return "—";
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 /** Ícone e cor da família de cada app (visual novo, APP-065): o mesmo da grade de Análises. */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { enviarArquivo, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import { formatarData } from "../../datas";
 
 /**
  * Importar o histórico de desvios da planilha do laboratório (migration 126, P22): "Importar planilha" faz uma PRÉVIA antes de gravar
@@ -67,7 +68,7 @@ const BASE = "/paginas/desvios-historico";
 const TIPO_BINARIO = "application/octet-stream";
 
 function dia(iso: string | null): string {
-  return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+  return iso ? formatarData(iso) : "";
 }
 
 export default function ImportarDesvios({ aoMudar }: { aoMudar: () => void }) {
