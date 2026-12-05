@@ -7,6 +7,22 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final21 (05/12, Microbiologia App, Lite; pacote final21)
+
+> Registrado a partir do relatório da sessão do app do LabFlow (05/12). Pacote final21 (`lite-20261205-1050-ef654bd`), migration 148 (PR #458).
+
+- [x] Tanque terra: "Navio de destino"; "Navio atracado" só com revisão ativa; "Navio que vai embarcar" com a frota inteira (PR #458)
+- [x] Nome de navio terminado em número recusado (422) (PR #458)
+- [x] Nossos navios: etiqueta, Reativar e "Excluir navio" pela Lixeira (migration 148; PR #458)
+- [x] Página do navio: aba "Previsão de análise" (PR #458)
+- [x] Embarque FCOJ: pré-marca TAB e Howard, conta por linha e fase, compostas só com a linha completa (PR #458)
+- [ ] O dono testa o final21 no lab (substitui o final20)
+- [ ] Pendência do laboratório: cadastrar os navios da frota que faltam (só o nome) e excluir os criados com a viagem no nome
+- [ ] Final22: TAB com uma composta por amostra junto com Coliformes/Howard, em grupos de 5 nas mesmas amostras. Exige migration 149 (tirar o UNIQUE de `composta_lotes.embarque_amostra_id` e ajustar `criar_compostas_embarque`, as listas "sem composta", `vw_compostas` e as visões de BI); ensaio em cópia do banco antes
+- [ ] Final22: `rotas_apps_analise.py`, ~linha 638: `.fetchone()[0]` sem checar None pode dar 500 (ressalva de segurança)
+- [ ] Final22: botão "Cadastrar navio" ainda cinza (pré-existente)
+- [ ] Final22: investigar as 2 falhas de pytest de ambiente (usuários demo viram Admin no replay da migration 117)
+
 ### Leva final20 (04/12, Microbiologia App, Lite; pacote final20)
 - [x] Viagem: o rótulo mostra só o número, sem destino (o destino é por tanque) (PR #456)
 - [x] Reabrir a viagem reativa o navio nos selects do Embarque e da Coletas de tanque navio (migration 147, PR #456)

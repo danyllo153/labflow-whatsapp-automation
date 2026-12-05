@@ -18,10 +18,15 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
 
 ### Alterado
+- **Tanque terra (05/12, PR #458):** destino "Navio de destino"; "Navio atracado" só com revisão ativa; "Navio que vai embarcar" lista a frota inteira, com o desativado marcado
+- **Cadastro de navio (05/12, PR #458):** nome terminado em número recusado (422)
 - **Resultado UFC (04/12, PR #456):** 0 em contagem vira "<10" (Recebimento FCOJ, Embarque, Tanquinhos) e "<1" (swab dos Tanquinhos); NFC segue a diluição
 - **Menu (04/12, PR #456):** Desvios vira item próprio abaixo de Navios
 
 ### Adicionado
+- **Nossos navios (05/12, PR #458, migration 148):** etiqueta Atracado, Ativo ou Desativado, Reativar e "Excluir navio" pela Lixeira (recusa se houver amostra, coleta, embarque, caixa, água ou anexo)
+- **Previsão de análise (05/12, PR #458):** aba na página do navio com meios FCOJ e NFC, água de diluição em frascos de 90 ml, UPEB e Chr. ES arredondados para cima, Caldo/Meio BAT por amostra TAB
+- **Embarque FCOJ (05/12, PR #458):** pré-marca TAB e Howard pela revisão; conta amostras esperadas × registradas por linha e fase; sugere compostas só com a linha completa, com botão "Ir para as compostas"
 - **Coleta de tanque terra e navio (04/12, PR #454, migration 145):** destino "navio que vai embarcar (sem revisão)" com navio da lista e viagem digitada, coleta ligada sozinha ao criar a revisão; coleta de tanque navio lista só os tanques com item 129 (NFC)
 - **Pendências do turno (04/12, PR #454):** "Já resolvi" para pendência passada no próprio turno, com quem e quando no relatório e no Excel
 - **Apagar folha TAB/Coliformes (04/12, PR #454, migration 146):** aviso com as amostras em caldo e "Só a folha" ou "Folha e análises" (a segunda oculta das listas; a Lixeira restaura)
