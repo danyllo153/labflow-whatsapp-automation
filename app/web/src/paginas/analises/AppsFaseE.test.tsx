@@ -277,7 +277,8 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
       "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
       "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
-      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: SUGESTAO }),
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { ...SUGESTAO, tab_misto: true } }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2&por_amostra=true": () => ({ status: 200, corpo: { grupos: ["1", "2", "3"], texto: "(1)(2)(3)" } }),
       "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
     });
     const form = await screen.findByRole("form", { name: "Compostas do embarque" });
@@ -291,9 +292,12 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(within(marcas).getByRole("button", { name: "Howard" })).toHaveAttribute("aria-pressed", "true");
     expect(within(marcas).getByRole("button", { name: "Coliformes" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(marcas).getByRole("button", { name: "Howard" })); // a pessoa desmarca
-    await userEvent.type(within(form).getByLabelText("Compostas"), "(1-3)");
+    // TAB individual: uma composta por amostra, já preenchida, com o aviso (inclusive de destinos misturados)
+    expect(await within(form).findByDisplayValue("(1)(2)(3)")).toBeInTheDocument();
+    expect(within(form).getByText(/TAB individual \(DESTINO X\): uma composta por amostra\./)).toBeInTheDocument();
+    expect(within(form).getByText(/mistura destinos com e sem TAB individual/)).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("button", { name: "Revisar" }));
-    expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, tab: true, coliformes: true, howard: false });
+    expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, grupos: "(1)(2)(3)", tab: true, coliformes: true, howard: false });
   });
 
   it("Embarque › Registrar: mostra o aviso da sugestão da revisão e sem sugestão não mostra nada", async () => {

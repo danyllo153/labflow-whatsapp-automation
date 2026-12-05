@@ -73,3 +73,24 @@ def test_sem_viagem_sem_revisao_ou_sem_tanque_nao_sugere_nada(cliente, logado, v
 
 def test_exige_login(cliente):
     assert cliente.get(URL, params={"navio": "NAVIO TESTE A 190", "linha": 2, "fase": 2}).status_code == 401
+
+
+def test_tab_misto_so_quando_a_linha_e_fase_tem_destino_com_e_sem_tab(cliente, logado, viagem):
+    # linha 2 fase 2: TAB (europa), Howard (eua) e sem regra (liso) misturados
+    r = cliente.get(URL, params={"navio": "NAVIO TESTE A 190", "linha": 2, "fase": 2}).json()
+    assert r["tab"] is True and r["tab_misto"] is True
+    # fase 3: só o destino com TAB individual
+    r = cliente.get(URL, params={"navio": "NAVIO TESTE A 190", "linha": 2, "fase": 3}).json()
+    assert r["tab"] is True and r["tab_misto"] is False
+
+
+def test_compostas_sugeridas_por_amostra_uma_composta_por_amostra(cliente, logado, conexao):
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    nav = "NAVIO TESTE 907"
+    pedido = {"navio": nav, "linha": 1, "fase": 1, "load": "98762", "item": "99903", "amostras": "1-7", "data": str(hoje)}
+    assert cliente.post("/analises/embarque/registrar", json={**pedido, "previa": False}).status_code == 200
+    r = cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1, "por_amostra": "true"}).json()
+    assert r["texto"] == "(1)(2)(3)(4)(5)(6)(7)"
+    # sem o parâmetro continua em grupos de 5
+    r = cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1}).json()
+    assert r["texto"] == "(1-5)(6-7)"

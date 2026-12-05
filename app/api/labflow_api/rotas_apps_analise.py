@@ -565,6 +565,7 @@ def compostas_sugeridas(
     navio: str = Query(max_length=40),
     linha: int = Query(ge=1, le=99),
     fase: int = Query(ge=1, le=99),
+    por_amostra: bool = False,
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> CompostasSugeridas:
@@ -580,7 +581,8 @@ def compostas_sugeridas(
             (navio.strip(), linha, fase),
         ).fetchall()
     ]
-    grupos = [[int(x) for x in g] for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros])]
+    # por_amostra (TAB individual): cada amostra pendente vira uma composta sozinha; senão, grupos de 5
+    grupos = [[int(x) for x in g] for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros], 1 if por_amostra else 5)]
     faixas = [_faixas(g) for g in grupos]
     return CompostasSugeridas(grupos=faixas, texto="".join(f"({f})" for f in faixas))
 
@@ -591,6 +593,7 @@ class SugestaoDaRevisao(BaseModel):
     howard: bool = False
     tab_destinos: list[str] = []
     howard_destinos: list[str] = []
+    tab_misto: bool = False  # alguns tanques da linha/fase pedem TAB individual e outros não
     texto: str = ""  # "Sugerido pela revisão: TAB (destino X), Howard (destino EUA)"
 
 
@@ -642,6 +645,7 @@ def sugestao_analises_do_embarque(
     tab: list[str] = []
     howard: list[str] = []
     achou = False
+    com_tab = sem_tab = 0
     for t in tanques:
         if _numero_da_linha(t["linha"]) != linha:
             continue
@@ -650,6 +654,10 @@ def sugestao_analises_do_embarque(
         if not extras:  # NFC: sem análise extra
             continue
         achou = True
+        if TAB_INDIVIDUAL in extras:
+            com_tab += 1
+        else:
+            sem_tab += 1
         if TAB_INDIVIDUAL in extras and t["destino_nome"] not in tab:
             tab.append(t["destino_nome"])
         if HOWARD in extras and t["destino_nome"] not in howard:
@@ -662,7 +670,8 @@ def sugestao_analises_do_embarque(
     if howard:
         partes.append(f"Howard ({', '.join(howard)})")
     texto = f"Sugerido pela revisão: {', '.join(partes)}." if partes else ""
-    return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard, texto=texto)
+    return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard,
+                              tab_misto=bool(com_tab and sem_tab), texto=texto)
 
 
 @roteador.post("/embarque/compostas", response_model=Gravacao)

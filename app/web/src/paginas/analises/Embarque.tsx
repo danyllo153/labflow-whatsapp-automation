@@ -324,6 +324,8 @@ export interface SugestaoDaRevisao {
   encontrada: boolean;
   tab: boolean;
   howard: boolean;
+  tab_destinos?: string[];
+  tab_misto?: boolean;
   texto: string;
 }
 
@@ -616,6 +618,17 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
   // a revisão manda: TAB e Howard já vêm marcados quando os destinos pedem (a pessoa pode desmarcar); Coliformes segue como está
   useEffect(() => {
     if (sugestao) setMarcas((m) => ({ ...m, tab: sugestao.tab, howard: sugestao.howard }));
+    if (!sugestao?.tab) return;
+    // TAB individual: o TAB é amostra por amostra, então cada amostra pendente vira uma composta sozinha (a pessoa pode mudar os grupos)
+    let vivo = true;
+    const q = new URLSearchParams({ navio: campos.navio, linha: campos.linha, fase: campos.fase, por_amostra: "true" }).toString();
+    lerJson<{ texto: string }>(`/analises/embarque/compostas-sugeridas?${q}`)
+      .then((r) => vivo && r.texto && setCampos((c) => ({ ...c, grupos: r.texto })))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sugestao]);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
@@ -704,6 +717,12 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         {sugestao?.texto && (
           <p className="texto-secundario" role="status">
             {sugestao.texto} Já vem marcado; desmarque se não for o caso.
+          </p>
+        )}
+        {sugestao?.tab && (
+          <p className="texto-secundario" role="status">
+            TAB individual ({(sugestao.tab_destinos ?? []).join(", ")}): uma composta por amostra.
+            {sugestao.tab_misto && " Esta linha e fase mistura destinos com e sem TAB individual: ficou uma composta por amostra para todas."}
           </p>
         )}
         <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />
