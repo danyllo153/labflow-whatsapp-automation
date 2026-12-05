@@ -7,6 +7,28 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final25 (05/12, Microbiologia App, Lite; pacote final25)
+
+> Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final25 (`lite-20261205-1811-f84cc46`), sem migration (PR #465, mesclado em 05/12).
+
+- [x] Sugestões S1 a S12: Leituras em 4 grupos; Recebido/Lançado hoje; concluir drops em lote até 50 (`POST /analises/concluir-lote`); aviso de limite nos Tanquinhos e Swab (`GET /fcoj-micro/limites-vigentes`); dica da Lixeira no Excluir; textos "Lançar resultado" e "Receber e lançar" no NFC; aviso de fim de turno; busca por navio, apelido e destino, com última busca; "Próxima ação" no cartão do navio; prévia da importação de lotes; Esc não apaga, Enter vale uma vez só, `?load=` preenche (PR #465)
+- [x] Enter pula para a linha de baixo nas tabelas de digitar resultado (PR #465)
+- [x] "Registrar agora" do Início retirado, a pedido do Danyllo (PR #465)
+- [ ] S10 "TAB individual da composta": precisa de tarefa de banco
+- [ ] Tela de leituras de tanque não usa o concluir em lote (decisão: precisa de resultado)
+- [ ] O dono testa o final25 no lab (substitui o final24)
+- [ ] Catálogo de telas desatualizado: Início, Leituras, Análises (drops), Tanquinhos e Swab, NFC, Navios e importação de lotes (dono: design, `TELAS.md`)
+
+### Leva final24 (05/12, Microbiologia App, Lite; pacote final24)
+
+> Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final24 (`lite-20261205-1701-512603f`), PR #464, mesclado em 05/12.
+
+- [x] Kit visual: `kit-visual.css`, Dica, BotaoIcone e `datas.ts` (PR #464)
+- [x] Dicas nos botões (PR #464)
+- [x] Correção dos desconexos D1 a D20 (PR #464)
+- [x] Melhorias V1 a V12 (PR #464)
+- [ ] O dono testa o final24 no lab (substituído pelo final25)
+
 ### Leva final23 (05/12, Microbiologia App, Lite; pacote final23)
 
 > Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final23 (`lite-20261205-1431-e464e22`), migration 149 (PR #462, mesclado em 05/12).
@@ -14,7 +36,7 @@
 - [x] TAB com uma composta por amostra junto com Coliformes e Howard, em grupos de 5 (migration 149; PR #462)
 - [x] Ressalva de segurança em `rotas_apps_analise.py` (`.fetchone()[0]` sem checar None): resolvida (PR #462)
 - [x] Falhas de pytest de ambiente: pytest completo 1462 passou, 0 falhou (PR #462)
-- [ ] O dono testa o final23 no lab (substitui o final22)
+- [ ] O dono testa o final23 no lab (substituído pelo final24 e final25)
 - [ ] Botão "Cadastrar navio" ainda cinza (pré-existente)
 - [ ] Botão Cadastrar/Salvar aparece cinza no modo escuro (pré-existente)
 - [ ] Catálogo de telas desatualizado: Navios › Destinos, página do load e Compostas (TAB individual) (dono: design)

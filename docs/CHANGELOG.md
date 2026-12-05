@@ -13,12 +13,17 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Corrigido
+- **Desconexos D1 a D20 (05/12, PR #464):** correção dos desconexos do Microbiologia App
 - **Viagem do texto (05/12, PR #462):** `viagem-do-texto` devolve 404 quando a viagem não existe, no lugar de erro de servidor (ressalva do `fetchone` resolvida)
 - **Viagem (04/12, PR #456):** o rótulo do navio mostra só o número da viagem; o destino fica por tanque
 - **Reabrir viagem (04/12, PR #456, migration 147):** reabrir a viagem reativa o navio nos selects do Embarque e das Coletas de tanque navio
 - **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
 
 ### Alterado
+- **Kit visual e dicas nos botões (05/12, PR #464):** `kit-visual.css`, componentes Dica e BotaoIcone, `datas.ts`; dicas nos botões do Microbiologia App
+- **Melhorias V1 a V12 (05/12, PR #464)**
+- **Sugestões S1 a S12 (05/12, PR #465, sem migration):** Leituras em 4 grupos; Recebido/Lançado hoje; concluir drops em lote até 50; aviso de limite nos Tanquinhos e Swab; dica da Lixeira; textos do NFC; aviso de fim de turno; busca por navio, apelido e destino; "Próxima ação" no cartão do navio; prévia da importação de lotes; Esc, Enter e `?load=`
+- **Enter nas tabelas de digitar resultado (05/12, PR #465):** Enter pula para a linha de baixo
 - **TAB com uma composta por amostra (05/12, PR #462, migration 149):** o TAB individual gera uma composta por amostra junto com Coliformes e Howard em grupos de 5; a amostra não entra em duas compostas da mesma análise; desfazer recusa se houver conflito (com `forcar=1` guarda backup)
 - **API de compostas (05/12, PR #462):** `POST /analises/embarque/compostas` aceita `tab_1x1`; novo `compostas-sugeridas?analise=`; `sugestao-analises` devolve `tab_1x1` e `texto_grupos`; amostras trazem `compostas[]`; PUT de testes responde 409 nos conflitos
 - **Tela Compostas (05/12, PR #462):** o destino TAB individual mostra as duas partes (TAB por amostra; Coliformes e Howard em grupos de 5), com um só Revisar
