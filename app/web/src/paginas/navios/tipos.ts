@@ -14,6 +14,8 @@ export interface ViagemResumo {
   amostras: number;
   coletadas: number;
   analisadas: number;
+  /** S10: o que falta fazer, calculado no servidor ('faltam 3 coletas', 'Concluída'). */
+  proxima_acao?: string;
 }
 
 export interface NavioLista {

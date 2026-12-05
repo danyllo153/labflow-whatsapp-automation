@@ -165,3 +165,37 @@ def test_marcacao_errada_no_meio_some_do_laudo(cliente, logado, conexao):
     for dia in (date(2026, 3, 2), date(2026, 10, 17), hoje):
         assert rotas_meios.lote_em_uso(conexao, "OSA", dia) == "OSA-NOVO"
     assert rotas_meios.lote_em_uso(conexao, "OSA", date(2026, 3, 1)) == "OSA-ANTIGO"  # antes: o último recebido
+
+
+def test_importar_com_previa_nao_grava_antes_do_confirmar(cliente, logado, conexao):
+    """S11: a prévia conta linhas boas, repetidas e com erro (linha e motivo) e não grava nada."""
+    logado("Analista")
+    csv = "meio;lote;recebido_em;conservacao;ph;observacao;em_uso\nOSA;7000001;01.11.2021;OK;OK;-;\nOSA;7000002;02.03.2026;OK;OK;-;sim\n"
+    assert cliente.put("/meios/importar/previa", content=csv.encode()).status_code == 403  # só o Admin
+    logado("Admin")
+    antes = conexao.execute("SELECT count(*) FROM app.lotes_meio").fetchone()[0]
+    r = cliente.put("/meios/importar/previa", content=csv.encode()).json()
+    assert (r["total"], r["entram"], r["ja_existiam"], r["com_erro"], r["erros"]) == (2, 2, 0, 0, [])
+    assert conexao.execute("SELECT count(*) FROM app.lotes_meio").fetchone()[0] == antes  # nada gravou
+    assert conexao.execute("SELECT count(*) FROM app.uso_lote_meio").fetchone()[0] == 0
+    # com erro: linha e motivo; as boas continuam contadas
+    ruim = csv + "XYZ;1;01.01.2026\nOSA;;01.01.2026\nOSA;7000003;31/31/2026\n"
+    p = cliente.put("/meios/importar/previa", content=ruim.encode()).json()
+    assert (p["total"], p["entram"], p["com_erro"]) == (5, 2, 3)
+    assert [(e["linha"], e["motivo"]) for e in p["erros"]] == [(3, "meio desconhecido: XYZ"), (4, "lote vazio"), (5, "data inválida: 31/31/2026")]
+    # Confirmar (o PUT de sempre) grava; repetir a prévia agora mostra tudo como já cadastrado e não duplica
+    assert cliente.put("/meios/importar", content=csv.encode()).json() == {"importados": 2, "ja_existiam": 0, "erros": []}
+    depois = cliente.put("/meios/importar/previa", content=csv.encode()).json()
+    assert (depois["entram"], depois["ja_existiam"]) == (0, 2)
+    assert cliente.put("/meios/importar", content=csv.encode()).json()["importados"] == 0
+    # com erro, o Confirmar também não grava nada
+    n = conexao.execute("SELECT count(*) FROM app.lotes_meio").fetchone()[0]
+    assert cliente.put("/meios/importar", content=ruim.encode()).json()["importados"] == 0
+    assert conexao.execute("SELECT count(*) FROM app.lotes_meio").fetchone()[0] == n
+
+
+def test_importar_previa_recusa_arquivo_grande_ou_que_nao_e_csv(cliente, logado):
+    logado("Admin")
+    assert cliente.put("/meios/importar/previa", content=b"OSA;1;01.01.2026\n" * 20_000).status_code == 422  # grande demais
+    assert cliente.put("/meios/importar/previa", content=b"PK\x03\x04\x00\x00xlsx").status_code == 422  # planilha do Excel
+    assert cliente.put("/meios/importar", content=b"PK\x03\x04\x00\x00xlsx").status_code == 422
