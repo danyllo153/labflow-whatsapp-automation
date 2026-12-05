@@ -314,7 +314,7 @@ def test_compostas_sugeridas_em_grupos_de_5_e_aceita_qualquer_combinacao(cliente
     embarque = {"navio": nav, "linha": 1, "fase": 1, "load": "98761", "item": "99902", "amostras": "1-12", "data": str(hoje)}
     _confirmar(cliente, "/analises/embarque/registrar", embarque)
     r = cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1})
-    assert r.status_code == 200 and r.json() == {"grupos": ["1-5", "6-10", "11-12"], "texto": "(1-5)(6-10)(11-12)"}
+    assert r.status_code == 200 and {k: r.json()[k] for k in ("grupos", "texto")} == {"grupos": ["1-5", "6-10", "11-12"], "texto": "(1-5)(6-10)(11-12)"}  # 149 acrescentou analise e individual
     # a pessoa ajusta: qualquer combinação continua valendo
     _confirmar(cliente, "/analises/embarque/compostas", {"navio": nav, "linha": 1, "fase": 1, "grupos": "(1-3)(4-12)"})
     assert cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1}).json()["grupos"] == []

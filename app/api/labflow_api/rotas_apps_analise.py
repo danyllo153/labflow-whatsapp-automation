@@ -547,17 +547,45 @@ class CompostasDoEmbarque(BaseModel):
     navio: str = Field(max_length=40)
     linha: int = Field(ge=1, le=99)
     fase: int = Field(ge=1, le=99)
-    grupos: str = Field(max_length=300)  # "(1-3)(4-5)"
+    grupos: str = Field(default="", max_length=300)  # "(1-3)(4-5)": uma composta por parêntese
     previa: bool = True
-    # o que as compostas novas vão fazer (27/10; app.compostas_testes): ficam esperando essas análises
+    # o que as compostas de `grupos` vão fazer (27/10; app.compostas_testes): ficam esperando essas análises
     tab: bool = False
     coliformes: bool = True
     howard: bool = False
+    # 149 (TAB individual): "1-12" cria UMA composta de TAB por amostra listada (só TAB), na mesma gravação dos `grupos`
+    # (Coliformes/Howard em grupos de até 5, nas MESMAS amostras). Vale preencher só um dos dois campos.
+    tab_1x1: str = Field(default="", max_length=300)
+
+
+ANALISES = ("TAB", "COLIFORMES", "HOWARD")
 
 
 class CompostasSugeridas(BaseModel):
-    grupos: list[str]  # ["1-5", "6-10"]: faixas de amostras (A1 a A5...)
+    grupos: list[str]  # ["1-5", "6-10"]: faixas de amostras (A1 a A5...); com analise=TAB: uma por amostra ["1", "2", ...]
     texto: str  # "(1-5)(6-10)", o formato que o campo Compostas aceita
+    analise: str = "COLIFORMES"  # a análise para a qual são as amostras sem composta (149)
+    individual: bool = False  # true: uma composta por amostra (TAB 1x1)
+
+
+def _amostras_sem_composta(con: psycopg.Connection, navio: str, linha: int, fase: int, analise: str) -> list[int]:
+    """Números das amostras do embarque que ainda NÃO estão em composta que faça essa análise (149: a mesma amostra pode estar em
+    uma composta de TAB 1x1 e em outra de Coliformes/Howard em grupos)."""
+    return [
+        n for (n,) in con.execute(
+            """
+            SELECT a.numero FROM embarque_amostras a JOIN embarques e ON e.id = a.embarque_id JOIN navios n ON n.id = e.navio_id
+            WHERE n.nome || ' ' || n.viagem = %s AND e.linha = %s AND e.fase = %s
+              AND NOT EXISTS (SELECT 1 FROM composta_lotes cl WHERE cl.embarque_amostra_id = a.id AND %s = ANY (composta_analises(cl.composta_id)))
+            ORDER BY a.numero
+            """,
+            (navio.strip(), linha, fase, analise),
+        ).fetchall()
+    ]
+
+
+def _grupos_de_5(numeros: list[int]) -> list[str]:
+    return [_faixas([int(x) for x in g]) for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros])]
 
 
 @roteador.get("/embarque/compostas-sugeridas", response_model=CompostasSugeridas)
@@ -565,24 +593,18 @@ def compostas_sugeridas(
     navio: str = Query(max_length=40),
     linha: int = Query(ge=1, le=99),
     fase: int = Query(ge=1, le=99),
+    analise: Literal["TAB", "COLIFORMES", "HOWARD"] = Query(default="COLIFORMES"),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> CompostasSugeridas:
-    """N10: as amostras do embarque que ainda não estão em composta, em grupos de 5 na ordem (sugestão: a pessoa ajusta e confirma)."""
-    numeros = [
-        n for (n,) in con.execute(
-            """
-            SELECT a.numero FROM embarque_amostras a JOIN embarques e ON e.id = a.embarque_id JOIN navios n ON n.id = e.navio_id
-            WHERE n.nome || ' ' || n.viagem = %s AND e.linha = %s AND e.fase = %s
-              AND NOT EXISTS (SELECT 1 FROM composta_lotes cl WHERE cl.embarque_amostra_id = a.id)
-            ORDER BY a.numero
-            """,
-            (navio.strip(), linha, fase),
-        ).fetchall()
-    ]
-    grupos = [[int(x) for x in g] for g in sugerir_compostas([TanqueRevisao(tanque=str(n)) for n in numeros])]
-    faixas = [_faixas(g) for g in grupos]
-    return CompostasSugeridas(grupos=faixas, texto="".join(f"({f})" for f in faixas))
+    """N10: as amostras do embarque que ainda não estão em composta DESSA análise, em grupos de 5 na ordem (sugestão: a pessoa ajusta e
+    confirma). `analise=TAB` devolve uma por amostra (TAB individual, 149); o padrão COLIFORMES é o comportamento de sempre."""
+    numeros = _amostras_sem_composta(con, navio, linha, fase, analise)
+    if analise == "TAB":
+        faixas = [str(n) for n in numeros]
+    else:
+        faixas = _grupos_de_5(numeros)
+    return CompostasSugeridas(grupos=faixas, texto="".join(f"({f})" for f in faixas), analise=analise, individual=analise == "TAB")
 
 
 class SugestaoDaRevisao(BaseModel):
@@ -594,6 +616,11 @@ class SugestaoDaRevisao(BaseModel):
     esperadas: int | None = None  # amostras FCOJ que a revisão prevê para esta linha e fase (toneladas / 200 para cima, até 5 por tanque)
     registradas: int = 0  # amostras já registradas no embarque (navio + linha + fase)
     texto: str = ""  # "Sugerido pela revisão: TAB (destino X), Howard (destino EUA)"
+    # 149: com destino de TAB individual, os dois conjuntos de compostas (as amostras podem estar nos dois):
+    tab_1x1: list[str] = []  # amostras registradas ainda sem composta de TAB, uma por composta: ["1", "2", ...]
+    texto_tab_1x1: str = ""  # "(1)(2)(3)": o que vai em `tab_1x1` do POST /embarque/compostas
+    grupos_coliformes_howard: list[str] = []  # amostras registradas ainda sem composta de Coliformes, em grupos de 5: ["1-5", "6-10"]
+    texto_grupos: str = ""  # "(1-5)(6-10)": o que vai em `grupos`
 
 
 def _viagem_do_texto(con: psycopg.Connection, texto: str) -> int | None:
@@ -634,7 +661,10 @@ def viagem_do_texto(
     vid = _viagem_do_texto(con, navio)
     if vid is None:
         return ViagemDoTexto()
-    return ViagemDoTexto(navio_id=con.execute("SELECT navio_id FROM app.navio_viagens WHERE id = %s", (vid,)).fetchone()[0], viagem_id=vid)
+    achado = con.execute("SELECT navio_id FROM app.navio_viagens WHERE id = %s", (vid,)).fetchone()
+    if achado is None:  # a viagem sumiu entre as duas consultas (excluída agora): 404 em vez de 500
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Viagem não encontrada.")
+    return ViagemDoTexto(navio_id=achado[0], viagem_id=vid)
 
 
 @roteador.get("/embarque/sugestao-analises", response_model=SugestaoDaRevisao)
@@ -689,8 +719,15 @@ def sugestao_analises_do_embarque(
            WHERE n.nome || ' ' || n.viagem = %s AND e.linha = %s AND e.fase = %s""",
         (navio.strip(), linha, fase),
     ).fetchone()[0]
+    tab_1x1: list[str] = []
+    grupos: list[str] = []
+    if tab:  # destino com TAB individual: TAB 1 por amostra e Coliformes (e Howard) em grupos de 5, nas mesmas amostras
+        tab_1x1 = [str(n) for n in _amostras_sem_composta(con, navio, linha, fase, "TAB")]
+        grupos = _grupos_de_5(_amostras_sem_composta(con, navio, linha, fase, "COLIFORMES"))
     return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard,
-                              esperadas=esperadas or None, registradas=registradas, texto=texto)
+                              esperadas=esperadas or None, registradas=registradas, texto=texto,
+                              tab_1x1=tab_1x1, texto_tab_1x1="".join(f"({x})" for x in tab_1x1),
+                              grupos_coliformes_howard=grupos, texto_grupos="".join(f"({x})" for x in grupos))
 
 
 @roteador.post("/embarque/compostas", response_model=Gravacao)
@@ -698,16 +735,35 @@ def compostas_do_embarque(
     pedido: CompostasDoEmbarque, pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Gravacao:
-    r = _chamar(
-        con, "SELECT criar_compostas_embarque(%s, %s, %s, %s, %s, %s)",
-        (pessoa.usuario_id, pedido.navio, pedido.linha, pedido.fase, Jsonb(_grupos(pedido.grupos)), pedido.previa),
-    )
-    marcas = [nome for nome, sim in (("TAB", pedido.tab), ("Coliformes", pedido.coliformes), ("Howard", pedido.howard)) if sim]
-    texto = r.get("texto", "") + f"\nVão esperar: {', '.join(marcas) if marcas else 'nenhuma análise'}."
-    if not pedido.previa:
-        for cid in r.get("ids") or []:
-            _marcar_testes(con, cid, pedido.tab, pedido.coliformes, pedido.howard, pessoa.usuario_id)
-    return _resposta(r, pedido.previa, texto)
+    """Cria as compostas do embarque. Desde a 149 a mesma amostra pode estar em compostas de análises DIFERENTES (TAB 1x1 e Coliformes/Howard em
+    grupos de 5); só é recusada a amostra que já está em outra composta com a MESMA análise. `grupos` e `tab_1x1` entram juntos, na mesma
+    transação: se um falhar, nenhum é criado."""
+    conjuntos: list[tuple[list[list[int]], bool, bool, bool]] = []
+    if pedido.grupos.strip():
+        conjuntos.append((_grupos(pedido.grupos), pedido.tab, pedido.coliformes, pedido.howard))
+    if pedido.tab_1x1.strip():
+        individuais = [[n] for n in sorted(set(_lotes(pedido.tab_1x1)))]
+        conjuntos.append((individuais, True, False, False))
+    if not conjuntos:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Diga as amostras de cada composta (grupos) ou as do TAB individual (tab_1x1).")
+    if len(conjuntos) == 2 and pedido.tab and {n for g in conjuntos[0][0] for n in g} & {g[0] for g in conjuntos[1][0]}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Uma amostra não pode estar em duas compostas de TAB: tire o TAB dos grupos ou da lista 1x1.")
+    resultados: list[dict] = []
+    textos: list[str] = []
+    with con.transaction():
+        for grupos, tab, coliformes, howard in conjuntos:
+            r = _chamar(
+                con, "SELECT criar_compostas_embarque_analises(%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (pessoa.usuario_id, pedido.navio, pedido.linha, pedido.fase, Jsonb(grupos), pedido.previa, tab, coliformes, howard),
+            )
+            marcas = [nome for nome, sim in (("TAB", tab), ("Coliformes", coliformes), ("Howard", howard)) if sim]
+            textos.append(r.get("texto", "") + f"\nVão esperar: {', '.join(marcas) if marcas else 'nenhuma análise'}.")
+            resultados.append(r)
+    if len(resultados) == 1:
+        return _resposta(resultados[0], pedido.previa, textos[0])
+    ids = [i for r in resultados for i in (r.get("ids") or [])]
+    dados = {"ok": True, "previa": pedido.previa, "ids": ids, "criadas": len(ids), "conjuntos": resultados}
+    return _resposta(dados, pedido.previa, "\n".join(textos))
 
 
 def _marcar_testes(con: psycopg.Connection, composta_id: int, tab: bool, coliformes: bool, howard: bool, quem: int) -> None:
@@ -768,7 +824,11 @@ def marcar_testes_da_composta(
 ) -> list[TestesDaComposta]:
     if con.execute("SELECT 1 FROM compostas WHERE id = %s AND embarque_id IS NOT NULL", (composta_id,)).fetchone() is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Composta do embarque não encontrada.")
-    _marcar_testes(con, composta_id, pedido.tab, pedido.coliformes, pedido.howard, pessoa.usuario_id)
+    try:
+        with con.transaction():
+            _marcar_testes(con, composta_id, pedido.tab, pedido.coliformes, pedido.howard, pessoa.usuario_id)
+    except psycopg.errors.RaiseException as erro:  # 149: a amostra já está em outra composta com essa análise
+        raise HTTPException(status.HTTP_409_CONFLICT, erro.diag.message_primary or "Essa análise já está em outra composta da amostra.") from None
     return compostas_recentes_do_embarque(pessoa, con)
 
 
@@ -781,7 +841,8 @@ class AmostraDoEmbarque(BaseModel):
     ct: str | None
     bl72: str | None
     bl120: str | None
-    composta: int | None
+    composta: int | None  # a primeira composta da amostra (a de menor número); com TAB 1x1 (149) a amostra tem 2 ou mais: ver `compostas`
+    compostas: list[int] = []  # todas as compostas em que a amostra está (149: TAB 1x1 + Coliformes/Howard em grupos)
     situacao: str = "Ok"  # como no recebimento (01/11): Não ok, Atrasado, Para hoje, No prazo ou Ok
 
 
@@ -822,7 +883,7 @@ def amostras_do_embarque(
         SELECT a.id, n.nome || ' ' || n.viagem || ' L' || e.linha || ' F' || e.fase, 'A' || a.numero, l.numero, a.data_embarque,
                (SELECT jsonb_object_agg(c.analise, CASE WHEN c.sinal = '=' THEN '' ELSE c.sinal END || trim_scale(c.valor)::text)
                 FROM contagens c WHERE c.embarque_amostra_id = a.id),
-               (SELECT cl.composta_id FROM composta_lotes cl WHERE cl.embarque_amostra_id = a.id LIMIT 1)
+               (SELECT array_agg(cl.composta_id ORDER BY cl.composta_id) FROM composta_lotes cl WHERE cl.embarque_amostra_id = a.id)
         FROM embarque_amostras a JOIN embarques e ON e.id = a.embarque_id JOIN navios n ON n.id = e.navio_id
         LEFT JOIN loads l ON l.id = a.load_id
         WHERE a.data_embarque >= %(desde)s
@@ -833,7 +894,7 @@ def amostras_do_embarque(
     ).fetchall()
     saida = [
         AmostraDoEmbarque(id=i, embarque=em, amostra=am, load=ld, data=d, ct=(r or {}).get("CT"), bl72=(r or {}).get("BL72"),
-                          bl120=(r or {}).get("BL120"), composta=c, situacao=_situacao_da_amostra(d, r or {}, hoje))
+                          bl120=(r or {}).get("BL120"), composta=(c or [None])[0], compostas=c or [], situacao=_situacao_da_amostra(d, r or {}, hoje))
         for i, em, am, ld, d, r, c in linhas
     ]
     return [a for a in saida if a.situacao not in ("Ok", "No prazo")] if so_pendentes else saida
