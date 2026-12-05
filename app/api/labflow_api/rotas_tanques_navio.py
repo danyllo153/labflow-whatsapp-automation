@@ -314,11 +314,9 @@ def definir_tipo_da_coleta_terra(
     if navio_id is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escolha o navio que vai embarcar.")
     texto = limpar_viagem_sem_revisao(viagem_texto)
-    achado = con.execute("SELECT ativo FROM app.navios_nossos WHERE id = %s", (navio_id,)).fetchone()
-    if achado is None:
+    # navio desativado também vale: a lista "Navio que vai embarcar" é a frota inteira (ainda não se sabe qual vai embarcar)
+    if con.execute("SELECT 1 FROM app.navios_nossos WHERE id = %s", (navio_id,)).fetchone() is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Navio não encontrado.")
-    if not achado[0]:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Navio desativado: reative em Nossos navios.")
     # se a viagem digitada já existe para o navio (a revisão já foi criada), o destino é ela mesma, sem esperar
     existente = con.execute(
         """SELECT id FROM app.navio_viagens

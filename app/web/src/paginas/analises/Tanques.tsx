@@ -401,6 +401,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
             </div>
             {modoNavio === "atracado" ? (
               <SeletorNavioViagem
+                soComRevisao
                 valor={viagemId}
                 onChange={(v) => (setViagemId(v ? v.id : null), setAtracado(v ? { navio: v.navio, viagem: v.viagem } : null), g.voltar())}
               />

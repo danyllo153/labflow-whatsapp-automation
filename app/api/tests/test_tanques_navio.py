@@ -294,11 +294,13 @@ def test_terra_navio_que_vai_embarcar_o_servidor_recusa_dados_ruins(cliente, log
     assert _terra(cliente, "9991", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V" * 20).status_code == 200  # 20 cabe
 
 
-def test_terra_navio_desativado_nao_recebe_destino(cliente, logado, hoje, conexao):
+def test_terra_navio_desativado_recebe_destino_sem_revisao(cliente, logado, hoje, conexao):
+    """"Navio que vai embarcar" lista a frota inteira (ainda não se sabe qual embarca): navio desativado também vale."""
     logado()
     nid = _navio(cliente)
     conexao.execute("UPDATE app.navios_nossos SET ativo = false WHERE id = %s", (nid,))
-    assert _terra(cliente, "9992", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V001").status_code == 422
+    assert _terra(cliente, "9992", hoje, tipo_tt="definitivo", destino_navio_id=nid, destino_viagem="V001").status_code == 200
+    assert _destino_futuro(conexao, "9992") == ("definitivo", None, nid, "V001")
 
 
 def test_viagem_digitada_que_ja_existe_vira_a_propria_viagem(cliente, viagem, hoje, conexao):

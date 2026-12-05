@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { enviarJson, lerJson } from "../api";
 import { formatar } from "./dados/formatos";
 import { ExcluirRevisaoDoNavio } from "./navios/ExcluirRevisao";
+import { MSG_NOME_COM_VIAGEM, nomeLevaViagem } from "./navios/tipos";
 
 /**
  * Navios › Nossos navios (P08, tarefa N03): a lista dos navios do laboratório. Criar, renomear (o nome velho vai para "nomes
@@ -17,7 +18,26 @@ interface Navio {
   nomes_antigos: { nome: string; ate: string }[];
   apelidos: string[];
   viagens: number;
+  situacao: "atracado" | "ativo" | "desativado";
+  viagem_atracada: string | null;
 }
+
+/** O que a confirmação de "Excluir navio" mostra (GET /navios/{id}/exclusao): o que vai junto e o que impede. */
+interface ResumoExclusao {
+  viagens: number;
+  revisoes: number;
+  amostras_previstas: number;
+  registrado: Record<string, number>;
+  pode_excluir: boolean;
+  motivo: string | null;
+}
+
+function etiqueta(n: Navio): string {
+  if (n.situacao === "atracado") return `Atracado (revisão da viagem ${n.viagem_atracada})`;
+  return n.situacao === "desativado" ? "Desativado" : "Ativo";
+}
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export default function NossosNavios() {
   const [navios, setNavios] = useState<Navio[] | null>(null);
@@ -27,6 +47,7 @@ export default function NossosNavios() {
   const [editando, setEditando] = useState<number | null>(null);
   const [nomeEditado, setNomeEditado] = useState("");
   const [excluindoRevisao, setExcluindoRevisao] = useState<number | null>(null);
+  const [excluindoNavio, setExcluindoNavio] = useState<{ id: number; resumo: ResumoExclusao } | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -59,6 +80,7 @@ export default function NossosNavios() {
     evento.preventDefault();
     const nome = novo.trim();
     if (!nome) return setErro("Digite o nome do navio.");
+    if (nomeLevaViagem(nome)) return setErro(MSG_NOME_COM_VIAGEM);
     if (await gravar(() => enviarJson("/navios", { nome }), `Navio ${nome.toUpperCase()} cadastrado.`)) setNovo("");
   }
 
@@ -71,6 +93,21 @@ export default function NossosNavios() {
     }
   }
 
+  async function pedirExclusao(navio: Navio) {
+    try {
+      setExcluindoNavio({ id: navio.id, resumo: await lerJson<ResumoExclusao>(`/navios/${navio.id}/exclusao`) });
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível conferir o navio.");
+    }
+  }
+
+  async function excluirNavio(navio: Navio) {
+    if (await gravar(() => enviarJson(`/navios/${navio.id}`, undefined, "DELETE"), `${navio.nome} excluído (fica 30 dias na Lixeira).`)) {
+      setExcluindoNavio(null);
+    }
+  }
+
   return (
     <section>
       <p>
@@ -79,7 +116,8 @@ export default function NossosNavios() {
       <h1>Nossos navios</h1>
       <p className="texto-secundario">
         Ao renomear, o nome antigo fica guardado e as coletas antigas continuam ligadas. Navio desativado some das listas de escolha,
-        mas o histórico dele continua abrindo.
+        mas o histórico dele continua abrindo. Excluir navio é para cadastro errado ou sem amostra: com amostra registrada, desative. O
+        nome do navio nunca leva a viagem: ela vem da revisão.
       </p>
       {erro && (
         <p className="mensagem-erro" role="alert">
@@ -92,6 +130,12 @@ export default function NossosNavios() {
         <label className="campo">
           Nome do navio
           <input value={novo} maxLength={40} onChange={(e) => setNovo(e.target.value)} />
+          {nomeLevaViagem(novo) && (
+            <span className="mensagem-erro" role="alert">
+              {MSG_NOME_COM_VIAGEM}
+            </span>
+          )}
+          {nomeLevaViagem(novo) && <span className="mensagem-erro">{MSG_NOME_COM_VIAGEM}</span>}
         </label>
         <button type="submit" className="botao">
           Cadastrar navio
@@ -100,9 +144,9 @@ export default function NossosNavios() {
 
       {navios && navios.length === 0 && <p className="texto-secundario">Nenhum navio cadastrado ainda.</p>}
       {navios?.map((n) => (
-        <section key={n.id} className="cartao" aria-label={`Navio ${n.nome}`}>
+        <section key={n.id} className="cartao" aria-label={`Navio ${n.nome}`} style={n.ativo ? undefined : { opacity: 0.65 }}>
           <h2>
-            {n.nome} {!n.ativo && <small className="texto-secundario">(desativado)</small>}
+            {n.nome} <span className={`etiqueta ${n.situacao === "atracado" ? "etiqueta-ok" : n.situacao === "ativo" ? "etiqueta-no-prazo" : "etiqueta-pendente"}`}>{etiqueta(n)}</span>
           </h2>
           <p className="texto-secundario">
             {n.viagens === 1 ? "1 viagem" : `${n.viagens} viagens`}
@@ -142,7 +186,7 @@ export default function NossosNavios() {
                   gravar(() => enviarJson(`/navios/${n.id}`, { ativo: !n.ativo }, "PATCH"), n.ativo ? `${n.nome} desativado.` : `${n.nome} ativado.`)
                 }
               >
-                {n.ativo ? "Desativar" : "Ativar"}
+                {n.ativo ? "Desativar" : "Reativar"}
               </button>{" "}
               <button
                 type="button"
@@ -151,8 +195,43 @@ export default function NossosNavios() {
                 onClick={() => setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id)}
               >
                 Excluir revisão
+              </button>{" "}
+              <button
+                type="button"
+                className="botao botao-secundario"
+                aria-label={`Excluir navio ${n.nome}`}
+                aria-expanded={excluindoNavio?.id === n.id}
+                onClick={() => (excluindoNavio?.id === n.id ? setExcluindoNavio(null) : void pedirExclusao(n))}
+              >
+                Excluir navio
               </button>
             </p>
+          )}
+          {excluindoNavio?.id === n.id && (
+            <div role="alertdialog" aria-label={`Confirmar exclusão de ${n.nome}`} className="aviso">
+              {excluindoNavio.resumo.pode_excluir ? (
+                <>
+                  <p>
+                    Excluir o navio {n.nome} de vez? Sai do app junto com {plural(excluindoNavio.resumo.viagens, "viagem", "viagens")} e{" "}
+                    {plural(excluindoNavio.resumo.revisoes, "revisão", "revisões")} dele (sem nenhuma amostra coletada). Fica 30 dias na
+                    Lixeira, de onde dá para restaurar.
+                  </p>
+                  <button type="button" className="botao" onClick={() => void excluirNavio(n)}>
+                    Sim, excluir navio
+                  </button>{" "}
+                  <button type="button" className="botao botao-secundario" onClick={() => setExcluindoNavio(null)}>
+                    Cancelar
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>{excluindoNavio.resumo.motivo}</p>
+                  <button type="button" className="botao botao-secundario" onClick={() => setExcluindoNavio(null)}>
+                    Fechar
+                  </button>
+                </>
+              )}
+            </div>
           )}
           {excluindoRevisao === n.id && <ExcluirRevisaoDoNavio navioId={n.id} />}
         </section>

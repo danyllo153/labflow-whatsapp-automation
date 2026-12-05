@@ -41,7 +41,7 @@ from labflow_api.montagem_navio import (
 from labflow_api.permissoes import exigir
 from labflow_api.revisao_navio import LIMITE_ARQUIVO, LIMITE_TEXTO, RevisaoInvalida, ler_arquivo, ler_texto
 from labflow_api.rotas_destinos import DadosDestino
-from labflow_api.rotas_navios import _nome_em_uso, _normalizar
+from labflow_api.rotas_navios import MSG_NOME_COM_VIAGEM, _nome_em_uso, _normalizar, nome_leva_viagem
 
 roteador = APIRouter(prefix="/navios", tags=["navios-viagens"])
 
@@ -763,6 +763,8 @@ def criar_navio_e_montar(
                 nome = _normalizar(corpo.navio_nome or "")
             except ValueError as e:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
+            if nome_leva_viagem(nome):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, MSG_NOME_COM_VIAGEM)
             if _nome_em_uso(con, nome):
                 raise HTTPException(status.HTTP_409_CONFLICT, "Já existe um navio (ou nome antigo, ou apelido) com esse nome.")
             navio_id = con.execute(
@@ -1021,10 +1023,12 @@ _SQL_CONTAGENS = """
 def listar_viagens(
     navio_id: int | None = None,
     so_andamento: bool = False,
+    so_com_revisao: bool = False,
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> list[dict]:
-    """Cartões da aba Navios e seletor navio + viagem das outras telas (`so_andamento=true` = só as em andamento)."""
+    """Cartões da aba Navios e seletor navio + viagem das outras telas (`so_andamento=true` = só as em andamento;
+    `so_com_revisao=true` = só as que têm revisão atual: o tanque terra "Navio atracado")."""
     return con.cursor(row_factory=dict_row).execute(
         f"""SELECT v.id, v.navio_id, n.nome AS navio, n.ativo AS navio_ativo, v.viagem, v.destino, v.situacao,
                    r.numero AS revisao, r.data_revisao, {_SQL_CONTAGENS}
@@ -1032,8 +1036,9 @@ def listar_viagens(
             JOIN app.navios_nossos n ON n.id = v.navio_id
             LEFT JOIN app.navio_revisoes r ON r.viagem_id = v.id AND r.atual
             WHERE (%s::bigint IS NULL OR v.navio_id = %s) AND (NOT %s OR v.situacao = 'em andamento')
+              AND (NOT %s OR r.id IS NOT NULL)
             ORDER BY (v.situacao = 'em andamento') DESC, v.criado_em DESC, v.id DESC""",
-        (navio_id, navio_id, so_andamento),
+        (navio_id, navio_id, so_andamento, so_com_revisao),
     ).fetchall()
 
 

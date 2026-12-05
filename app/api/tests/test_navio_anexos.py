@@ -31,7 +31,7 @@ def _pdf(extra: bytes = b"") -> bytes:
 
 def _viagem(cliente, viagem="999") -> int:
     assert cliente.post("/navios/destinos", json={"nome": "DESTINO A", "cor": "#2e9e5b"}).status_code in (201, 409)
-    nid = cliente.post("/navios", json={"nome": f"NAVIO EXEMPLO {viagem}"}).json()["id"]
+    nid = cliente.post("/navios", json={"nome": "NAVIO EXEMPLO " + viagem.translate(str.maketrans("0123456789", "ABCDEFGHIJ"))}).json()["id"]
     tanques = [{"tq_navio": "2P", "ton": 1200, "item": "129", "tts": [], "destino": "DESTINO A"}]
     corpo = {"navio_id": nid, "viagem": viagem, "destino": "DESTINO A", "numero": 1, "data": "2027-01-05", "tanques": tanques}
     r = cliente.post("/navios/viagens", json=corpo)

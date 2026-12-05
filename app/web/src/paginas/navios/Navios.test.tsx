@@ -165,6 +165,17 @@ describe("Aba Navios (N06)", () => {
     expect(api.vezes("POST /navios/viagens")).toBe(0);
   });
 
+  it("nome de navio novo terminado em número mostra o aviso antes de enviar e trava o Confirmar", async () => {
+    abrir({ "POST /navios/revisao/ler-arquivo": () => ({ status: 200, corpo: leitura({ navio_id: null }) }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Novo navio" }));
+    fireEvent.drop(screen.getByTestId("zona-soltar"), { dataTransfer: { files: [new File(["%PDF-1.4"], "revisao.pdf", { type: "application/pdf" })] } });
+    const nome = await screen.findByLabelText(/Nome do navio novo/);
+    await userEvent.clear(nome);
+    await userEvent.type(nome, "NAVIO Y 114");
+    expect(await screen.findByRole("alert")).toHaveTextContent("O nome do navio não leva a viagem: escolha o navio da lista e digite a viagem no campo Viagem.");
+    expect(screen.getByRole("button", { name: /Confirmar|Criar navio e montar/ })).toBeDisabled();
+  });
+
   it("destino fora do cadastro trava o Confirmar até cadastrar com cor e regras", async () => {
     const api = abrir({
       "POST /navios/revisao/ler": () => ({ status: 200, corpo: leitura({ tanques: [tanque({ destino: "DESTINO X" })] }) }),
@@ -223,6 +234,20 @@ describe("Aba Navios (N06)", () => {
 });
 
 describe("Seletor navio + viagem", () => {
+  it("soComRevisao pede só navios atracados e só as viagens com revisão", async () => {
+    const api = servidorFalso({
+      "GET /navios?so_ativos=true&so_com_revisao=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true&so_com_revisao=true": () => ({ status: 200, corpo: [viagem()] }),
+    });
+    render(<SeletorNavioViagem soComRevisao valor={null} onChange={vi.fn()} />);
+    await userEvent.selectOptions(await screen.findByLabelText("Navio"), "NAVIO EXEMPLO");
+    expect(await screen.findByRole("option", { name: "999" })).toBeInTheDocument();
+    expect(api.chamadas.map((c) => c.rota)).toEqual([
+      "GET /navios?so_ativos=true&so_com_revisao=true",
+      "GET /navios/viagens?navio_id=1&so_andamento=true&so_com_revisao=true",
+    ]);
+  });
+
   it("escolhe o navio da lista, depois a viagem, e devolve a viagem", async () => {
     servidorFalso({
       "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }),
