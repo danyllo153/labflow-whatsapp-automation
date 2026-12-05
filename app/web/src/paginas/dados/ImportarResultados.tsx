@@ -1,3 +1,4 @@
+import Dica from "../../componentes/Dica";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { enviarArquivo, enviarJson, lerJson } from "../../api";
@@ -287,29 +288,27 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
   const botoes = (
     <>
       {teste !== "nfc" && (
-        <a className="botao-icone" href={`${BASE}/${teste}/modelo`} download title={`Baixar o modelo do ${NOME[teste]} (Excel)`}>
-          Baixar modelo
-        </a>
+        <Dica texto={`Baixa a planilha modelo do ${NOME[teste]} para preencher e importar`}>
+          <a className="botao botao-secundario" href={`${BASE}/${teste}/modelo`} download>
+            Baixar modelo
+          </a>
+        </Dica>
       )}
-      <button
-        type="button"
-        className="botao-icone"
-        onClick={() => entrada.current?.click()}
-        title="Importar resultados de uma planilha: a do laboratório ou o modelo do app"
-      >
-        Importar resultados
-      </button>
-      <button
-        type="button"
-        className="botao-icone"
-        onClick={() => void abrirAjuste()}
-        title="Corrigir a fábrica dos resultados já importados que vieram com nome fora do padrão (ex.: Com)"
-      >
-        Ajustar fábricas dos importados
-      </button>
-      <button type="button" className="botao-icone" aria-pressed={listaAberta} onClick={() => setListaAberta(!listaAberta)} title="Ver e desfazer as importações já feitas">
-        Importações feitas
-      </button>
+      <Dica texto="Lê uma planilha (a do laboratório ou o modelo do app) e mostra uma prévia antes de gravar">
+        <button type="button" className="botao botao-principal" onClick={() => entrada.current?.click()}>
+          Importar resultados
+        </button>
+      </Dica>
+      <Dica texto="Corrige a fábrica dos resultados já importados que vieram com nome fora do padrão (ex.: Com)">
+        <button type="button" className="botao botao-secundario" onClick={() => void abrirAjuste()}>
+          Ajustar fábricas dos importados
+        </button>
+      </Dica>
+      <Dica texto="Mostra as importações já feitas e permite desfazer uma delas">
+        <button type="button" className="botao botao-secundario" aria-pressed={listaAberta} onClick={() => setListaAberta(!listaAberta)}>
+          Importações feitas
+        </button>
+      </Dica>
       <input
         ref={entrada}
         type="file"

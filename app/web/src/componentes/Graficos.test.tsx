@@ -33,7 +33,7 @@ describe("Gráficos (APP-032)", () => {
     const { container } = render(<ColunasPorDia pontos={DIAS} descricao="Análises registradas por dia" />);
     expect(screen.getByRole("img", { name: "Análises registradas por dia: 13 no período" })).toBeInTheDocument();
     expect(container.querySelectorAll("rect.coluna-dia")).toHaveLength(10);
-    expect(container.querySelector("rect.coluna-dia title")?.textContent).toBe("10/10: 0");
+    expect(container.querySelector("rect.coluna-dia title")?.textContent).toBe("10/10/2026: 0");
     expect([...container.querySelectorAll("text")].map((t) => t.textContent)).toContain("3");
   });
 
@@ -42,7 +42,7 @@ describe("Gráficos (APP-032)", () => {
     const { container } = render(<ColunasPorDia pontos={longo} descricao="Dias" />);
     expect(container.querySelectorAll("rect.coluna-dia")).toHaveLength(30);
     expect([...container.querySelectorAll("text")].map((t) => t.textContent)).not.toContain("3"); // a escala é 0, 2, 4
-    expect(container.querySelector("rect.coluna-dia title")?.textContent).toBe("01/09: 3");
+    expect(container.querySelector("rect.coluna-dia title")?.textContent).toBe("01/09/2026: 3");
   });
 
   it("linha por dia: um ponto por dia, com título e área sob a linha", () => {

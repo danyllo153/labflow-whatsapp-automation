@@ -133,15 +133,17 @@ export default function GraficoResultado({
   consulta,
   rotuloData,
   aoDesenhar,
+  formaInicial = "line",
 }: {
   api: string; // ex.: /paginas/recebimento-nfc
   consulta: string; // o filtro e a busca da página
   rotuloData: string; // ex.: "recebido em"
   aoDesenhar?: (canvas: HTMLCanvasElement | null) => void; // para a impressão levar o gráfico como imagem
+  formaInicial?: "line" | "bar"; // V1 (05/12): NFC e Howard abrem em colunas; linhas só se a pessoa escolher
 }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
-  const [forma, setForma] = useState<"line" | "bar">("line");
+  const [forma, setForma] = useState<"line" | "bar">(formaInicial);
   // comparar fábricas (27/10): uma série por fábrica, na cor dela, para a análise escolhida
   const [porFabrica, setPorFabrica] = useState(false);
   const [analiseEscolhida, setAnaliseEscolhida] = useState("");

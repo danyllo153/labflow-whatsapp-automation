@@ -100,7 +100,8 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     abrir();
     const modelo = await screen.findByRole("link", { name: "Baixar modelo" });
     expect(modelo).toHaveAttribute("href", "/paginas/importar-resultados/tab/modelo");
-    expect(screen.getByRole("button", { name: "Importar resultados" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importar resultados" })).toHaveClass("botao-principal"); // D7: o principal em azul
+    expect(screen.getByRole("link", { name: "Baixar modelo" })).toHaveClass("botao-secundario"); // o resto em contorno
     expect(screen.getByRole("link", { name: "Exportar Excel" })).toBeInTheDocument();
   });
 
