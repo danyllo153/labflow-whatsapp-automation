@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { agrupar, resumoDos, type Pendencia } from "./BlocosDePendencias";
 import { destinoDe } from "./CartaoAgora";
 import IconeApp from "./IconeApp";
-import { caminhoRegistrar } from "./registrarAgora";
 
 /**
  * As pendências do Início numa tabela do modelo StarAdmin (26/10): uma linha por grupo (o que se faz junto), com o ícone
@@ -126,14 +125,6 @@ export default function TabelaDePendencias({
                     </td>
                     <td className="so-largo texto-secundario celula-refs">
                       {resumoDos(l.itens)}
-                      {l.itens.slice(0, 4).map((i, n) => {
-                        const para = caminhoRegistrar(i, [i]);
-                        return para ? (
-                          <Link key={n} className="registrar-item" to={para} aria-label={`Registrar agora: ${i.item ?? i.referencia}`} title="Abre a tela já com o load preenchido">
-                            Registrar agora
-                          </Link>
-                        ) : null;
-                      })}
                     </td>
                     <td className="numero-coluna">
                       <strong>{l.itens.length}</strong>

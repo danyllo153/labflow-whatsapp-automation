@@ -91,17 +91,6 @@ describe("Início no modelo StarAdmin (26/10)", () => {
     expect(within(linha).getByRole("link", { name: /^Abrir / })).toHaveClass("botao-largura-abrir"); // D18: mesma largura em todas as abas
   });
 
-  it("S1: cada item atrasado ou de hoje tem Registrar agora, que só abre a tela com o load e não grava", async () => {
-    const api = abrir();
-    const ler = await screen.findByRole("region", { name: "Ler hoje" });
-    const link = within(ler).getByRole("link", { name: "Registrar agora: Load 90008 · lote 4" });
-    expect(link).toHaveAttribute("href", "/leituras?aba=recebimento&analise=BL72&load=90008");
-    expect(within(ler).getByRole("link", { name: "Registrar agora: Load 90009 · lote 1" })).toHaveAttribute("href", "/leituras?aba=recebimento&analise=BL72&load=90009");
-    expect(api.chamadas.every((c) => c.rota.startsWith("GET "))).toBe(true);
-    // desvio não tem "Registrar agora"
-    expect(screen.queryByRole("link", { name: /Registrar agora: Tanque 12/ })).not.toBeInTheDocument();
-  });
-
   it("as estufas e as atividades fixas não ficam mais no Início", async () => {
     abrir();
     await screen.findByRole("region", { name: "Para analisar agora" });
