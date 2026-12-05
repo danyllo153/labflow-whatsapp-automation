@@ -1,5 +1,16 @@
 # LabFlow — histórico do handoff
 
+> **04/12/2026 — sessão do APP (nuvem), onde paramos (leva final20 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #456 mesclado; migration 147; pacote final20, versão `lite-20261204-1345-60e6561`, zip no armazenamento do cliente, fora do Git):**
+> - **Viagem:** o rótulo do seletor de navio mostra só o número da viagem, sem destino; o destino é por tanque (SeletorNavioViagem, Navios, PaginaNavio).
+> - **Reabrir a viagem reativa o navio** (`mudar_situacao`). Antes, o navio sumia dos selects de Embarque › Registrar e de Coletas › Tanque navio. A migration 147 reativa só o navio desativado que tem viagem em andamento com revisão atual: `lock_timeout`, backup em `app.backup_147_navios_reativados`; o `_desfazer` (com `-v forcar=1`) mexe só nesses ids.
+> - **0 em contagem UFC vira "<N"** (`_resultado_ufc`): "<10" no Recebimento FCOJ, no Embarque e nos Tanquinhos; "<1" no swab dos Tanquinhos; no Recebimento NFC segue a diluição (<1/<10/<100/<1000), e o laudo NFC sai com o valor final. Ficam de fora: placas TAB/Coliformes, Águas, importações, temperatura, pH, Brix e quantidades. Dados antigos não mudam.
+> - **Menu:** Desvios vira item próprio abaixo de Navios, com o ícone "gráfico caindo". O grupo NFC mantém Drops, Recebimento NFC, Tanques terra e Tanques navio.
+> - **Testes de tela:** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada.
+> - **Migrations 145 e 146 CONGELADAS** (saíram no pacote); **147 CONGELADA** também. A próxima é a **148**.
+> - **Revisão e QA:** segurança aprovou (ressalvas da 147 corrigidas); design fez antes × depois; QA pytest 1409/0 e vitest 579/0, três vezes.
+> - **Pendente:** o dono testa o final20 no lab (substitui o final19); itens novos na seção "Leva final20" do `docs/backlog.md`.
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final20" do backlog; histórico em `CHANGELOG.md` (04/12).
+
 > **04/12/2026 — sessão do APP (nuvem), onde paramos (leva 04/12 do lab; Microbiologia App, só a Lite).** **Na `main` (PRs #454 e #455 mesclados; migrations 145 e 146; pacote final19, versão `lite-20261204-1114-88530bf`, zip no armazenamento do cliente, fora do Git):**
 > - **Coleta de tanque terra:** destino "navio que vai embarcar (sem revisão)" = navio da lista + viagem digitada; a coleta liga sozinha quando a revisão do navio/viagem é criada (POST `/navios/viagens`); "Virar definitiva" aceita o mesmo (migration 145).
 > - **Coleta de tanque navio:** lista só tanques com item 129 (NFC). Item com vários produtos ("2001/129") conta; "129A" e "1290" não contam. O POST ainda aceita FCOJ (backlog).
