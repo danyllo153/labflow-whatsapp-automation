@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 from labflow_api import planta_navio
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.destinos_analises import RegraDestino, analises_extras
-from labflow_api.proxima_acao_navio import proxima_acao
+from labflow_api.proxima_acao_navio import pendencias_por_viagem, proxima_acao
 from labflow_api.montagem_navio import (
     ColetaTT,
     TanqueRevisao,
@@ -1041,8 +1041,12 @@ def listar_viagens(
             ORDER BY (v.situacao = 'em andamento') DESC, v.criado_em DESC, v.id DESC""",
         (navio_id, navio_id, so_andamento, so_com_revisao),
     ).fetchall()
-    for v in linhas:  # S10: a próxima ação do cartão, calculada aqui (nunca no navegador)
-        v["proxima_acao"] = proxima_acao(v["situacao"], v["revisao"] is not None, v["amostras"], v["coletadas"], v["analisadas"])
+    # S10: a próxima ação do cartão, calculada aqui (nunca no navegador); o detalhe por composta só vale para viagem em andamento
+    pendentes = pendencias_por_viagem(con, [v["id"] for v in linhas if v["situacao"] == "em andamento"])
+    for v in linhas:
+        v["proxima_acao"] = proxima_acao(
+            v["situacao"], v["revisao"] is not None, v["amostras"], v["coletadas"], v["analisadas"], pendentes.get(v["id"], ())
+        )
     return linhas
 
 

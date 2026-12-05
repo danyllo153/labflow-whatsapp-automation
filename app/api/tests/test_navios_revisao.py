@@ -631,3 +631,88 @@ def test_cartao_da_viagem_traz_a_proxima_acao_do_servidor(cliente, logado, desti
     assert cartao["proxima_acao"] == f"faltam {cartao['amostras']} coletas"
     conexao.execute("UPDATE app.navio_viagens SET situacao = 'encerrada' WHERE id = %s", (cartao["id"],))
     assert cliente.get("/navios/viagens").json()[0]["proxima_acao"] == "Viagem encerrada"
+
+
+def _embarque_do_navio(conexao, viagem_id, linha=1, fase=1, ligado=True):
+    """Embarque fictício do navio O.ALFA (public.navios) com o item/load de teste; devolve (embarque_id, load_id)."""
+    nav = conexao.execute("INSERT INTO navios (nome, viagem) VALUES ('NAVIO EXEMPLO', '999') ON CONFLICT (nome, viagem) DO UPDATE SET nome = EXCLUDED.nome RETURNING id").fetchone()[0]
+    emb = conexao.execute("INSERT INTO embarques (navio_id, linha, fase, navio_viagem_id) VALUES (%s, %s, %s, %s) RETURNING id", (nav, linha, fase, viagem_id if ligado else None)).fetchone()[0]
+    item = conexao.execute("INSERT INTO itens (codigo) VALUES ('99902') ON CONFLICT (codigo) DO UPDATE SET codigo = EXCLUDED.codigo RETURNING id").fetchone()[0]
+    load = conexao.execute("INSERT INTO loads (numero, item_id) VALUES ('98801', %s) ON CONFLICT DO NOTHING RETURNING id", (item,)).fetchone()
+    if load is None:
+        load = conexao.execute("SELECT id FROM loads WHERE numero = '98801' AND item_id = %s", (item,)).fetchone()
+    return emb, load[0]
+
+
+def _composta(conexao, emb, load, numeros, tab=None, coliformes=True, howard=False):
+    """Composta do embarque com as amostras `numeros`; `tab=None` = sem marca (regra antiga: Coliformes + Howard)."""
+    cid = conexao.execute("INSERT INTO compostas (embarque_id) VALUES (%s) RETURNING id", (emb,)).fetchone()[0]
+    for n in numeros:
+        ea = conexao.execute(
+            "INSERT INTO embarque_amostras (embarque_id, load_id, numero, data_embarque) VALUES (%s, %s, %s, '2027-01-06') "
+            "ON CONFLICT (embarque_id, numero) DO UPDATE SET numero = EXCLUDED.numero RETURNING id", (emb, load, n)).fetchone()[0]
+        conexao.execute("INSERT INTO composta_lotes (composta_id, embarque_amostra_id) VALUES (%s, %s)", (cid, ea))
+    if tab is not None:
+        conexao.execute("INSERT INTO app.compostas_testes (composta_id, tab, coliformes, howard) VALUES (%s, %s, %s, %s)", (cid, tab, coliformes, howard))
+    return cid
+
+
+def _teste(conexao, composta, tipo):
+    conexao.execute("INSERT INTO testes (tipo, composta_id, status, data_feito) VALUES (%s, %s, 'No caldo', '2027-01-07')", (tipo, composta))
+
+
+def _tudo_coletado_e_analisado(conexao, vid):
+    conexao.execute("UPDATE app.navio_amostras SET fora_da_revisao_atual = true WHERE viagem_id = %s", (vid,))  # sem amostras de tanque: só as compostas contam
+    rev = conexao.execute("SELECT id FROM app.navio_revisoes WHERE viagem_id = %s AND atual", (vid,)).fetchone()[0]
+    uid = conexao.execute("SELECT id FROM usuarios ORDER BY id LIMIT 1").fetchone()[0]
+    conexao.execute("INSERT INTO app.navio_amostras (viagem_id, tq_navio, tipo, revisao_id, fora_da_revisao_atual) VALUES (%s, 'ZZ', 'Normal', %s, false)", (vid, rev))
+    nav = conexao.execute("INSERT INTO navios (nome, viagem) VALUES ('ZZ EXEMPLO', %s) RETURNING id", (str(vid),)).fetchone()[0]
+    col = conexao.execute("INSERT INTO coletas (origem, navio_id, tanque, data_coleta, registrado_por) VALUES ('navio', %s, 'ZZ', '2027-01-06', %s) RETURNING id", (nav, uid)).fetchone()[0]
+    conexao.execute("UPDATE app.navio_amostras SET coleta_id = %s WHERE viagem_id = %s AND tq_navio = 'ZZ'", (col, vid))
+    conexao.execute("INSERT INTO analises (coleta_id, frasco, sub_analise, metodo, data_analise, leitura_final_prevista, status) VALUES (%s, 'Normal', 'CT', 'Profundidade', '2027-01-06', '2027-01-08', 'Concluído')", (col,))
+
+
+def test_cartao_mostra_a_composta_que_falta_e_o_mais_urgente(cliente, logado, destinos, conexao):
+    """S10: com coletas e análises em dia, o cartão diz qual teste de qual composta falta (TAB 1x1 incluso), do mais urgente ao menos."""
+    vid = _pedido_criar(cliente, _navio(cliente, "O.ALFA")).json()["viagem_id"]
+    emb, load = _embarque_do_navio(conexao, vid)
+    _tudo_coletado_e_analisado(conexao, vid)
+    cartao = lambda: next(c for c in cliente.get("/navios/viagens").json() if c["id"] == vid)["proxima_acao"]  # noqa: E731
+    assert cartao() == "Concluída"  # sem compostas, nada falta
+
+    tab1 = _composta(conexao, emb, load, [1], tab=True, coliformes=False)      # TAB individual da amostra 1
+    tab2 = _composta(conexao, emb, load, [2], tab=True, coliformes=False)      # TAB individual da amostra 2
+    grupo = _composta(conexao, emb, load, [1, 2], tab=False, coliformes=True, howard=True)
+    antiga = _composta(conexao, emb, load, [3])                                # sem marca: Coliformes + Howard (regra da 081)
+    assert cartao() == f"Falta TAB da composta #{tab1} (+5)"
+
+    _teste(conexao, tab1, "TAB")
+    assert cartao() == f"Falta TAB da composta #{tab2} (+4)"
+    _teste(conexao, tab2, "TAB")
+    assert cartao() == f"Falta Coliformes da composta #{grupo} (+3)"
+    _teste(conexao, grupo, "COLIFORMES")
+    _teste(conexao, antiga, "COLIFORMES")
+    assert cartao() == f"Falta Howard da composta #{grupo} (+1)"
+    _teste(conexao, grupo, "HOWARD")
+    assert cartao() == f"Falta Howard da composta #{antiga}"
+    # folha apagada (146): a marca "oculta" tira a análise da lista
+    conexao.execute("INSERT INTO compostas_ocultas (composta_id, tipo, lixeira_id) VALUES (%s, 'COLIFORMES', 1)", (antiga,))
+    _teste(conexao, antiga, "HOWARD")
+    assert cartao() == "Concluída"
+    # viagem encerrada volta ao texto antigo
+    conexao.execute("UPDATE app.navio_viagens SET situacao = 'encerrada' WHERE id = %s", (vid,))
+    assert cartao() == "Viagem encerrada"
+
+
+def test_cartao_acha_o_embarque_antigo_pelo_nome_e_nao_mistura_viagens(cliente, logado, destinos, conexao):
+    vid = _pedido_criar(cliente, _navio(cliente, "O.ALFA")).json()["viagem_id"]
+    outra = _pedido_criar(cliente, _navio(cliente, "O.BETA"), viagem="500").json()["viagem_id"]
+    _tudo_coletado_e_analisado(conexao, vid)
+    _tudo_coletado_e_analisado(conexao, outra)
+    emb, load = _embarque_do_navio(conexao, vid, ligado=False)  # antigo: sem navio_viagem_id; o nome NAVIO EXEMPLO 999 não bate com O.ALFA
+    c = _composta(conexao, emb, load, [1], tab=True, coliformes=False)
+    textos = {x["id"]: x["proxima_acao"] for x in cliente.get("/navios/viagens").json()}
+    assert textos[vid] == "Concluída" and textos[outra] == "Concluída"
+    conexao.execute("UPDATE navios SET nome = 'O.ALFA', viagem = '999' WHERE id = (SELECT navio_id FROM embarques WHERE id = %s)", (emb,))
+    textos = {x["id"]: x["proxima_acao"] for x in cliente.get("/navios/viagens").json()}
+    assert textos[vid] == f"Falta TAB da composta #{c}" and textos[outra] == "Concluída"
