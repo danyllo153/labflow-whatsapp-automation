@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import Dica from "./Dica";
 import { enviarJson, lerJson } from "../api";
 
 /**
@@ -96,9 +97,11 @@ export default function BotaoExcluir({ texto = "Excluir", className = "link-bota
   const [confirmando, setConfirmando] = useState(false);
   if (!confirmando) {
     return (
-      <button type="button" className={className} aria-label={`Excluir ${registro.oQue}`} title={AVISO_LIXEIRA} onClick={() => setConfirmando(true)}>
-        {texto}
-      </button>
+      <Dica texto="Vai para a Lixeira por 30 dias; dá para restaurar.">
+        <button type="button" className={className} aria-label={`Excluir ${registro.oQue}`} onClick={() => setConfirmando(true)}>
+          {texto}
+        </button>
+      </Dica>
     );
   }
   return <ConfirmarExclusao {...registro} aoCancelar={() => setConfirmando(false)} />;

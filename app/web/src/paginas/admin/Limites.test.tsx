@@ -112,4 +112,10 @@ describe("Admin → Limites (C20)", () => {
     abrir();
     expect(await screen.findByRole("link", { name: "Limites" })).toHaveAttribute("href", "/admin/limites");
   });
+
+  it("CT-B2c: dica curta diz o que é alerta, ação e \"vale a partir de\"", async () => {
+    abrir();
+    const dica = await screen.findByLabelText("O que é cada campo");
+    expect(dica).toHaveTextContent(/Alerta.*Ação.*Vale a partir de/);
+  });
 });

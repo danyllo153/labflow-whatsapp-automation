@@ -158,4 +158,21 @@ describe("bags dos tanques terra e faixas", () => {
     await screen.findByRole("button", { name: "Navios" });
     expect(screen.queryByRole("button", { name: "Faixas" })).toBeNull();
   });
+
+describe("CT-B2c: Faixas (S12 e dica)", () => {
+  it("explica o que é faixa e Enter numa linha mudada salva a faixa uma vez; Esc não apaga o digitado", async () => {
+    const api = abrir(["ver_paginas", "registrar_analise", "configurar_turnos"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Faixas" }));
+    expect(await screen.findByText(/intervalo de caixas/)).toBeInTheDocument();
+    const ate = await screen.findByLabelText("Última caixa de NAVIO A");
+    await userEvent.clear(ate);
+    await userEvent.type(ate, "905");
+    await userEvent.keyboard("{Escape}");
+    expect(ate).toHaveValue("905");
+    await userEvent.keyboard("{Enter}");
+    const puts = api.chamadas.filter((c) => c.rota === "PUT /arquivo/faixas");
+    expect(puts).toHaveLength(1);
+    expect(puts[0].corpo).toEqual({ nome: "NAVIO A", de: 901, ate: 905, nome_antigo: "NAVIO A" });
+  });
+});
 });
