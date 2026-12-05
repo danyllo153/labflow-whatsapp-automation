@@ -20,11 +20,11 @@ def _destino(conexao, nome, grupo=None, tab=False):
     ).fetchone()[0]
 
 
-def _tanque(conexao, vid, codigo, item, destino_id, fase, linha):
+def _tanque(conexao, vid, codigo, item, destino_id, fase, linha, toneladas=None):
     rev = conexao.execute("SELECT id FROM app.navio_revisoes WHERE viagem_id = %s AND atual", (vid,)).fetchone()[0]
     conexao.execute(
-        "INSERT INTO app.navio_revisao_tanques (revisao_id, tq_navio, item, destino_id, fase, linha) VALUES (%s, %s, %s, %s, %s, %s)",
-        (rev, codigo, item, destino_id, fase, linha),
+        "INSERT INTO app.navio_revisao_tanques (revisao_id, tq_navio, item, destino_id, fase, linha, toneladas) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (rev, codigo, item, destino_id, fase, linha, toneladas),
     )
 
 
@@ -80,3 +80,26 @@ def test_viagem_do_texto_devolve_navio_e_viagem_do_cadastro(cliente, logado, via
     assert r["viagem_id"] == viagem
     assert r["navio_id"] == conexao.execute("SELECT navio_id FROM app.navio_viagens WHERE id = %s", (viagem,)).fetchone()[0]
     assert cliente.get("/analises/embarque/viagem-do-texto", params={"navio": "NAVIO DESCONHECIDO 1"}).json() == {"navio_id": None, "viagem_id": None}
+
+
+def test_conta_as_amostras_previstas_e_as_registradas_da_linha_e_fase(cliente, logado, conexao, com_revisao):
+    """Revisão: 2 tanques FCOJ na linha 1 fase 1 (500 t = 3 amostras; 1200 t = 5, o máximo), NFC fora: 8 previstas."""
+    vid = com_revisao("NAVIO TESTE C", "50")
+    liso = _destino(conexao, "DESTINO LISO")
+    _tanque(conexao, vid, "1C", "2548", liso, 1, "1", 500)
+    _tanque(conexao, vid, "2C", "2549", liso, 1, "1", 1200)
+    _tanque(conexao, vid, "3C", "129", liso, 1, None, 900)
+    nav = "NAVIO TESTE C 50"
+    r = cliente.get(URL, params={"navio": nav, "linha": 1, "fase": 1}).json()
+    assert (r["encontrada"], r["esperadas"], r["registradas"]) == (True, 8, 0)
+    hoje = conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0]
+    pedido = {"navio": nav, "linha": 1, "fase": 1, "load": "98771", "item": "99911", "amostras": "1-5", "data": str(hoje), "previa": False}
+    assert cliente.post("/analises/embarque/registrar", json=pedido).status_code == 200
+    r = cliente.get(URL, params={"navio": nav, "linha": 1, "fase": 1}).json()
+    assert (r["esperadas"], r["registradas"]) == (8, 5)
+    pedido2 = {**pedido, "load": "98772", "amostras": "6-8"}
+    assert cliente.post("/analises/embarque/registrar", json=pedido2).status_code == 200
+    assert cliente.get(URL, params={"navio": nav, "linha": 1, "fase": 1}).json()["registradas"] == 8
+    # linha/fase fora da revisão: sem previsão (comportamento de hoje)
+    fora = cliente.get(URL, params={"navio": nav, "linha": 2, "fase": 1}).json()
+    assert (fora["encontrada"], fora["esperadas"]) == (False, None)

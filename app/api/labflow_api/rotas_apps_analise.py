@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.destinos_analises import HOWARD, TAB_INDIVIDUAL, RegraDestino, analises_extras
-from labflow_api.montagem_navio import TanqueRevisao, sugerir_compostas
+from labflow_api.montagem_navio import TanqueRevisao, quantidade_nao_nfc, sugerir_compostas
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
 from labflow_api.rotas_analise_recebimento import LIBERA, LIMITE, PRAZO, _chamar, _faixas, _grupos, _hoje, _lotes, _resultado, _resultado_ufc
@@ -591,6 +591,8 @@ class SugestaoDaRevisao(BaseModel):
     howard: bool = False
     tab_destinos: list[str] = []
     howard_destinos: list[str] = []
+    esperadas: int | None = None  # amostras FCOJ que a revisão prevê para esta linha e fase (toneladas / 200 para cima, até 5 por tanque)
+    registradas: int = 0  # amostras já registradas no embarque (navio + linha + fase)
     texto: str = ""  # "Sugerido pela revisão: TAB (destino X), Howard (destino EUA)"
 
 
@@ -651,7 +653,7 @@ def sugestao_analises_do_embarque(
     if viagem_id is None:
         return vazio
     tanques = con.cursor(row_factory=dict_row).execute(
-        """SELECT t.linha, t.item, d.nome AS destino_nome, d.grupo AS destino_grupo, d.tab_individual AS destino_tab
+        """SELECT t.linha, t.item, t.toneladas, d.nome AS destino_nome, d.grupo AS destino_grupo, d.tab_individual AS destino_tab
            FROM app.navio_revisoes r JOIN app.navio_revisao_tanques t ON t.revisao_id = r.id
            LEFT JOIN app.navio_destinos d ON d.id = t.destino_id
            WHERE r.viagem_id = %s AND r.atual AND NOT t.vazio AND t.fase = %s ORDER BY t.id""",
@@ -660,6 +662,7 @@ def sugestao_analises_do_embarque(
     tab: list[str] = []
     howard: list[str] = []
     achou = False
+    esperadas = 0
     for t in tanques:
         if _numero_da_linha(t["linha"]) != linha:
             continue
@@ -668,6 +671,7 @@ def sugestao_analises_do_embarque(
         if not extras:  # NFC: sem análise extra
             continue
         achou = True
+        esperadas += quantidade_nao_nfc(t["toneladas"])  # a mesma regra que monta as amostras do navio e a Previsão
         if TAB_INDIVIDUAL in extras and t["destino_nome"] not in tab:
             tab.append(t["destino_nome"])
         if HOWARD in extras and t["destino_nome"] not in howard:
@@ -680,7 +684,13 @@ def sugestao_analises_do_embarque(
     if howard:
         partes.append(f"Howard ({', '.join(howard)})")
     texto = f"Sugerido pela revisão: {', '.join(partes)}." if partes else ""
-    return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard, texto=texto)
+    registradas = con.execute(
+        """SELECT count(*) FROM embarque_amostras a JOIN embarques e ON e.id = a.embarque_id JOIN navios n ON n.id = e.navio_id
+           WHERE n.nome || ' ' || n.viagem = %s AND e.linha = %s AND e.fase = %s""",
+        (navio.strip(), linha, fase),
+    ).fetchone()[0]
+    return SugestaoDaRevisao(encontrada=True, tab=bool(tab), howard=bool(howard), tab_destinos=tab, howard_destinos=howard,
+                              esperadas=esperadas or None, registradas=registradas, texto=texto)
 
 
 @roteador.post("/embarque/compostas", response_model=Gravacao)
