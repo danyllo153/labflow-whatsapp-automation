@@ -300,6 +300,29 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/embarque/compostas")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 2, fase: 2, grupos: "(1)(2)(3)", tab: true, coliformes: true, howard: false });
   });
 
+  it("Embarque › Compostas: grupos já digitados ficam, e o botão aplica uma composta por amostra", async () => {
+    abrir("/analises/embarque-fcoj?aba=compostas", {
+      "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO TESTE", ativo: true }] }),
+      "GET /navios/viagens?navio_id=1&so_andamento=true": () => VIAGEM_7,
+      "GET /analises/embarque/amostras": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/compostas-recentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=2&fase=2": () => ({ status: 200, corpo: { ...SUGESTAO, tab_misto: true } }),
+      "GET /analises/embarque/compostas-sugeridas?navio=NAVIO+TESTE+1&linha=2&fase=2&por_amostra=true": () => ({ status: 200, corpo: { grupos: ["1", "2", "3"], texto: "(1)(2)(3)" } }),
+      "POST /analises/embarque/compostas": (c) => gravacao("1 composta.", c.previa),
+    });
+    const form = await screen.findByRole("form", { name: "Compostas do embarque" });
+    await userEvent.type(within(form).getByLabelText("Compostas"), "(1-3)");
+    await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
+    await userEvent.selectOptions(await within(form).findByLabelText("Viagem"), "7");
+    await userEvent.click(within(form).getByRole("button", { name: "Linha 2" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Fase 2" }));
+    const usar = await within(form).findByRole("button", { name: "Usar uma composta por amostra" });
+    expect(within(form).getByLabelText("Compostas")).toHaveValue("(1-3)"); // o que a pessoa digitou fica
+    await userEvent.click(usar);
+    expect(within(form).getByLabelText("Compostas")).toHaveValue("(1)(2)(3)");
+    expect(within(form).queryByRole("button", { name: "Usar uma composta por amostra" })).toBeNull();
+  });
+
   it("Embarque › Registrar: mostra o aviso da sugestão da revisão e sem sugestão não mostra nada", async () => {
     const { form } = await abrirRegistrar(REVISAO, {
       "GET /analises/embarque/sugestao-analises?navio=NAVIO+TESTE+1&linha=7&fase=1": () => ({ status: 200, corpo: SUGESTAO }),
