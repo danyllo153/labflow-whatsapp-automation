@@ -1,5 +1,16 @@
 # LabFlow — histórico do handoff
 
+> **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final21 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #458 mesclado, commit `90875d5`; migration 148; pacote final21, versão `lite-20261205-1050-ef654bd`, no OneDrive do Danyllo, fora do Git):**
+> - **Tanque terra › Navio de destino:** "Navio atracado" só com revisão ativa; "Navio que vai embarcar" lista a frota inteira, com o desativado marcado.
+> - **Nome de navio terminado em número:** recusado (422).
+> - **Nossos navios:** etiqueta Atracado, Ativo ou Desativado; "Reativar"; "Excluir navio" pela Lixeira (migration 148, tipo `navios_nossos`). Recusa (409) se houver amostra, coleta, embarque, caixa, água ou anexo.
+> - **Página do navio, aba "Previsão de análise":** meios FCOJ e NFC; água de diluição em frascos de 90 ml; UPEB e Chr. ES arredondados para cima; Caldo/Meio BAT por amostra TAB.
+> - **Embarque FCOJ:** pré-marca TAB e Howard pela revisão; conta amostras esperadas × registradas por linha e fase; sugere compostas (grupos de 5) só com a linha completa; botão "Ir para as compostas"; navio e viagem continuam escolhidos.
+> - **Revisão e QA:** segurança aprovou; design antes × depois (1366 e 1920, claro e escuro); vitest 597 (3 vezes), tsc e build ok; pytest 1448 passed e 2 failed por ambiente (usuários demo viram Admin no replay da migration 117; não ligados à leva).
+> - **Migrations 139 a 148 CONGELADAS:** a próxima é a **149**.
+> - **Pendente:** o dono testa o final21 no lab (substitui o final20); cadastrar os navios da frota que faltam (só o nome) e excluir os criados com a viagem no nome; itens para a final22 na seção "Leva final21" do `docs/backlog.md`.
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final21" do backlog; histórico em `CHANGELOG.md` (05/12).
+
 > **04/12/2026 — sessão do APP (nuvem), onde paramos (leva final20 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #456 mesclado; migration 147; pacote final20, versão `lite-20261204-1345-60e6561`, zip no armazenamento do cliente, fora do Git):**
 > - **Viagem:** o rótulo do seletor de navio mostra só o número da viagem, sem destino; o destino é por tanque (SeletorNavioViagem, Navios, PaginaNavio).
 > - **Reabrir a viagem reativa o navio** (`mudar_situacao`). Antes, o navio sumia dos selects de Embarque › Registrar e de Coletas › Tanque navio. A migration 147 reativa só o navio desativado que tem viagem em andamento com revisão atual: `lock_timeout`, backup em `app.backup_147_navios_reativados`; o `_desfazer` (com `-v forcar=1`) mexe só nesses ids.
