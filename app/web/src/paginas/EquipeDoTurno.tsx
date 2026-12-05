@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ErroDaApi, enviarJson, lerJson } from "../api";
+import type { Pendencia } from "../componentes/BlocosDePendencias";
 import { iniciais } from "../componentes/MenuConta";
+import AvisoFimDoTurno, { faltaDoTurno, totalQueFalta, type FaltaNoTurno } from "./AvisoFimDoTurno";
 import { Corrigido, CorrigirHorario, agoraHHMM } from "./CorrigirHorario";
 import type { Entrada } from "./Turno";
 
@@ -105,6 +107,7 @@ export default function EquipeDoTurno({ aviso, contarRegistros = true, entrada, 
   const [corrigindo, setCorrigindo] = useState(false);
   const [saindo, setSaindo] = useState<string | null>(null); // a hora mostrada na confirmação
   const [saem, setSaem] = useState<number[]>([]);
+  const [falta, setFalta] = useState<FaltaNoTurno | null>(null); // o lembrete de fim de turno (S8)
   const registros = useRegistrosPorPessoa(contarRegistros);
   const [escolhida, setEscolhida] = useState("");
   const [erro, setErro] = useState("");
@@ -135,6 +138,25 @@ export default function EquipeDoTurno({ aviso, contarRegistros = true, entrada, 
   async function confirmarSaida(evento: FormEvent) {
     evento.preventDefault();
     if (saem.length === 0) return;
+    setErro("");
+    // lembrete (S8): quem está saindo vê o que ainda falta; se a leitura falhar, não atrapalha a saída
+    if (ativos.some((p) => p.sou_eu && saem.includes(p.usuario_id))) {
+      setEnviando(true);
+      const falta = await lerJson<{ itens: Pendencia[] }>("/pendencias-hoje").then(
+        (r) => faltaDoTurno(r.itens),
+        () => null,
+      );
+      setEnviando(false);
+      if (falta && totalQueFalta(falta) > 0) {
+        setFalta(falta);
+        return;
+      }
+    }
+    await efetivarSaida();
+  }
+
+  async function efetivarSaida() {
+    setFalta(null);
     setErro("");
     setEnviando(true);
     try {
@@ -207,7 +229,9 @@ export default function EquipeDoTurno({ aviso, contarRegistros = true, entrada, 
           }}
         />
       )}
-      {saindo ? (
+      {saindo && falta ? (
+        <AvisoFimDoTurno falta={falta} enviando={enviando} aoSair={() => void efetivarSaida()} aoVoltar={() => setFalta(null)} />
+      ) : saindo ? (
         <form className="confirmacao equipe-sair" aria-label="Confirmar a saída" onSubmit={confirmarSaida}>
           <fieldset>
             <legend>
