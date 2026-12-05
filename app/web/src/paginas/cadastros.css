@@ -1,0 +1,171 @@
+/*
+ * Telas de cadastro (CT-A3, 05/12): Nossos navios, Destinos, Destinatários, Limites, Admin > Turnos e Água de consumo.
+ * Só tamanho e espaço, e só nas classes `cad-*` que estas telas ganharam: não mexe em tela de outra tarefa.
+ * Cores e botões vêm do kit (kit-visual.css); aqui entram larguras, alinhamentos e separação de blocos.
+ */
+:root .cad-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 560px;
+}
+
+/* V6: campo com a largura do conteúdo (máx. ~480 px), rótulo logo acima */
+:root .cad-form .campo,
+:root .cad-form label.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+}
+
+:root .cad-form .campo input:not([type="checkbox"]):not([type="color"]),
+:root .cad-form .campo select {
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+}
+
+/* D1: campo e botão na mesma linha, no mesmo tamanho (o campo não ocupa a linha toda) */
+:root .cad-linha {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 640px;
+}
+
+:root .cad-linha .campo {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+:root .cad-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .cad-botoes .botao,
+:root .cad-linha > .botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--kit-alt-botao, 40px);
+  margin: 0;
+}
+
+/* D3: quadro "Cor" com o canto e a largura dos campos; caixinha "TAB individual" com respiro */
+:root .cad-form fieldset.campo {
+  padding: 8px 12px 12px;
+  border: 1px solid var(--campo-borda, rgba(0, 0, 0, 0.25));
+  border-radius: var(--raio, 8px);
+  gap: 8px;
+}
+
+:root .cad-form fieldset.campo .cad-cores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .cad-form .cad-opcao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  width: fit-content;
+}
+
+/* D3: Editar e Desativar alinhados de uma linha para outra (coluna de ações com largura fixa) */
+:root .cad-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+:root .cad-lista > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--borda, rgba(0, 0, 0, 0.12));
+}
+
+:root .cad-lista > li:first-child {
+  border-top: 0;
+}
+
+:root .cad-lista .cad-acoes {
+  display: grid;
+  grid-template-columns: 112px 128px;
+  gap: 8px;
+  justify-content: end;
+}
+
+:root .cad-lista .cad-acoes-unica {
+  grid-template-columns: 128px;
+}
+
+:root .cad-lista .cad-acoes .botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+}
+
+:root .cad-lista .cad-acoes .dica-ancora {
+  display: flex;
+  width: 100%;
+}
+
+/* V8: Horários, Atividades fixas e Estufas em blocos separados */
+:root .admin-turnos > .cartao {
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--borda, rgba(0, 0, 0, 0.14));
+  border-radius: 12px;
+}
+
+:root .admin-turnos .cartao > h2 {
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--borda, rgba(0, 0, 0, 0.14));
+}
+
+:root .admin-turnos .cad-linha-turno {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* D4: grupo escolhido (TMG) com a mesma borda fina dos outros cartões */
+:root .cartoes-agua .cartao-agua.escolhido {
+  outline: 0;
+  border: 1px solid var(--kit-acao, var(--primaria));
+  box-shadow: none;
+}
+
+:root .cartoes-agua .cartao-agua {
+  border: 1px solid var(--borda, rgba(0, 0, 0, 0.14));
+}
+
+:root .rodape-coleta .botao-principal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px;
+  border-radius: var(--raio, 8px);
+}

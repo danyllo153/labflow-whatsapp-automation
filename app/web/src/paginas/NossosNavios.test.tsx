@@ -34,6 +34,17 @@ describe("Navios › Nossos navios (N03)", () => {
     expect(screen.getAllByRole("link", { name: "Navios" }).some((a) => a.getAttribute("href") === "/navios")).toBe(true);
   });
 
+  it("CT-A3: Cadastrar navio usa o botão principal e as ações têm dica (D1)", async () => {
+    abrir([navio()]);
+    const form = await screen.findByRole("form", { name: "Novo navio" });
+    expect(within(form).getByRole("button", { name: "Cadastrar navio" })).toHaveClass("botao-principal");
+    const cartao = await screen.findByRole("region", { name: "Navio NAVIO EXEMPLO" });
+    const excluir = within(cartao).getByRole("button", { name: "Excluir navio NAVIO EXEMPLO" });
+    expect(excluir).toHaveClass("botao-perigo");
+    expect(excluir).toHaveAccessibleDescription(/Lixeira por 30 dias/);
+    expect(within(cartao).getByRole("button", { name: "Renomear" })).toHaveAccessibleDescription(/nome antigo fica guardado/);
+  });
+
   it("lista os navios com nomes antigos e apelidos", async () => {
     abrir([navio({ nomes_antigos: [{ nome: "NAVIO ANTIGO", ate: "2026-11-30" }], apelidos: ["EXEMPLO"], viagens: 2 })]);
     const cartao = await screen.findByRole("region", { name: "Navio NAVIO EXEMPLO" });

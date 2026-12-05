@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
+import Dica from "../../componentes/Dica";
 import { CampoData } from "../../componentes/CampoData";
 import { formatar } from "../dados/formatos";
+import "../cadastros.css";
+import { IcSalvar } from "../cadastrosIcones";
 
 /**
  * Admin → Limites (tarefa C20): o Admin digita o alerta e a ação (no Swab SRK, o limite) de Tanquinhos de FCOJ e Swab SRK,
@@ -127,7 +130,7 @@ function Parametro({
   }
 
   return (
-    <form onSubmit={salvar} aria-label={nome} className="corrigir-horario">
+    <form onSubmit={salvar} aria-label={nome} className="corrigir-horario cad-form">
       <h3>{parametro.rotulo}</h3>
       {[alerta, acao].map((n) => (
         <p key={n.nivel} className="texto-secundario">
@@ -147,9 +150,12 @@ function Parametro({
         <label htmlFor={`vig-${analise.analise}-${parametro.parametro}`}>Vale a partir de</label>
         <CampoData id={`vig-${analise.analise}-${parametro.parametro}`} value={vigencia} required onChange={(e) => setVigencia(e.target.value)} />
       </div>
-      <button type="submit" className="botao">
-        Salvar limite
-      </button>
+      <Dica texto="Grava o limite novo a partir da data escolhida. O valor antigo fica no histórico.">
+        <button type="submit" className="botao botao-principal">
+          <IcSalvar />
+          Salvar limite
+        </button>
+      </Dica>
       {(alerta.historico.length > 0 || acao.historico.length > 0) && (
         <details>
           <summary>Histórico</summary>
