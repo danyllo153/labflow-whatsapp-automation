@@ -13,9 +13,17 @@ import type { Coleta } from "../dados/DetalheColeta";
 const PODE = { ...ANA, pode: ["ver_paginas", "registrar_analise", "registrar_coleta"] };
 const gravacao = (texto: string, previa: boolean) => ({ status: 200, corpo: { ok: true, previa, texto, dados: {} } });
 
-const NAVIOS = { "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }) };
+// "atracado" lista só navio com revisão (so_com_revisao); "vai embarcar" lista a frota inteira, inclusive desativado (GET /navios)
+const NAVIOS = {
+  "GET /navios?so_ativos=true&so_com_revisao=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }),
+  "GET /navios": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }, { id: 2, nome: "NAVIO DESATIVADO", ativo: false }] }),
+  "GET /navios?so_ativos=true": () => ({ status: 200, corpo: [{ id: 1, nome: "NAVIO EXEMPLO", ativo: true }] }),
+};
 const VIAGEM = { id: 7, navio_id: 1, navio: "NAVIO EXEMPLO", navio_ativo: true, viagem: "999", destino: "DESTINO A", situacao: "em andamento", revisao: 2 };
-const VIAGENS = { "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({ status: 200, corpo: [VIAGEM] }) };
+const VIAGENS = {
+  "GET /navios/viagens?navio_id=1&so_andamento=true": () => ({ status: 200, corpo: [VIAGEM] }), // as outras telas: sem o parâmetro novo
+  "GET /navios/viagens?navio_id=1&so_andamento=true&so_com_revisao=true": () => ({ status: 200, corpo: [VIAGEM] }), // tanque terra atracado
+};
 
 const tanque = (codigo: string, extra = {}) => ({
   codigo, produto: "NFC", item: "129", tt: null, destino: "DESTINO A", destino_cor: "#2e9e5b", coletado: false, data_coleta: null, ...extra,
@@ -202,6 +210,19 @@ describe("N13: tanque terra, prévia ou navio de destino", () => {
     expect(await within(form).findByText("Destino: NAVIO EXEMPLO · viagem V001 (sem revisão)")).toBeInTheDocument();
     const c = posts("POST /analises/tanques/coleta") as { tipo_tt: string; viagem_id: number | null; destino_navio_id: number; destino_viagem: string }[];
     expect([c[0].tipo_tt, c[0].viagem_id, c[0].destino_navio_id, c[0].destino_viagem]).toEqual(["definitivo", null, 1, "V001"]);
+  });
+
+  it("Navio que vai embarcar lista a frota inteira (inclusive navio desativado) e Navio atracado só os com revisão", async () => {
+    const { api } = abrir("/paginas/coletas?aba=registrar", rotas);
+    const form = await preencher();
+    await userEvent.click(within(form).getByRole("button", { name: "Navio de destino" }));
+    await userEvent.click(await within(form).findByRole("button", { name: "Navio atracado (com revisão)" }));
+    expect(await within(form).findByLabelText("Navio")).toBeInTheDocument();
+    expect(api.chamadas.some((c) => c.rota === "GET /navios?so_ativos=true&so_com_revisao=true")).toBe(true);
+    await userEvent.click(within(form).getByRole("button", { name: "Navio que vai embarcar (sem revisão ainda)" }));
+    const lista = await within(form).findByLabelText("Navio que vai embarcar");
+    expect(await within(lista).findByRole("option", { name: "NAVIO DESATIVADO (desativado)" })).toBeInTheDocument();
+    expect(within(lista).getByRole("option", { name: "NAVIO EXEMPLO" })).toBeInTheDocument();
   });
 
   it("voltar para Navio atracado manda a viagem escolhida e nenhum campo do navio que vai embarcar", async () => {

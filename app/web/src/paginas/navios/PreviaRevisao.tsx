@@ -6,6 +6,8 @@ import {
   chaveDestino,
   corSegura,
   formatarData,
+  MSG_NOME_COM_VIAGEM,
+  nomeLevaViagem,
   type DestinoCadastro,
   type Leitura,
   type Montagem,
@@ -189,7 +191,7 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
     !semTanque &&
     !!data &&
     Number(numero) >= 1 &&
-    (!modoNovo || (!!viagem.trim() && (navioSel !== NOVO_NAVIO || !!navioNome.trim()) && jaExiste === null));
+    (!modoNovo || (!!viagem.trim() && (navioSel !== NOVO_NAVIO || (!!navioNome.trim() && !nomeLevaViagem(navioNome))) && jaExiste === null));
 
   async function gravar(sobrescrever = false) {
     setErro("");
@@ -264,6 +266,11 @@ export default function PreviaRevisao({ leitura, nomeArquivo, viagemId, onGravad
               <label className="campo">
                 Nome do navio novo
                 <input type="text" maxLength={40} value={navioNome} onChange={(e) => setNavioNome(e.target.value)} />
+                {nomeLevaViagem(navioNome) && (
+                  <span className="mensagem-erro" role="alert">
+                    {MSG_NOME_COM_VIAGEM}
+                  </span>
+                )}
               </label>
             )}
             <label className="campo">

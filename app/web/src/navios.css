@@ -108,3 +108,86 @@ button.amostra-cor { width: 26px; height: 26px; cursor: pointer; padding: 0; }
 .destino-colorido .amostra-cor { margin: 0 4px 0 0; }
 
 .bloco-revisao { margin: 0 0 16px; }
+
+/* Nossos navios: navio desativado apaga só o nome e a etiqueta (os botões ficam normais); confirmação de excluir com cara de alerta */
+.navio-desativado { opacity: 0.6; }
+.aviso-exclusao { background: var(--aviso-fundo, var(--laranja-suave)); color: var(--texto); border: 1px solid var(--nao-ok); border-left: 4px solid var(--nao-ok); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.aviso-exclusao p { margin: 0 0 8px; font-weight: 600; }
+
+/* ---------- Previsão de análise (aba da página do navio) ---------- */
+.previsao-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.previsao-marcas .etiqueta-neutra {
+  opacity: 0.6;
+}
+
+.previsao-contagens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.previsao-contagem,
+.previsao-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  color: var(--texto);
+}
+
+.previsao-contagem {
+  align-items: center;
+  min-width: 150px;
+}
+
+.previsao-contagem .numero,
+.previsao-item .numero {
+  font-size: 1.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.previsao-contagem .rotulo,
+.previsao-item .rotulo {
+  font-size: 0.95rem;
+  color: var(--texto-secundario);
+}
+
+.previsao-item .volume {
+  font-size: 0.85rem;
+  color: var(--texto-secundario);
+}
+
+.previsao-total {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.previsao-item .rotulo {
+  white-space: nowrap;
+}
+
+.tabela-previsao {
+  width: auto;
+}
+
+.tabela-previsao th {
+  width: 170px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabela-previsao td {
+  text-align: left;
+}

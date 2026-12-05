@@ -21,6 +21,8 @@ interface Props {
   navioInicial?: number | null;
   /** nos filtros: "Todos os navios" e "Todas as viagens" no lugar do "Escolha..." */
   todasAsViagens?: boolean;
+  /** só navios atracados (com revisão atual) e só as viagens que têm revisão: "Navio atracado (com revisão)" do tanque terra */
+  soComRevisao?: boolean;
 }
 
 /** Rótulo da viagem: só o número. O destino é por tanque (uma viagem leva tanques a destinos diferentes), nunca da viagem inteira. */
@@ -37,27 +39,33 @@ export default function SeletorNavioViagem({
   onNavio,
   navioInicial = null,
   todasAsViagens = false,
+  soComRevisao = false,
 }: Props) {
   const [navios, setNavios] = useState<NavioLista[]>([]);
   const [viagens, setViagens] = useState<ViagemResumo[]>([]);
   const [navioId, setNavioId] = useState<number | null>(navioInicial);
   const [erro, setErro] = useState("");
 
+  // a tela que escolhe o navio por fora (ex.: "Fazer compostas") muda o navioInicial: o seletor acompanha
   useEffect(() => {
-    lerJson<NavioLista[]>("/navios?so_ativos=true")
+    if (navioInicial !== null) setNavioId(navioInicial);
+  }, [navioInicial]);
+
+  useEffect(() => {
+    lerJson<NavioLista[]>(`/navios?so_ativos=true${soComRevisao ? "&so_com_revisao=true" : ""}`)
       .then(setNavios)
       .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar os navios."));
-  }, []);
+  }, [soComRevisao]);
 
   useEffect(() => {
     if (navioId === null) {
       setViagens([]);
       return;
     }
-    lerJson<ViagemResumo[]>(`/navios/viagens?navio_id=${navioId}${soEmAndamento ? "&so_andamento=true" : ""}`)
+    lerJson<ViagemResumo[]>(`/navios/viagens?navio_id=${navioId}${soEmAndamento ? "&so_andamento=true" : ""}${soComRevisao ? "&so_com_revisao=true" : ""}`)
       .then(setViagens)
       .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar as viagens."));
-  }, [navioId, soEmAndamento]);
+  }, [navioId, soEmAndamento, soComRevisao]);
 
   function escolherNavio(texto: string) {
     const id = texto ? Number(texto) : null;

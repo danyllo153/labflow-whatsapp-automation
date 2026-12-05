@@ -8,6 +8,7 @@ import { DestinoColorido } from "./CoresDeDestino";
 import { BotaoExcluirRevisao } from "./ExcluirRevisao";
 import NovoNavio from "./NovoNavio";
 import Planta from "./Planta";
+import PrevisaoAnalise from "./PrevisaoAnalise";
 import { corSegura, formatarData, formatarQuando, type QuadroTT } from "./tipos";
 
 /**
@@ -65,13 +66,14 @@ interface Evento {
   quem: string | null;
 }
 
-type Aba = "amostras" | "revisoes" | "historico" | "planta" | "anexos";
+type Aba = "amostras" | "revisoes" | "historico" | "planta" | "anexos" | "previsao";
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "amostras", rotulo: "Amostras" },
   { id: "revisoes", rotulo: "Revisões" },
   { id: "historico", rotulo: "Histórico" },
   { id: "planta", rotulo: "Planta" },
   { id: "anexos", rotulo: "Anexos" },
+  { id: "previsao", rotulo: "Previsão de análise" },
 ];
 
 export default function PaginaNavio() {
@@ -196,6 +198,7 @@ export default function PaginaNavio() {
         {aba === "historico" && <AbaHistorico viagemId={viagemId} versao={versao} />}
         {aba === "planta" && <Planta key={versao} viagemId={viagemId} />}
         {aba === "anexos" && <Anexos viagemId={viagemId} podeEscrever={podeEscrever} />}
+        {aba === "previsao" && <PrevisaoAnalise key={versao} viagemId={viagemId} />}
       </div>
     </section>
   );

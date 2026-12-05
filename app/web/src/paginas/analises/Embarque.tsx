@@ -86,6 +86,8 @@ export default function Embarque() {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
   const lista = useLista<Amostra[]>("/analises/embarque/amostras", "");
+  // "Linha X fase Y completa: crie as compostas" leva o navio, a viagem, a linha e a fase escolhidos no Registrar para a aba Compostas
+  const [paraCompostas, setParaCompostas] = useState<EscolhaDoEmbarque | null>(null);
   return (
     <AppDeAnalise
       app="embarque-fcoj"
@@ -100,12 +102,12 @@ export default function Embarque() {
           {aba === "painel" && <PainelDoEmbarque irPara={irPara} />}
           {aba === "registrar" && (
             <SoQuemGrava pode={pode}>
-              <Registrar aoGravar={lista.recarregar} />
+              <Registrar aoGravar={lista.recarregar} irParaCompostas={(e) => (setParaCompostas(e), irPara("compostas"))} />
             </SoQuemGrava>
           )}
           {aba === "compostas" && (
             <SoQuemGrava pode={pode}>
-              <Compostas aoGravar={lista.recarregar} />
+              <Compostas aoGravar={lista.recarregar} inicial={paraCompostas} />
             </SoQuemGrava>
           )}
           {aba === "laudo" && <AbaLaudo laudo="embarque-fcoj" />}
@@ -242,7 +244,8 @@ export function UltimosNavios({
   );
 }
 
-type CamposNavio = { navio: string; linha: string; fase: string; viagemId: number | null };
+export interface EscolhaDoEmbarque { navio: string; navioId: number | null; viagemId: number | null; linha: string; fase: string }
+type CamposNavio = { navio: string; linha: string; fase: string; viagemId: number | null; navioId?: number | null };
 
 /** Botões de clicar de 1 a 9 (N09). Valor antigo fora de 1–9 continua à vista (selecionado) para o registro abrir sem quebrar. */
 function BotoesDe1a9({ rotulo, valor, mudar }: { rotulo: string; valor: string; mudar: (v: string) => void }) {
@@ -275,6 +278,8 @@ function CamposDoEmbarque({ campos, mudar }: { campos: CamposNavio; mudar: (c: P
     <div className="linha-formulario">
       <SeletorNavioViagem
         valor={campos.viagemId}
+        navioInicial={campos.navioId ?? null}
+        onNavio={(n) => mudar({ navioId: n?.id ?? null })}
         onChange={(v) => mudar({ viagemId: v?.id ?? null, navio: v ? `${v.navio} ${v.viagem}` : "" })}
       />
       {campos.navio && campos.viagemId === null && (
@@ -319,16 +324,47 @@ export function tanquesDaRevisao(tanques: TanqueDaRevisao[], linha: string, fase
   };
 }
 
+/** TAB e Howard que os destinos da revisão atual pedem para esta linha e fase (GET /analises/embarque/sugestao-analises). */
+export interface SugestaoDaRevisao {
+  encontrada: boolean;
+  tab: boolean;
+  howard: boolean;
+  tab_destinos?: string[];
+  esperadas?: number | null; // amostras FCOJ que a revisão prevê para a linha e fase
+  registradas?: number;
+  texto: string;
+}
+
+/** Busca a sugestão quando navio (nome + viagem), linha e fase estão escolhidos; falhou ou não achou, não sugere nada. */
+function useSugestaoDaRevisao(navio: string, linha: string, fase: string, versao = 0): SugestaoDaRevisao | null {
+  const [sugestao, setSugestao] = useState<SugestaoDaRevisao | null>(null);
+  useEffect(() => {
+    setSugestao(null);
+    if (!navio || !linha || !fase) return;
+    let vivo = true;
+    const q = new URLSearchParams({ navio, linha, fase }).toString();
+    lerJson<SugestaoDaRevisao>(`/analises/embarque/sugestao-analises?${q}`)
+      .then((r) => vivo && setSugestao(r.encontrada ? r : null))
+      .catch(() => vivo && setSugestao(null));
+    return () => {
+      vivo = false;
+    };
+  }, [navio, linha, fase, versao]);
+  return sugestao;
+}
+
 const unicos = (v: string[]) => [...new Set(v.filter(Boolean))];
 /** "43.865" -> "43865": a revisão escreve load e item com ponto de milhar; o servidor só aceita letras e números (igual aos registros antigos). */
 export const semPontoDeMilhar = (t: string) => t.replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, "");
 
-function Registrar({ aoGravar }: { aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
+function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irParaCompostas: (e: EscolhaDoEmbarque) => void }) {
+  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, navioId: null as number | null, linha: "", fase: "", load: "", item: "", amostras: "", data: hojeEmSaoPaulo() });
   const [revisao, setRevisao] = useState<TanqueDaRevisao[] | null>(null);
   const [aMao, setAMao] = useState(false);
   const [grupo, setGrupo] = useState<"fcoj" | "nfc" | null>(null);
   const [desmarcados, setDesmarcados] = useState<string[]>([]);
+  const [gravou, setGravou] = useState(false); // gravou amostra nesta linha e fase (para o aviso de "completa")
+  const [versao, setVersao] = useState(0);
   const [numeros, setNumeros] = useState<number[]>([]);
   const formulario = useRef<HTMLFormElement>(null);
   // volta limpa para o próximo load: navio, viagem, linha, fase e data ficam; load, item, amostras e tanques marcados saem
@@ -336,11 +372,13 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
     setCampos({ ...campos, load: "", item: "", amostras: "" });
     setNumeros([]);
     setDesmarcados(lista.map((t) => t.codigo));
+    setGravou(true);
+    setVersao((v) => v + 1); // conta de novo as amostras registradas
     focarPrimeiro(formulario.current);
     aoGravar();
   });
   const mudar = (c: Partial<typeof campos>) => {
-    if ("viagemId" in c || "linha" in c || "fase" in c) (setGrupo(null), setDesmarcados([]));
+    if ("viagemId" in c || "linha" in c || "fase" in c) (setGrupo(null), setDesmarcados([]), setGravou(false));
     setCampos({ ...campos, ...c });
     g.voltar();
   };
@@ -358,6 +396,8 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
     };
   }, [viagemId]);
 
+  const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase, versao);
+  const completa = gravou && !!sugestao?.esperadas && (sugestao.registradas ?? 0) >= sugestao.esperadas;
   const achados = revisao && campos.linha && campos.fase ? tanquesDaRevisao(revisao, campos.linha, campos.fase) : null;
   const doisGrupos = !!achados && achados.fcoj.length > 0 && achados.nfc.length > 0;
   const grupoAtivo = !achados ? null : doisGrupos ? (grupo ?? "fcoj") : achados.fcoj.length ? "fcoj" : achados.nfc.length ? "nfc" : null;
@@ -387,7 +427,7 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
         // vários loads e itens (102): "43783, 43784" ou "43783 43784" vira "43783/43784", como o bot entende
         const varios = (t: string) => semPontoDeMilhar(t).trim().replace(/\s*[,;/\s]\s*/g, "/");
         if (!campos.navio || !campos.linha || !campos.fase || !pronto) return;
-        const { viagemId: _v, ...resto } = campos;
+        const { viagemId: _v, navioId: _n, ...resto } = campos;
         const load = modoRevisao ? loadsRev : varios(campos.load);
         const item = modoRevisao ? itensRev : varios(campos.item);
         void g.ver({ ...resto, load, item, amostras: modoRevisao ? amostrasRev : campos.amostras, linha: Number(campos.linha), fase: Number(campos.fase) });
@@ -397,6 +437,23 @@ function Registrar({ aoGravar }: { aoGravar: () => void }) {
       <RegistradoNoTopo g={g} />
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
+      {completa && (
+        <p className="mensagem-ok" role="status">
+          Linha {campos.linha} fase {campos.fase} completa ({sugestao?.registradas} de {sugestao?.esperadas} amostras): crie as compostas.{" "}
+          <button
+            type="button"
+            className="botao-secundario"
+            onClick={() => irParaCompostas({ navio: campos.navio, navioId: campos.navioId, viagemId: campos.viagemId, linha: campos.linha, fase: campos.fase })}
+          >
+            Ir para as compostas
+          </button>
+        </p>
+      )}
+      {sugestao?.texto && (
+        <p className="texto-secundario" role="status">
+          {sugestao.texto} Na aba Compostas deste embarque, essas análises já vêm marcadas (dá para desmarcar).
+        </p>
+      )}
       {doisGrupos && (
         <p className="texto-secundario">
           {grupoAtivo === "fcoj" ? "FCOJ da revisão. " : "NFC da revisão. "}
@@ -574,12 +631,38 @@ function semComposta(amostras: Amostra[] | null): SemComposta[] {
   return [...grupos.values()];
 }
 
-function Compostas({ aoGravar }: { aoGravar: () => void }) {
-  const [campos, setCampos] = useState({ navio: "", viagemId: null as number | null, linha: "", fase: "", grupos: "" });
+function Compostas({ aoGravar, inicial = null }: { aoGravar: () => void; inicial?: EscolhaDoEmbarque | null }) {
+  const [campos, setCampos] = useState({
+    navio: inicial?.navio ?? "", viagemId: inicial?.viagemId ?? (null as number | null), navioId: inicial?.navioId ?? (null as number | null),
+    linha: inicial?.linha ?? "", fase: inicial?.fase ?? "", grupos: "",
+  });
   const [marcas, setMarcas] = useState<Marcas>({ tab: false, coliformes: true, howard: false });
   const recentes = useLista<TestesDaComposta[]>("/analises/embarque/compostas-recentes");
   const amostras = useLista<Amostra[]>("/analises/embarque/amostras");
   const pendentes = semComposta(amostras.dados);
+  const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase);
+  // quantas amostras a revisão prevê para a linha e fase x quantas já foram registradas (só orienta; criar antes continua valendo)
+  const previstas = sugestao?.esperadas ?? null;
+  const registradas = sugestao?.registradas ?? 0;
+  const completa = previstas !== null && registradas >= previstas;
+  const gruposAtuais = useRef(campos.grupos);
+  gruposAtuais.current = campos.grupos;
+  // completa: vem a sugestão de grupos de 5 (só se o campo está vazio; o que a pessoa digitou fica)
+  useEffect(() => {
+    if (!completa) return;
+    let vivo = true;
+    void sugerir(campos.navio, campos.linha, campos.fase).then((texto) => {
+      if (vivo && texto && gruposAtuais.current === "") setCampos((c) => ({ ...c, grupos: texto }));
+    });
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completa, campos.navio, campos.linha, campos.fase]);
+  // a revisão manda: TAB e Howard já vêm marcados quando os destinos pedem (a pessoa pode desmarcar); Coliformes segue como está
+  useEffect(() => {
+    if (sugestao) setMarcas((m) => ({ ...m, tab: sugestao.tab, howard: sugestao.howard }));
+  }, [sugestao]);
   const g = useGravacao("/analises/embarque/compostas", () => (setCampos({ ...campos, grupos: "" }), recentes.recarregar(), amostras.recarregar(), aoGravar()));
   const mudar = (c: Partial<typeof campos>) => (setCampos({ ...campos, ...c }), g.voltar());
   const [aviso, setAviso] = useState("");
@@ -623,7 +706,11 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
                   aria-label={`Fazer as compostas de ${p.embarque}`}
                   onClick={async () => {
                     const texto = await sugerir(p.navio, p.linha, p.fase);
-                    mudar({ navio: p.navio, viagemId: null, linha: p.linha, fase: p.fase, grupos: texto ?? faixas(p.numeros).split(", ").map((f) => `(${f})`).join("") });
+                    const achada = await lerJson<{ navio_id: number | null; viagem_id: number | null }>(
+                      `/analises/embarque/viagem-do-texto?${new URLSearchParams({ navio: p.navio })}`,
+                    ).catch(() => null); // mantém o navio e a viagem escolhidos no seletor
+                    const grupos = texto ?? faixas(p.numeros).split(", ").map((f) => `(${f})`).join("");
+                    mudar({ navio: p.navio, navioId: achada?.navio_id ?? null, viagemId: achada?.viagem_id ?? null, linha: p.linha, fase: p.fase, grupos });
                   }}
                 >
                   Fazer compostas
@@ -639,7 +726,7 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!campos.navio || !campos.linha || !campos.fase) return;
-          const { viagemId: _v, ...resto } = campos;
+          const { viagemId: _v, navioId: _n, ...resto } = campos;
           void g.ver({ ...resto, linha: Number(campos.linha), fase: Number(campos.fase), ...marcas });
         }}
       >
@@ -663,7 +750,20 @@ function Compostas({ aoGravar }: { aoGravar: () => void }) {
           </button>
         )}
         {aviso && <p className="texto-secundario">{aviso}</p>}
+        {previstas !== null && (
+          <p className={completa ? "mensagem-ok" : "texto-secundario"} role="status">
+            {completa
+              ? `${registradas} de ${previstas} amostras registradas: pronto para criar as compostas.`
+              : `${registradas} de ${previstas} amostras registradas nesta linha e fase: faltam ${previstas - registradas}.`}
+          </p>
+        )}
         <p className="texto-secundario">O que essas compostas vão fazer (ficam esperando no TAB, no Coliformes e no Howard):</p>
+        {sugestao?.texto && (
+          <p className="texto-secundario" role="status">
+            {sugestao.texto}{" "}
+            {sugestao.tab ? "O TAB deste destino é por amostra: ajuste as compostas se precisar." : "Já vem marcado; desmarque se não for o caso."}
+          </p>
+        )}
         <MarcasDeTeste marcas={marcas} mudar={(m) => (setMarcas(m), g.voltar())} rotulo="Análises das compostas novas" />
         {!g.previa && (
           <button type="submit" className="botao botao-principal" disabled={g.enviando}>

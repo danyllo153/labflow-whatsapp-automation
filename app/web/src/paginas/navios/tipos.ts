@@ -21,6 +21,10 @@ export interface NavioLista {
   ativo: boolean;
 }
 
+/** Nome de navio NOVO nunca leva a viagem: a viagem vem da revisão (o servidor repete a regra, com a mesma mensagem). */
+export const MSG_NOME_COM_VIAGEM = "O nome do navio não leva a viagem: escolha o navio da lista e digite a viagem no campo Viagem.";
+export const nomeLevaViagem = (nome: string): boolean => /\d$/.test(nome.trim());
+
 export interface DestinoCadastro {
   id: number;
   nome: string;

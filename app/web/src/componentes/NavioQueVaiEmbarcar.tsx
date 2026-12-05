@@ -19,7 +19,7 @@ export function viagemSemRevisaoValida(texto: string): boolean {
 }
 
 /**
- * Destino do tanque terra de um navio que ainda vai embarcar (sem revisão): navio da lista de "Nossos navios" (só os ativos) e a
+ * Destino do tanque terra de um navio que ainda vai embarcar (sem revisão): navio da lista de "Nossos navios" (a frota inteira, ativos e desativados, atracados ou não: ainda não se sabe qual vai embarcar) e a
  * viagem digitada. Quando a revisão dessa viagem for cadastrada, o app liga o tanque coletado a ela sozinho.
  */
 export default function NavioQueVaiEmbarcar({ valor, onChange }: { valor: NavioQueVaiEmbarcarValor; onChange: (v: NavioQueVaiEmbarcarValor) => void }) {
@@ -28,7 +28,7 @@ export default function NavioQueVaiEmbarcar({ valor, onChange }: { valor: NavioQ
   const idAjuda = useId();
 
   useEffect(() => {
-    lerJson<NavioLista[]>("/navios?so_ativos=true")
+    lerJson<NavioLista[]>("/navios")
       .then(setNavios)
       .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Não foi possível carregar os navios."));
   }, []);
@@ -50,7 +50,7 @@ export default function NavioQueVaiEmbarcar({ valor, onChange }: { valor: NavioQ
           <option value="">Escolha o navio</option>
           {navios.map((n) => (
             <option key={n.id} value={n.id}>
-              {n.nome}
+              {n.ativo ? n.nome : `${n.nome} (desativado)`}
             </option>
           ))}
         </select>
