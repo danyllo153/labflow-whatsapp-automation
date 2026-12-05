@@ -76,3 +76,9 @@
   padding: 0 28px;
   font-size: 1.1rem;
 }
+
+/* S1: "Registrar agora" de cada item do Início (abre a tela com o load preenchido; não grava) */
+.registrar-item {
+  display: block;
+  font-size: 0.85em;
+}

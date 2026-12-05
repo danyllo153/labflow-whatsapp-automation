@@ -4,7 +4,8 @@ GET /busca?q=44333 | tanque 85 | D.STAR. Procura em:
 - loads do recebimento de FCOJ e de NFC (abre a página do load: lotes, compostas, NFC e arquivo);
 - loads do embarque de FCOJ (abre a página do navio);
 - tanques terra e de navio (cada coleta abre a página do tanque);
-- navios (abre a página do navio: tanques NFC, embarques FCOJ e caixas do arquivo);
+- navios (abre a página do navio: tanques NFC, embarques FCOJ e caixas do arquivo), também pelo apelido do navio e pelo
+  destino da viagem (S9, 05/12);
 - o arquivo de contra-amostras, inclusive o que já foi descartado.
 Os nomes das análises (drops, TAB, água) a tela acha sozinha; esta rota só cuida dos dados.
 """
@@ -33,6 +34,11 @@ class Achado(BaseModel):
     situacao: str | None = None
 
 
+def _como_texto(q: str) -> str:
+    """O que a pessoa digitou vale como texto: `%`, `_` e a barra perdem o poder de curinga no ILIKE."""
+    return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _data(valor) -> str:
     return valor.strftime("%d/%m/%Y") if valor else "-"
 
@@ -41,6 +47,7 @@ def buscar(con: psycopg.Connection, texto: str) -> list[Achado]:
     q = PREFIXOS.sub("", texto.strip())
     if not q:
         return []
+    q = _como_texto(q)
     inicio = q + "%"  # número de load e de tanque: pelo começo (44 acha 44333, não 1442)
     parte = "%" + q + "%"  # nome de navio: em qualquer lugar
     achados: list[Achado] = []
@@ -102,6 +109,23 @@ def buscar(con: psycopg.Connection, texto: str) -> list[Achado]:
     ):
         achados.append(Achado(tipo="Navio", titulo=navio, caminho=f"/paginas/navios/{navio}",
                               detalhe="NFC e FCOJ do navio, com as caixas do arquivo"))
+
+    # navio cadastrado (app.navios_nossos): pelo nome, pelo apelido (public.navio_apelidos) ou pelo destino da viagem
+    ja = {a.titulo for a in achados}
+    for nome, viagem, destino in con.execute(
+        """
+        SELECT n.nome, v.viagem, v.destino FROM app.navios_nossos n JOIN app.navio_viagens v ON v.navio_id = n.id
+        WHERE n.nome ILIKE %s OR v.destino ILIKE %s
+              OR EXISTS (SELECT 1 FROM public.navio_apelidos a WHERE a.nome = n.nome AND a.apelido ILIKE %s)
+        ORDER BY n.nome, v.viagem LIMIT %s
+        """,
+        (parte, parte, parte, POR_TIPO),
+    ):
+        titulo = f"{nome} {viagem}"
+        if titulo in ja:
+            continue
+        achados.append(Achado(tipo="Navio", titulo=titulo, caminho=f"/paginas/navios/{titulo}",
+                              detalhe=f"Destino {destino}" if destino else "NFC e FCOJ do navio, com as caixas do arquivo"))
 
     # o arquivo, agrupado: um load (recebimento) ou um navio (embarque) com as caixas e a situação, inclusive o descartado.
     # O de tanque aparece na página de cada tanque.
