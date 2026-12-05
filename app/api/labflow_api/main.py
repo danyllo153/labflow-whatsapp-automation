@@ -38,6 +38,7 @@ from labflow_api.rotas_aguas import roteador as roteador_aguas
 from labflow_api.rotas_fcoj_micro import roteador as roteador_fcoj_micro
 from labflow_api.rotas_destinos import roteador as roteador_destinos
 from labflow_api.rotas_email_relatorio import roteador as roteador_email_relatorio
+from labflow_api.rotas_concluir_lote import roteador as roteador_concluir_lote
 from labflow_api.rotas_fabrica_apelidos import roteador as roteador_fabrica_apelidos
 from labflow_api.rotas_importar_bombas import roteador as roteador_importar_bombas
 from labflow_api.rotas_limites import roteador as roteador_limites
@@ -158,4 +159,5 @@ app.include_router(roteador_navios_revisao)  # Navios: viagens, revisoes, montag
 app.include_router(roteador_previsao_analise)  # Navios: aba Previsão de análise (só leitura)
 app.include_router(roteador_fabrica_apelidos)  # apelidos de fábrica aprendidos na importação (140)
 app.include_router(roteador_email_relatorio)  # Destinatários e .eml do Relatório do dia (129)
+app.include_router(roteador_concluir_lote)  # concluir drops e leituras em lote (CT-C1)
 app.include_router(roteador_telas)  # por último: /app/... e o redirecionamento da raiz
