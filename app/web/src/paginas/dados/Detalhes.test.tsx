@@ -6,12 +6,12 @@ import App from "../../App";
 import { ProvedorDeSessao } from "../../sessao";
 import { ANA } from "../../testes-servidor";
 
-function abrir(caminho: string, respostas: Record<string, unknown>) {
+function abrir(caminho: string, respostas: Record<string, unknown>, pessoa: unknown = ANA) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const json = (c: unknown, s = 200) => new Response(JSON.stringify(c), { status: s, headers: { "Content-Type": "application/json" } });
-      if (url === "/me") return json(ANA);
+      if (url === "/me") return json(pessoa);
       if (url === "/ambiente") return json({ demonstracao: false });
       if (url in respostas) return json(respostas[url]);
       return json({ detail: "Navio não encontrado." }, 404);
@@ -96,19 +96,40 @@ describe("página de um navio (APP-019b)", () => {
 
 describe("Página do load do recebimento (rastreável, 27/10)", () => {
   it("mostra os lotes com o C.T e o B.L, a fábrica e as compostas", async () => {
-    abrir("/paginas/loads/90001", {
-      "/paginas/loads/90001": {
-        resumo: { load: "90001", itens: "9100", fabricas: "AQA", lotes: 2, nao_ok: 1, testes: 1, positivos: 0, primeira_data: "2026-10-20", status: "Concluído" },
-        lotes: [
-          { lote: 1, item: "9100", fabrica: "AQA", prevista: "2026-10-20", ct: "<10", bl72: "<10", bl120: "<10", situacao: "Ok" },
-          { lote: 2, item: "9100", fabrica: "AQA", prevista: "2026-10-20", ct: "210", bl72: "<10", bl120: "<10", situacao: "Não ok" },
-        ],
-        testes: [{ teste: "TAB", alvo: "Composta #10", data_feito: "2026-10-21", status: "Concluído", resultado: "Negativo", situacao: "Concluído" }],
-      },
-    });
+    abrir("/paginas/loads/90001", LOAD_90001, { ...ANA, pode: ["ver_paginas", "corrigir_registro", "excluir_registro"] });
     expect(await screen.findByRole("heading", { name: /Load 90001/ })).toBeInTheDocument();
     expect(screen.getByText("210")).toBeInTheDocument();
     expect(screen.getAllByText("AQA").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "TAB" })).toHaveAttribute("href", "/paginas/tab?referencia=90001");
+    expect(screen.getByRole("link", { name: "Corrigir ou excluir" })).toHaveAttribute("href", "/paginas/recebimento/corrigir?load=90001");
+  });
+
+  it("quem só vê as páginas não vê o botão Corrigir ou excluir", async () => {
+    abrir("/paginas/loads/90001", LOAD_90001);
+    expect(await screen.findByRole("heading", { name: /Load 90001/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corrigir ou excluir" })).not.toBeInTheDocument();
+  });
+
+  it("load sem lote de FCOJ não mostra o botão Corrigir ou excluir", async () => {
+    abrir("/paginas/loads/90002", {
+      "/paginas/loads/90002": {
+        resumo: { load: "90002", itens: "", fabricas: "", lotes: 0, nao_ok: 0, testes: 0, positivos: 0, primeira_data: "2026-10-20", status: "Concluído" },
+        lotes: [],
+        testes: [],
+      },
+    }, { ...ANA, pode: ["ver_paginas", "corrigir_registro"] });
+    expect(await screen.findByRole("heading", { name: /Load 90002/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corrigir ou excluir" })).not.toBeInTheDocument();
   });
 });
+
+const LOAD_90001 = {
+  "/paginas/loads/90001": {
+    resumo: { load: "90001", itens: "9100", fabricas: "AQA", lotes: 2, nao_ok: 1, testes: 1, positivos: 0, primeira_data: "2026-10-20", status: "Concluído" },
+    lotes: [
+      { lote: 1, item: "9100", fabrica: "AQA", prevista: "2026-10-20", ct: "<10", bl72: "<10", bl120: "<10", situacao: "Ok" },
+      { lote: 2, item: "9100", fabrica: "AQA", prevista: "2026-10-20", ct: "210", bl72: "<10", bl120: "<10", situacao: "Não ok" },
+    ],
+    testes: [{ teste: "TAB", alvo: "Composta #10", data_feito: "2026-10-21", status: "Concluído", resultado: "Negativo", situacao: "Concluído" }],
+  },
+};

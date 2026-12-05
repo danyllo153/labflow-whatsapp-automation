@@ -1,6 +1,6 @@
 import { CampoData } from "../../componentes/CampoData";
-import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
@@ -35,7 +35,9 @@ function mensagem(e: unknown, padrao: string): string {
 }
 
 export default function CorrigirRecebimento() {
-  const [numero, setNumero] = useState("");
+  const [params] = useSearchParams();
+  const doLink = (params.get("load") ?? "").trim().slice(0, 10);
+  const [numero, setNumero] = useState(doLink);
   const [loads, setLoads] = useState<LoadRecebido[] | null>(null);
   const [buscado, setBuscado] = useState("");
   const [erro, setErro] = useState("");
@@ -49,6 +51,12 @@ export default function CorrigirRecebimento() {
       setErro(mensagem(e, "Não foi possível buscar."));
     }
   }
+
+  // Veio da página do load ("Corrigir ou excluir"): já busca o load.
+  useEffect(() => {
+    if (doLink) void carregar(doLink);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doLink]);
 
   function buscar(evento: FormEvent) {
     evento.preventDefault();

@@ -301,6 +301,14 @@ describe("Corrigir recebimento (APP-045)", () => {
     expect(api.chamadas.find((c) => c.rota === "PUT /recebimento-fcoj/lotes/11")?.corpo).toEqual({ motivo: "", lote: 1 });
     expect(await within(form).findByRole("alert")).toHaveTextContent("Esse load já tem o lote 1.");
   });
+
+  it("vindo da página do load (?load=), já busca e mostra o load", async () => {
+    abrir("/paginas/recebimento/corrigir?load=98765", {
+      "GET /recebimento-fcoj/load?numero=98765": () => ({ status: 200, corpo: LOAD }),
+    });
+    expect(await screen.findByRole("button", { name: "Corrigir o lote 2" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Número do load")).toHaveValue("98765");
+  });
 });
 
 const INCUBACAO: DiaDeIncubacao = {

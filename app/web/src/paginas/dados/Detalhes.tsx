@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
+import { useSessao } from "../../sessao";
 import type { Coluna } from "./definicoes";
 import { classeDaSituacao, formatar } from "./formatos";
 import { Celula } from "./PaginaDeDados";
@@ -362,6 +363,8 @@ const COLS_TESTES_LOAD: Coluna[] = [
 export function DetalheLoad() {
   const { load = "" } = useParams();
   const { dados, erro } = useDetalhe<DadosLoad>(`/paginas/loads/${encodeURIComponent(load)}`);
+  const { pessoa } = useSessao();
+  const podeCorrigir = Boolean(pessoa?.pode.includes("corrigir_registro") || pessoa?.pode.includes("excluir_registro"));
   const r = dados?.resumo;
   return (
     <section>
@@ -379,6 +382,13 @@ export function DetalheLoad() {
             {r.fabricas ? `Fábrica ${String(r.fabricas)}` : "Sem fábrica"} · item {String(r.itens || "-")} · desde{" "}
             {formatar(r.primeira_data, "data")}
           </p>
+          {podeCorrigir && Number(r.lotes) > 0 && (
+            <p>
+              <Link className="botao botao-simples" to={`/paginas/recebimento/corrigir?load=${encodeURIComponent(load)}`}>
+                Corrigir ou excluir
+              </Link>
+            </p>
+          )}
           <div className="detalhe-grade">
           <Numeros
             itens={[
