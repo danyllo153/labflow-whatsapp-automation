@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { enviarArquivo, enviarJson, lerJson } from "../api";
 import NomesNoLaudo from "../componentes/NomesNoLaudo";
 import { useSessao } from "../sessao";
+import { formatarData } from "../datas";
 
 /**
  * Laudo "Controle de Ciclos de Esterilização" (07 §7; APP-035) e, com `config`, todos os outros laudos: as páginas se
@@ -36,9 +37,7 @@ export interface DadosLaudos {
 }
 
 function dm(data: string | null): string {
-  if (!data) return "";
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 const POR_PAGINA_DO_ARQUIVO = 10;

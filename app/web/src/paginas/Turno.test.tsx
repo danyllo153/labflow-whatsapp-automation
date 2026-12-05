@@ -74,7 +74,7 @@ describe("Turno: entrar e sair (APP-022)", () => {
     await userEvent.click(within(confirmar).getByRole("button", { name: "Sair" }));
 
     expect(api.chamadas.find((c) => c.rota === "POST /turno/sair")?.corpo).toEqual({});
-    expect(await screen.findByText("Tarde de 22/10")).toBeInTheDocument();
+    expect(await screen.findByText("Tarde de 22/10/2026")).toBeInTheDocument();
     expect(screen.getByText(/16:00 às 23:30/)).toBeInTheDocument();
   });
 
@@ -111,8 +111,8 @@ describe("Turno: entrar e sair (APP-022)", () => {
         return { status: 200, corpo: recentes[0] };
       },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Corrigir o horário de Tarde de 22/10" }));
-    const form = screen.getByRole("form", { name: "Corrigir Tarde de 22/10" });
+    await userEvent.click(await screen.findByRole("button", { name: "Corrigir o horário de Tarde de 22/10/2026" }));
+    const form = screen.getByRole("form", { name: "Corrigir Tarde de 22/10/2026" });
     const entrada = within(form).getByLabelText("Entrada");
     await userEvent.clear(entrada);
     await userEvent.type(entrada, "15:00");
@@ -147,7 +147,7 @@ describe("Turno: entrar e sair (APP-022)", () => {
   it("mostra o que foi feito no turno", async () => {
     abrir("/turno");
     const feito = await screen.findByRole("generic", { name: "Feito no turno" });
-    expect(within(feito).getByRole("heading")).toHaveTextContent("Feito no turno Tarde de 22/10 7");
+    expect(within(feito).getByRole("heading")).toHaveTextContent("Feito no turno Tarde de 22/10/2026 7");
     expect(feito).toHaveTextContent("3 coletas");
     expect(feito).toHaveTextContent("4 leituras de NFC");
   });

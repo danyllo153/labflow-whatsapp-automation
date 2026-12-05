@@ -1,3 +1,4 @@
+import Dica from "../../componentes/Dica";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { useEffect, useState } from "react";
 
@@ -119,19 +120,21 @@ function Pendentes({ drops, pode, aoGravar }: { drops: Drop[]; pode: boolean; ao
               <span className={classeDaSituacao(d.situacao)}>{d.situacao}</span>
             </label>
             {pode && (
-              <button
-                type="button"
-                className="botao-secundario botao-da-linha"
-                onClick={() =>
-                  acao.perguntar(
-                    "/analises/drops/desvio",
-                    `Abrir desvio de ${nomeDo(d)}: repetição do drop de arquivo em 7, 13 e 25 °C, leitura em até 5 dias. O drop conta como lido.`,
-                    { drop_id: d.drop_id },
-                  )
-                }
-              >
-                Abrir desvio
-              </button>
+              <Dica texto="Abre um desvio para repetir este drop em 7, 13 e 25 °C">
+                <button
+                  type="button"
+                  className="botao-secundario botao-da-linha"
+                  onClick={() =>
+                    acao.perguntar(
+                      "/analises/drops/desvio",
+                      `Abrir desvio de ${nomeDo(d)}: repetição do drop de arquivo em 7, 13 e 25 °C, leitura em até 5 dias. O drop conta como lido.`,
+                      { drop_id: d.drop_id },
+                    )
+                  }
+                >
+                  Abrir desvio
+                </button>
+              </Dica>
             )}
             {pode && <BotaoExcluir tipo="drops" id={d.drop_id} oQue={`o drop ${nomeDo(d)}`} aoExcluir={aoGravar} />}
           </li>

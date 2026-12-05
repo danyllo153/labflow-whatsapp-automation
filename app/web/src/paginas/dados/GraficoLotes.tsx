@@ -247,6 +247,7 @@ export default function GraficoLotes({
               : `${crescimento.length} leituras com número (o "<10" fica de fora)`}
           </span>
         </div>
+        <div className="grupo-alternar"><span className="grupo-alternar-rotulo" aria-hidden="true">Mostrar</span>
         <div role="group" aria-label="O que mostrar" className="seletor-segmentado">
           <button type="button" aria-pressed={vista === "lotes"} onClick={() => setVista("lotes")}>
             Lotes por {periodo}
@@ -254,9 +255,10 @@ export default function GraficoLotes({
           <button type="button" aria-pressed={vista === "crescimento"} onClick={() => setVista("crescimento")}>
             Com crescimento
           </button>
-        </div>
+        </div></div>
         {vista === "lotes" && (
           <>
+            <div className="grupo-alternar"><span className="grupo-alternar-rotulo" aria-hidden="true">Agrupar</span>
             <div role="group" aria-label="Agrupar" className="seletor-segmentado">
               <button type="button" aria-pressed={grupo === "situacao"} onClick={() => setGrupo("situacao")}>
                 Ok / Não ok
@@ -264,7 +266,8 @@ export default function GraficoLotes({
               <button type="button" aria-pressed={grupo === "fabrica"} onClick={() => setGrupo("fabrica")}>
                 Por fábrica
               </button>
-            </div>
+            </div></div>
+            <div className="grupo-alternar"><span className="grupo-alternar-rotulo" aria-hidden="true">Período</span>
             <div role="group" aria-label="Período" className="seletor-segmentado">
               <button type="button" aria-pressed={periodo === "dia"} onClick={() => (setPeriodo("dia"), setAberta(null))}>
                 Dia
@@ -272,7 +275,7 @@ export default function GraficoLotes({
               <button type="button" aria-pressed={periodo === "semana"} onClick={() => (setPeriodo("semana"), setAberta(null))}>
                 Semana
               </button>
-            </div>
+            </div></div>
           </>
         )}
       </div>

@@ -47,6 +47,15 @@ describe("Admin → Limites (C20)", () => {
     expect(screen.getByRole("form", { name: "Swab SRK · C.T" })).toHaveTextContent("Limite: sem limite cadastrado");
   });
 
+  it("CT-A3: Salvar limite usa o botão principal e tem dica (D2)", async () => {
+    abrir();
+    const form = await screen.findByRole("form", { name: "Tanquinhos de FCOJ · Contagem" });
+    const botao = within(form).getByRole("button", { name: "Salvar limite" });
+    expect(botao).toHaveClass("botao-principal");
+    expect(botao).toHaveAccessibleDescription(/histórico/);
+    expect(form).toHaveClass("cad-form");
+  });
+
   it("mostra o limite vigente e o histórico", async () => {
     abrir(limites({ valor: 12.5, vigencia: "2026-12-01", criado_por: "Admin Teste", criado_em: "2026-12-01T12:00:00+00:00" }));
     const form = await screen.findByRole("form", { name: "Tanquinhos de FCOJ · Contagem" });

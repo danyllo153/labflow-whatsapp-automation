@@ -1,5 +1,7 @@
 import { useId } from "react";
 
+import { formatarData, formatarDiaMes } from "../datas";
+
 /**
  * Gráficos simples em SVG (APP-032), no estilo dos painéis de LIMS: barras por situação, colunas por dia e linha por dia.
  * Todos mostram o número (em cima da barra ou no ponto), têm grade leve e `<title>` em cada marca (aparece ao passar o mouse),
@@ -73,8 +75,7 @@ const A = 170;
 const M = { esq: 30, dir: 10, cima: 14, baixo: 26 };
 
 function diaMes(dia: string): string {
-  const [, mes, d] = dia.split("-");
-  return `${d}/${mes}`;
+  return formatarDiaMes(dia);
 }
 
 function escala(pontos: PontoDeDia[]) {
@@ -124,7 +125,7 @@ export function ColunasPorDia(props: { pontos: PontoDeDia[]; descricao: string }
       {pontos.map((p, n) => (
         <g key={p.dia}>
           <rect x={x(n) - Math.max(1.5, largura * 0.34)} y={y(p.valor)} width={Math.max(3, largura * 0.68)} height={y(0) - y(p.valor)} rx={1.5} className="coluna-dia">
-            <title>{`${diaMes(p.dia)}: ${p.valor}`}</title>
+            <title>{`${formatarData(p.dia)}: ${p.valor}`}</title>
           </rect>
           {mostrarValor && p.valor > 0 && (
             <text x={x(n)} y={y(p.valor) - 3} textAnchor="middle" className="g2-eixo">
@@ -160,7 +161,7 @@ export function LinhaPorDia(props: { pontos: PontoDeDia[]; descricao: string }) 
       <path d={caminho} className="linha-dia" />
       {pontos.map((p, n) => (
         <circle key={p.dia} cx={x(n)} cy={y(p.valor)} r={pontos.length > 40 ? 1.8 : 3} className="ponto-dia">
-          <title>{`${diaMes(p.dia)}: ${p.valor}`}</title>
+          <title>{`${formatarData(p.dia)}: ${p.valor}`}</title>
         </circle>
       ))}
     </svg>

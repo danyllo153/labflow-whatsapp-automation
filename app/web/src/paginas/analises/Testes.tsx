@@ -265,7 +265,7 @@ function Grupo({ itens, pode, aoGravar }: { itens: Teste[]; pode: boolean; aoGra
                 {t.situacao && <span className={classeDaSituacao(t.situacao)}>{t.situacao}</span>}
               </span>
             </label>
-            {pode && <BotaoExcluir tipo="testes" id={t.teste_id} oQue={`${nome} ${t.alvo}`} aoExcluir={aoGravar} />}
+            {pode && <BotaoExcluir tipo="testes" id={t.teste_id} oQue={`${nome} ${t.alvo}`} aoExcluir={aoGravar} className="botao botao-perigo" />}
           </li>
         ))}
       </ul>

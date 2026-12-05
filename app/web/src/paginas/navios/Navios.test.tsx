@@ -70,6 +70,11 @@ describe("Aba Navios (N06)", () => {
     expect(cartao).toHaveTextContent("Revisão 2 de 05/01/2027");
     expect(cartao).toHaveTextContent("4 de 10 coletadas");
     expect(cartao).toHaveTextContent("2 de 10 analisadas");
+    // V5: a barra mostra o número (4 de 10 = 40%, 2 de 10 = 20%)
+    expect(cartao).toHaveTextContent("40%");
+    expect(cartao).toHaveTextContent("20%");
+    expect(screen.getByRole("link", { name: "Nossos navios" })).toHaveClass("botao-simples"); // D8: só botões, sem link solto
+    expect(screen.getByRole("link", { name: "Destinos" })).toHaveClass("botao-simples");
     expect(screen.getByRole("article", { name: "Navio NAVIO EXEMPLO viagem 12" })).toHaveTextContent("Encerrada");
     expect(screen.getByRole("link", { name: "Nossos navios" })).toHaveAttribute("href", "/navios/nossos");
     expect(screen.getByRole("link", { name: "Destinos" })).toHaveAttribute("href", "/navios/destinos");

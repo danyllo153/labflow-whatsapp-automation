@@ -5,6 +5,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../../componentes/Cabec
 import { enviarJson, lerJson } from "../../api";
 import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
+import "../listas.css";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -271,7 +272,7 @@ function NovaColeta({ coletas, aoGravar }: { coletas: Coleta[]; aoGravar: (d: Ag
       </div>
       <p className="texto-secundario">
         Pontos coletados (desmarque o que não foi coletado).
-        {jaColetados.length > 0 && " Os riscados já foram coletados neste dia e saem sem marca na linha nova do laudo."}
+        {jaColetados.length > 0 && ' Os marcados com "feito" já foram coletados neste dia e saem sem marca na linha nova do laudo.'}
       </p>
       <div className="botoes-tipo" role="group" aria-label="Pontos coletados">
         {PONTOS.map((p) => (
@@ -281,10 +282,10 @@ function NovaColeta({ coletas, aoGravar }: { coletas: Coleta[]; aoGravar: (d: Ag
             className="botao-secundario botao-tipo"
             aria-pressed={pontos.includes(p.chave)}
             title={jaColetados.includes(p.chave) ? "Já coletado neste dia" : undefined}
-            style={jaColetados.includes(p.chave) ? { textDecoration: "line-through" } : undefined}
             onClick={() => setPontos((a) => (a.includes(p.chave) ? a.filter((x) => x !== p.chave) : [...a, p.chave]))}
           >
             {p.nome}
+            {jaColetados.includes(p.chave) && <span className="ponto-feito-selo">· feito</span>}
           </button>
         ))}
       </div>

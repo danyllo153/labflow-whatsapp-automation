@@ -2,6 +2,10 @@ import { CampoData, CampoHora } from "../../componentes/CampoData";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
+import Dica from "../../componentes/Dica";
+import { formatarData } from "../../datas";
+import "../cadastros.css";
+import { IcDesligar, IcFaixa, IcFechar, IcLapis, IcMais, IcReativar, IcSalvar } from "../cadastrosIcones";
 
 /**
  * Admin → Turnos e estufas (07 §10; APP-028): horários padrão dos turnos, atividades fixas de cada turno, estufas e as
@@ -60,8 +64,7 @@ const DIAS = [
 ] as const;
 
 function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 function virgula(valor: string): string {
@@ -103,7 +106,7 @@ export default function TurnosEstufas() {
       {erro && (
         <div className="cartao" role="alert">
           <p className="mensagem-erro">{erro}</p>
-          <button type="button" className="botao botao-simples" onClick={() => void carregar()}>
+          <button type="button" className="botao botao-secundario" onClick={() => void carregar()}>
             Tentar de novo
           </button>
         </div>
@@ -175,6 +178,7 @@ function Horarios({ turnos, aoMudar }: { turnos: Horario[]; aoMudar: Muda }) {
       )}
       {aviso && <p className="texto-secundario" role="status">{aviso}</p>}
       <button type="submit" className="botao botao-principal">
+        <IcSalvar />
         Salvar
       </button>
     </form>
@@ -263,9 +267,11 @@ function LinhaAtividade({ atividade: a, pedir }: { atividade: Atividade; pedir: 
           )}
           <div className="botoes-lado">
             <button type="submit" className="botao botao-principal">
+              <IcSalvar />
               Salvar
             </button>
-            <button type="button" className="botao botao-simples" onClick={() => setEditando(false)}>
+            <button type="button" className="botao botao-secundario" onClick={() => setEditando(false)}>
+              <IcFechar />
               Cancelar
             </button>
           </div>
@@ -279,23 +285,25 @@ function LinhaAtividade({ atividade: a, pedir }: { atividade: Atividade; pedir: 
         <span>
           {a.texto} <span className="texto-secundario">· {quando(a.dias_semana, a.opcional)}{!a.ativa && " · desativada"}</span>
         </span>
-        <span className="acoes-linha">
-          <button type="button" className="botao-icone" title="Subir" aria-label={`Subir ${a.texto}`} onClick={() => void pedir(() => enviarJson(`/admin/turnos/atividades/${a.id}/mover`, { direcao: "cima" }))}>
+        <span className="acoes-linha cad-linha-turno">
+          <Dica texto="Sobe esta atividade uma posição na lista do turno"><button type="button" className="botao-icone" aria-label={`Subir ${a.texto}`} onClick={() => void pedir(() => enviarJson(`/admin/turnos/atividades/${a.id}/mover`, { direcao: "cima" }))}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 19V5M5 12l7-7 7 7" />
             </svg>
-          </button>
-          <button type="button" className="botao-icone" title="Descer" aria-label={`Descer ${a.texto}`} onClick={() => void pedir(() => enviarJson(`/admin/turnos/atividades/${a.id}/mover`, { direcao: "baixo" }))}>
+          </button></Dica>
+          <Dica texto="Desce esta atividade uma posição na lista do turno"><button type="button" className="botao-icone" aria-label={`Descer ${a.texto}`} onClick={() => void pedir(() => enviarJson(`/admin/turnos/atividades/${a.id}/mover`, { direcao: "baixo" }))}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12l7 7 7-7" />
             </svg>
-          </button>
-          <button type="button" className="botao-secundario botao-da-linha" aria-label={`Editar ${a.texto}`} onClick={() => setEditando(true)}>
+          </button></Dica>
+          <button type="button" className="botao botao-secundario botao-da-linha" aria-label={`Editar ${a.texto}`} onClick={() => setEditando(true)}>
+            <IcLapis />
             Editar
           </button>
+          <Dica texto={a.ativa ? "Tira a atividade dos turnos. Não apaga: dá para reativar." : "Volta a mostrar a atividade nos turnos."}>
           <button
             type="button"
-            className="botao-secundario botao-da-linha"
+            className="botao botao-secundario botao-da-linha"
             aria-label={`${a.ativa ? "Desativar" : "Reativar"} ${a.texto}`}
             onClick={() =>
               void pedir(() =>
@@ -303,8 +311,10 @@ function LinhaAtividade({ atividade: a, pedir }: { atividade: Atividade; pedir: 
               )
             }
           >
+            {a.ativa ? <IcDesligar /> : <IcReativar />}
             {a.ativa ? "Desativar" : "Reativar"}
           </button>
+          </Dica>
         </span>
       </div>
     </li>
@@ -353,6 +363,7 @@ function NovaAtividade({ turnoId, pedir }: { turnoId: number; pedir: <T>(c: () =
         </fieldset>
       )}
       <button type="submit" className="botao botao-principal">
+        <IcMais />
         Adicionar atividade
       </button>
     </form>
@@ -400,7 +411,8 @@ function Estufas({ estufas, aoMudar }: { estufas: EstufaAdmin[]; aoMudar: Muda }
           <input type="checkbox" checked={auxiliar} onChange={(e) => setAuxiliar(e.target.checked)} />
           <span>Auxiliar (sem faixa)</span>
         </label>
-        <button type="submit" className="botao-secundario">
+        <button type="submit" className="botao botao-principal">
+          <IcMais />
           Adicionar estufa
         </button>
       </form>
@@ -455,13 +467,19 @@ function LinhaEstufa({ estufa: e, aoMudar }: { estufa: EstufaAdmin; aoMudar: Mud
       </p>
       <div className="botoes-lado">
         {!e.auxiliar && (
-          <button type="button" className="botao-secundario botao-da-linha" aria-label={`Faixa da ${nome}`} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-            Faixa
-          </button>
+          <Dica texto="Abre o quadro para definir a faixa de temperatura (mínimo e máximo) desta estufa.">
+            <button type="button" className="botao botao-secundario botao-da-linha" aria-label={`Faixa da ${nome}`} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+              <IcFaixa />
+              Faixa
+            </button>
+          </Dica>
         )}
-        <button type="button" className="botao-secundario botao-da-linha" aria-label={`${e.ativa ? "Desativar" : "Reativar"} a ${nome}`} onClick={() => void ativar(!e.ativa)}>
-          {e.ativa ? "Desativar" : "Reativar"}
-        </button>
+        <Dica texto={e.ativa ? "Tira a estufa das telas de leitura. Não apaga." : "Volta a mostrar a estufa nas telas de leitura."}>
+          <button type="button" className="botao botao-secundario botao-da-linha" aria-label={`${e.ativa ? "Desativar" : "Reativar"} a ${nome}`} onClick={() => void ativar(!e.ativa)}>
+            {e.ativa ? <IcDesligar /> : <IcReativar />}
+            {e.ativa ? "Desativar" : "Reativar"}
+          </button>
+        </Dica>
       </div>
       {aberto && (
         <form className="corrigir-horario" onSubmit={gravarFaixa} aria-label={`Nova faixa da ${nome}`}>
@@ -485,6 +503,7 @@ function LinhaEstufa({ estufa: e, aoMudar }: { estufa: EstufaAdmin; aoMudar: Mud
             </p>
           )}
           <button type="submit" className="botao botao-principal">
+            <IcSalvar />
             Salvar
           </button>
         </form>

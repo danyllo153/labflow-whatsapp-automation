@@ -1,0 +1,84 @@
+/*
+ * Leva de telas CT-A5b (05/12): FCOJ Recebimento, Embarque, Tanquinhos, TAB e Coliformes.
+ * Só tamanho, espaço e alinhamento (D9, D10, D11, D15). Logo, ícones e bolinhas do menu não mudam.
+ * Importado por paginas/analises/RecebimentoFcoj.tsx (o kit global fica em kit-visual.css).
+ */
+
+/* D9: Registrar recebimento: todos os campos das duas linhas com a MESMA largura (4 colunas iguais) */
+@media (min-width: 900px) {
+  :root .conteudo .linha-formulario.linha-formulario.linha-recebimento-igual {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 900px;
+  }
+
+  :root .conteudo .linha-formulario.linha-formulario.linha-recebimento-igual > .campo,
+  :root .conteudo .linha-formulario.linha-formulario.linha-recebimento-igual > .campo-largo {
+    grid-column: auto;
+  }
+
+  :root .conteudo .linha-recebimento-igual input,
+  :root .conteudo .linha-recebimento-igual select {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* D15: grupos de alternar do gráfico, cada um com o seu rótulo e separados por um traço */
+:root .grafico-resultado .dashboard-topo {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+:root .grafico-resultado .grupo-alternar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 1px solid var(--borda);
+}
+
+:root .grafico-resultado .grupo-alternar-rotulo {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-secundario);
+}
+
+/* D10: Tanquinhos: a caixinha Swab fica colada no botão da bomba, cada par num bloco */
+:root .conteudo form[aria-label="Registrar Tanquinhos de FCOJ"] .botoes-tipo > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:root .conteudo form[aria-label="Registrar Tanquinhos de FCOJ"] .botoes-tipo .campo-marcar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+:root .conteudo form[aria-label="Registrar Tanquinhos de FCOJ"] .botoes-tipo {
+  gap: 12px 20px;
+}
+
+/* D11: TAB e Coliformes "Para fazer": selo na mesma linha do nome e Excluir logo depois da linha */
+:root .conteudo .lista-marcavel .alvo-e-situacao {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  :root .conteudo .cartao > .lista-marcavel > li:has(> label .alvo-e-situacao) {
+    justify-content: flex-start;
+  }
+
+  :root .conteudo .cartao > .lista-marcavel > li:has(> label .alvo-e-situacao) > label {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}

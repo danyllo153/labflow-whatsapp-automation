@@ -1,3 +1,4 @@
+import "../turno-telas.css";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -12,6 +13,7 @@ import { AlertasEstufas, type DadosEstufas } from "./Estufas";
 import PendenciasProximoTurno from "./PendenciasProximoTurno";
 import RegistrosDoTurnoCartao from "./RegistrosDoTurno";
 import RelatorioDiarioExcel from "../componentes/RelatorioDiarioExcel";
+import { formatarData } from "../datas";
 
 /**
  * Turno (07 §2; 08 A2; APP-022 e APP-022b): escolher Manhã, Tarde ou Madrugada (o app sugere pelo horário) e marcar
@@ -66,8 +68,7 @@ export interface EstadoDoTurno {
 }
 
 export function diaMes(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 function mensagem(e: unknown, padrao: string): string {

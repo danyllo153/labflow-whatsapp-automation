@@ -6,6 +6,7 @@ import { AbasDaPagina, CabecalhoDaPagina, useAba } from "../componentes/Cabecalh
 
 import { enviarArquivo, enviarJson, lerJson } from "../api";
 import LaudoEsterilizacao from "./LaudoEsterilizacao";
+import { formatarData } from "../datas";
 
 /**
  * Meios de cultura e lotes (07 §7.4; APP-036): o recebimento e a aceitação de cada lote de OSA, PDA, PCA e Wort, e o
@@ -50,8 +51,7 @@ const USO_DO_MEIO: Record<string, string> = {
 };
 
 function dma(data: string): string {
-  const [a, m, d] = data.split("-");
-  return `${d}/${m}/${a}`;
+  return formatarData(data);
 }
 
 function mensagem(e: unknown, padrao: string): string {

@@ -1,3 +1,4 @@
+import "../turno-telas.css";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BotaoImprimir } from "../componentes/CabecalhoDaPagina";
 import { Link, useSearchParams } from "react-router-dom";
@@ -5,6 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { enviarJson, lerJson } from "../api";
 import { useSessao } from "../sessao";
 import { TURNO_MUDOU } from "./Turno";
+import { formatarData } from "../datas";
 
 /**
  * Relatório do turno (07 §4; APP-024): uma página por turno e dia, a mesma para todos. O automático vem das views do
@@ -81,8 +83,7 @@ export interface Relatorio {
 }
 
 function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 const CAMPOS = [

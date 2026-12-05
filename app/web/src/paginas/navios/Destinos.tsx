@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
+import Dica from "../../componentes/Dica";
 import { useSessao } from "../../sessao";
+import "../cadastros.css";
+import { IcFechar, IcLapis, IcDesligar, IcMais, IcReativar, IcSalvar } from "../cadastrosIcones";
 
 /**
  * Destinos dos navios (N16): nome, cor, grupo/país (EUA => Howard nos tanques FCOJ), regra "TAB individual (sem composta)" e ativo.
@@ -116,7 +119,7 @@ export default function Destinos() {
       )}
       {aviso && <p role="status">{aviso}</p>}
       {podeEscrever && (
-        <form onSubmit={salvar} aria-label={editando === null ? "Novo destino" : "Editar destino"} className="cartao corrigir-horario">
+        <form onSubmit={salvar} aria-label={editando === null ? "Novo destino" : "Editar destino"} className="cartao corrigir-horario cad-form">
           <h2>{editando === null ? "Novo destino" : "Editar destino"}</h2>
           <label className="campo">
             Nome
@@ -128,6 +131,7 @@ export default function Destinos() {
           </label>
           <fieldset className="campo">
             <legend>Cor</legend>
+            <div className="cad-cores">
             {PALETA.map((c) => (
               <button
                 key={c}
@@ -139,45 +143,55 @@ export default function Destinos() {
               />
             ))}
             <input type="color" aria-label="Outra cor" value={COR.test(cor) ? cor : PALETA[0]} onChange={(e) => setCor(e.target.value)} />
+            </div>
           </fieldset>
-          <label className="marcar-feito destino-tab">
+          <label className="marcar-feito destino-tab cad-opcao">
             <input type="checkbox" checked={tab} onChange={(e) => setTab(e.target.checked)} /> TAB individual (sem composta)
           </label>
-          <button type="submit" className="botao">
-            {editando === null ? "Cadastrar" : "Salvar"}
-          </button>
-          {editando !== null && (
-            <button type="button" className="botao-secundario" onClick={limpar}>
-              Cancelar
+          <div className="cad-botoes">
+            <button type="submit" className="botao botao-principal">
+              {editando === null ? <IcMais /> : <IcSalvar />}
+              {editando === null ? "Cadastrar" : "Salvar"}
             </button>
-          )}
+            {editando !== null && (
+              <button type="button" className="botao botao-secundario" onClick={limpar}>
+                <IcFechar />
+                Cancelar
+              </button>
+            )}
+          </div>
         </form>
       )}
       <section className="cartao" aria-label="Destinos cadastrados">
         <h2>Cadastrados</h2>
         {lista && lista.length === 0 && <p className="texto-secundario">Nenhum destino cadastrado ainda.</p>}
-        <ul>
+        <ul className="cad-lista">
           {lista?.map((d) => (
             <li key={d.id}>
-              <span
-                aria-hidden="true"
-                style={{ display: "inline-block", width: 14, height: 14, borderRadius: 4, marginRight: 6, background: COR.test(d.cor) ? d.cor : "transparent" }}
-              />
-              <span>{d.nome}</span>
-              {d.grupo && <span> · {d.grupo}</span>}{" "}
-              {d.exige_howard && <span className="etiqueta etiqueta-neutra">Howard</span>}{" "}
-              {d.tab_individual && <span className="etiqueta etiqueta-neutra">TAB individual</span>}{" "}
-              <span className={d.ativo ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>{d.ativo ? "Ativo" : "Desativado"}</span>
+              <div>
+                <span
+                  aria-hidden="true"
+                  style={{ display: "inline-block", width: 14, height: 14, borderRadius: 4, marginRight: 6, background: COR.test(d.cor) ? d.cor : "transparent" }}
+                />
+                <span>{d.nome}</span>
+                {d.grupo && <span> · {d.grupo}</span>}{" "}
+                {d.exige_howard && <span className="etiqueta etiqueta-neutra">Howard</span>}{" "}
+                {d.tab_individual && <span className="etiqueta etiqueta-neutra">TAB individual</span>}{" "}
+                <span className={d.ativo ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>{d.ativo ? "Ativo" : "Desativado"}</span>
+              </div>
               {podeEscrever && (
-                <>
-                  {" "}
-                  <button type="button" className="botao-secundario" onClick={() => editar(d)} aria-label={`Editar ${d.nome}`}>
+                <div className="cad-acoes">
+                  <button type="button" className="botao botao-secundario" onClick={() => editar(d)} aria-label={`Editar ${d.nome}`}>
+                    <IcLapis />
                     Editar
-                  </button>{" "}
-                  <button type="button" className="botao-secundario" onClick={() => void mudarAtivo(d, !d.ativo)} aria-label={`${d.ativo ? "Desativar" : "Reativar"} ${d.nome}`}>
-                    {d.ativo ? "Desativar" : "Reativar"}
                   </button>
-                </>
+                  <Dica texto={d.ativo ? "Tira o destino das listas de escolha. Não apaga nada." : "Põe o destino de volta nas listas de escolha."}>
+                    <button type="button" className="botao botao-secundario" onClick={() => void mudarAtivo(d, !d.ativo)} aria-label={`${d.ativo ? "Desativar" : "Reativar"} ${d.nome}`}>
+                      {d.ativo ? <IcDesligar /> : <IcReativar />}
+                      {d.ativo ? "Desativar" : "Reativar"}
+                    </button>
+                  </Dica>
+                </div>
               )}
             </li>
           ))}

@@ -1,8 +1,8 @@
 /** Hoje e os 7 dias anteriores em botões pequenos (material asséptico, branco do dia); ✓ = dia já preenchido. */
+import { formatarData, formatarDiaMes } from "../datas";
 
 export function dm(data: string): string {
-  const [, mes, d] = data.split("-");
-  return `${d}/${mes}`;
+  return formatarData(data);
 }
 
 export function diasPossiveis(hoje: string): string[] {
@@ -19,7 +19,7 @@ export default function SeletorDeDias(props: { hoje: string; escolhido: string; 
     <div className="dias-material" role="group" aria-label="Dia da análise">
       {diasPossiveis(props.hoje).map((d) => (
         <button key={d} type="button" className="botao-secundario" aria-pressed={d === props.escolhido} onClick={() => props.aoEscolher(d)}>
-          {d === props.hoje ? `Hoje (${dm(d)})` : dm(d)}
+          {d === props.hoje ? `Hoje (${formatarDiaMes(d)})` : formatarDiaMes(d)}
           {props.preenchidos.includes(d) ? " ✓" : ""}
         </button>
       ))}

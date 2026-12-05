@@ -80,6 +80,20 @@ describe("Tendência do resultado", () => {
     expect(screen.getByRole("img", { name: /Tendência/ })).toHaveAttribute("data-tipo", "bar");
   });
 
+  it("V1: com formaInicial=bar (NFC e Howard) abre em colunas, troca para linha, e os dados são os mesmos", async () => {
+    const pontos = [ponto(1, 40), ponto(2, 45), ponto(3, 50)];
+    servir({ "/paginas/recebimento/resultados": { alertas: {}, pontos, cortado: false } });
+    render(<GraficoResultado formaInicial="bar" api="/paginas/recebimento" consulta="" rotuloData="data da leitura" />);
+    const grafico = await screen.findByRole("img", { name: /Tendência de C.T 48h: 3 leituras/ });
+    expect(grafico).toHaveAttribute("data-tipo", "bar");
+    expect(screen.getByRole("button", { name: "Colunas" })).toHaveAttribute("aria-pressed", "true");
+    const series = grafico.getAttribute("data-series");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Linha" }));
+    const linha = screen.getByRole("img", { name: /Tendência/ });
+    expect(linha).toHaveAttribute("data-tipo", "line");
+    expect(linha.getAttribute("data-series")).toBe(series);
+  });
+
   it("compara as fábricas: uma série por fábrica, na análise escolhida (27/10)", async () => {
     const pontos = [
       ponto(1, 40, { fabrica: "AQA" }),

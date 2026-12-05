@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../../api";
+import Dica from "../../componentes/Dica";
+import "../cadastros.css";
+import { IcDesligar, IcMais, IcReativar } from "../cadastrosIcones";
 
 /**
  * Admin → Destinatários do e-mail (P31, C40): a lista de quem recebe o rascunho gerado em "Gerar e-mail" no Relatório do dia.
@@ -80,7 +83,7 @@ export default function EmailDestinatarios() {
         </p>
       )}
       {aviso && <p role="status">{aviso}</p>}
-      <form onSubmit={incluir} aria-label="Novo destinatário" className="cartao corrigir-horario">
+      <form onSubmit={incluir} aria-label="Novo destinatário" className="cartao corrigir-horario cad-form">
         <h2>Novo destinatário</h2>
         <label className="campo">
           E-mail
@@ -90,24 +93,32 @@ export default function EmailDestinatarios() {
           Nome (opcional)
           <input type="text" maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} />
         </label>
-        <button type="submit" className="botao">
+        <button type="submit" className="botao botao-principal">
+          <IcMais />
           Cadastrar
         </button>
       </form>
       <section className="cartao" aria-label="Destinatários cadastrados">
         <h2>Cadastrados</h2>
         {lista && lista.length === 0 && <p className="texto-secundario">Nenhum destinatário cadastrado ainda.</p>}
-        <ul>
+        <ul className="cad-lista">
           {lista?.map((d) => (
             <li key={d.id}>
-              <span>
-                {d.nome ? `${d.nome} · ` : ""}
-                {d.email}
-              </span>{" "}
-              <span className={d.ativo ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>{d.ativo ? "Ativo" : "Desativado"}</span>{" "}
-              <button type="button" className="botao-secundario" onClick={() => void mudar(d, !d.ativo)} aria-label={`${d.ativo ? "Desativar" : "Reativar"} ${d.email}`}>
-                {d.ativo ? "Desativar" : "Reativar"}
-              </button>
+              <div>
+                <span>
+                  {d.nome ? `${d.nome} · ` : ""}
+                  {d.email}
+                </span>{" "}
+                <span className={d.ativo ? "etiqueta etiqueta-ok" : "etiqueta etiqueta-neutra"}>{d.ativo ? "Ativo" : "Desativado"}</span>
+              </div>
+              <div className="cad-acoes cad-acoes-unica">
+                <Dica texto={d.ativo ? "Tira da lista do \"Para\" do e-mail. Não apaga." : "Volta a receber o e-mail do relatório."}>
+                  <button type="button" className="botao botao-secundario" onClick={() => void mudar(d, !d.ativo)} aria-label={`${d.ativo ? "Desativar" : "Reativar"} ${d.email}`}>
+                    {d.ativo ? <IcDesligar /> : <IcReativar />}
+                    {d.ativo ? "Desativar" : "Reativar"}
+                  </button>
+                </Dica>
+              </div>
             </li>
           ))}
         </ul>

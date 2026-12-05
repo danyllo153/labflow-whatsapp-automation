@@ -27,6 +27,7 @@ import { ABAS_FINAIS } from "./Instrucao";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
 
 import RecomendadoParaAnalisar from "./RecomendadoParaAnalisar";
+import { formatarData } from "../../datas";
 
 const ColetasDosTanques = lazy(() => import("./ColetasDosTanques"));
 
@@ -415,7 +416,7 @@ export function ColetaDeTanque({ aoGravar, coletor }: { aoGravar: () => void; co
       {futura && (
         <div className="aviso-turno-faixa" role="alert">
           <p>
-            <strong>Data no futuro, confirma?</strong> A coleta fica marcada para {campos.data.split("-").reverse().join("/")} e só aparece
+            <strong>Data no futuro, confirma?</strong> A coleta fica marcada para {formatarData(campos.data)} e só aparece
             em "Para analisar" nesse dia.
           </p>
           {!confirmouFuturo ? (

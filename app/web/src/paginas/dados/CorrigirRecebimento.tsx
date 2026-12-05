@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
+import { formatarData } from "../../datas";
 
 /**
  * Corrigir ou excluir recebimento de FCOJ (07 §5; APP-045). Busca o load pelo número e mostra os lotes. As regras são as
@@ -26,8 +27,7 @@ export interface LoadRecebido {
 }
 
 function dma(data: string): string {
-  const [a, m, d] = data.split("-");
-  return `${d}/${m}/${a}`;
+  return formatarData(data);
 }
 
 function mensagem(e: unknown, padrao: string): string {

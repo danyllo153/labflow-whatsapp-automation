@@ -83,8 +83,8 @@ describe("Material asséptico (APP-041)", () => {
     });
     const form = await screen.findByRole("form", { name: "Material do dia" });
     expect(within(form).getByText("Resultado pendente")).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("button", { name: "Excluir o dia 22/10" }));
-    const grupo = within(form).getByRole("group", { name: "Confirmar exclusão: o dia 22/10" });
+    await userEvent.click(within(form).getByRole("button", { name: "Excluir o dia 22/10/2026" }));
+    const grupo = within(form).getByRole("group", { name: "Confirmar exclusão: o dia 22/10/2026" });
     expect(api.vezes("POST /lixeira/excluir")).toBe(0);
     await userEvent.click(within(grupo).getByRole("button", { name: "Excluir" }));
     expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "material_asseptico", id: 31 });

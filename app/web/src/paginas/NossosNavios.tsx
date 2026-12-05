@@ -3,6 +3,9 @@ import { Link } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../api";
 import { formatar } from "./dados/formatos";
+import Dica from "../componentes/Dica";
+import "./cadastros.css";
+import { IcLapis, IcDesligar, IcLixeira, IcMais, IcReativar, IcSalvar, IcFechar } from "./cadastrosIcones";
 import { ExcluirRevisaoDoNavio } from "./navios/ExcluirRevisao";
 import { MSG_NOME_COM_VIAGEM, nomeLevaViagem } from "./navios/tipos";
 
@@ -136,7 +139,7 @@ export default function NossosNavios() {
       )}
       {aviso && <p role="status">{aviso}</p>}
 
-      <form onSubmit={criar} aria-label="Novo navio" className="corrigir-horario">
+      <form onSubmit={criar} aria-label="Novo navio" className="corrigir-horario cad-linha">
         <label className="campo">
           Nome do navio
           <input value={novo} maxLength={40} onChange={(e) => setNovo(e.target.value)} />
@@ -146,7 +149,8 @@ export default function NossosNavios() {
             </span>
           )}
         </label>
-        <button type="submit" className="botao">
+        <button type="submit" className="botao botao-principal">
+          <IcMais />
           Cadastrar navio
         </button>
       </form>
@@ -164,69 +168,87 @@ export default function NossosNavios() {
             {n.apelidos.length > 0 && ` · Apelidos: ${n.apelidos.join(", ")}`}
           </p>
           {editando === n.id ? (
-            <form onSubmit={(e) => renomear(e, n)} aria-label={`Renomear ${n.nome}`} className="corrigir-horario">
+            <form onSubmit={(e) => renomear(e, n)} aria-label={`Renomear ${n.nome}`} className="corrigir-horario cad-linha">
               <label className="campo">
                 Novo nome
                 <input value={nomeEditado} maxLength={40} onChange={(e) => setNomeEditado(e.target.value)} />
               </label>
-              <button type="submit" className="botao">
-                Salvar nome
-              </button>{" "}
-              <button type="button" className="botao botao-secundario" onClick={() => setEditando(null)}>
-                Cancelar
-              </button>
+              <span className="cad-botoes">
+                <button type="submit" className="botao botao-principal">
+                  <IcSalvar />
+                  Salvar nome
+                </button>
+                <button type="button" className="botao botao-secundario" onClick={() => setEditando(null)}>
+                  <IcFechar />
+                  Cancelar
+                </button>
+              </span>
             </form>
           ) : (
-            <p>
-              <button
-                type="button"
-                className="botao botao-secundario"
-                onClick={() => {
-                  setEditando(n.id);
-                  setNomeEditado(n.nome);
-                }}
-              >
-                Renomear
-              </button>{" "}
-              <button
-                type="button"
-                className="botao botao-secundario"
-                onClick={() =>
-                  gravar(() => enviarJson(`/navios/${n.id}`, { ativo: !n.ativo }, "PATCH"), n.ativo ? `${n.nome} desativado.` : `${n.nome} ativado.`)
-                }
-              >
-                {n.ativo ? "Desativar" : "Reativar"}
-              </button>{" "}
-              <button
-                type="button"
-                className="botao botao-secundario"
-                aria-expanded={excluindoRevisao === n.id}
-                onClick={() => (setExcluindoNavio(null), setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id))}
-              >
-                Excluir revisão
-              </button>{" "}
-              <button
-                type="button"
-                className="botao botao-secundario"
-                aria-label={`Excluir navio ${n.nome}`}
-                aria-expanded={excluindoNavio?.id === n.id}
-                onClick={() => (setExcluindoRevisao(null), excluindoNavio?.id === n.id ? setExcluindoNavio(null) : void pedirExclusao(n))}
-              >
-                Excluir navio
-              </button>
-            </p>
+            <div className="cad-botoes">
+              <Dica texto="Troca o nome. O nome antigo fica guardado e as coletas antigas continuam ligadas.">
+                <button
+                  type="button"
+                  className="botao botao-secundario"
+                  onClick={() => {
+                    setEditando(n.id);
+                    setNomeEditado(n.nome);
+                  }}
+                >
+                  <IcLapis />
+                  Renomear
+                </button>
+              </Dica>
+              <Dica texto={n.ativo ? "Tira o navio das listas de escolha. O histórico continua abrindo." : "Põe o navio de volta nas listas de escolha."}>
+                <button
+                  type="button"
+                  className="botao botao-secundario"
+                  onClick={() =>
+                    gravar(() => enviarJson(`/navios/${n.id}`, { ativo: !n.ativo }, "PATCH"), n.ativo ? `${n.nome} desativado.` : `${n.nome} ativado.`)
+                  }
+                >
+                  {n.ativo ? <IcDesligar /> : <IcReativar />}
+                  {n.ativo ? "Desativar" : "Reativar"}
+                </button>
+              </Dica>
+              <Dica texto="Apaga a revisão de uma viagem cadastrada por engano. Você escolhe qual na lista.">
+                <button
+                  type="button"
+                  className="botao botao-perigo"
+                  aria-expanded={excluindoRevisao === n.id}
+                  onClick={() => (setExcluindoNavio(null), setExcluindoRevisao(excluindoRevisao === n.id ? null : n.id))}
+                >
+                  <IcLixeira />
+                  Excluir revisão
+                </button>
+              </Dica>
+              <Dica texto="Vai para a Lixeira por 30 dias; dá para restaurar lá. Navio com amostra registrada: desative.">
+                <button
+                  type="button"
+                  className="botao botao-perigo"
+                  aria-label={`Excluir navio ${n.nome}`}
+                  aria-expanded={excluindoNavio?.id === n.id}
+                  onClick={() => (setExcluindoRevisao(null), excluindoNavio?.id === n.id ? setExcluindoNavio(null) : void pedirExclusao(n))}
+                >
+                  <IcLixeira />
+                  Excluir navio
+                </button>
+              </Dica>
+            </div>
           )}
           {excluindoNavio?.id === n.id && (
             <div role="alertdialog" aria-label={`Confirmar exclusão de ${n.nome}`} className="aviso-exclusao">
               {excluindoNavio.resumo.pode_excluir ? (
                 <>
                   <p>{textoDaConfirmacao(n.nome, excluindoNavio.resumo)}</p>
-                  <button type="button" className="botao botao-perigo" onClick={() => void excluirNavio(n)}>
-                    Sim, excluir navio
-                  </button>{" "}
-                  <button type="button" className="botao botao-secundario" onClick={() => setExcluindoNavio(null)}>
-                    Cancelar
-                  </button>
+                  <div className="cad-botoes">
+                    <button type="button" className="botao botao-perigo" onClick={() => void excluirNavio(n)}>
+                      Sim, excluir navio
+                    </button>
+                    <button type="button" className="botao botao-secundario" onClick={() => setExcluindoNavio(null)}>
+                      Cancelar
+                    </button>
+                  </div>
                 </>
               ) : (
                 <>

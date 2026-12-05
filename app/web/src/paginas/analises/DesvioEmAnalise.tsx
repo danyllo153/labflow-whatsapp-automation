@@ -7,6 +7,7 @@ import { useSessao } from "../../sessao";
 import { CaixaDeConfirmar, mensagem, Recados, useLista } from "./comum";
 import FiltrosDeDesvio, { consultaDosFiltros, haFiltro, SEM_FILTROS, type Filtros } from "./FiltrosDeDesvio";
 import { ModeloDoLaudo } from "./HistoricoDeDesvios";
+import { formatarData } from "../../datas";
 
 /**
  * Aba "Desvio em análise" de Desvios (migration 139): o analista digita o desvio que antes era escrito à mão numa folha, guarda como
@@ -63,7 +64,7 @@ const VAZIA: Folha = {
   inicio: "", fim: "", ocorrencia: "", planejamento: "", conclusao: "",
 };
 
-export const diaBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+export const diaBr = (iso: string | null) => formatarData(iso);
 
 const daLista = (d: DesvioDaFolha): Folha => ({
   local_ocorrencia: d.local_ocorrencia, load_batch: d.load_batch, lote: d.lote, fabrica: d.fabrica, tq_tmg: d.tq_tmg, tq_navio: d.tq_navio,
