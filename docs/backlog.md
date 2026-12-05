@@ -7,18 +7,25 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final23 (05/12, Microbiologia App, Lite; pacote final23)
+
+> Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final23 (`lite-20261205-1431-e464e22`), migration 149 (PR #462, mesclado em 05/12).
+
+- [x] TAB com uma composta por amostra junto com Coliformes e Howard, em grupos de 5 (migration 149; PR #462)
+- [x] Ressalva de segurança em `rotas_apps_analise.py` (`.fetchone()[0]` sem checar None): resolvida (PR #462)
+- [x] Falhas de pytest de ambiente: pytest completo 1462 passou, 0 falhou (PR #462)
+- [ ] O dono testa o final23 no lab (substitui o final22)
+- [ ] Botão "Cadastrar navio" ainda cinza (pré-existente)
+- [ ] Botão Cadastrar/Salvar aparece cinza no modo escuro (pré-existente)
+- [ ] Catálogo de telas desatualizado: Navios › Destinos, página do load e Compostas (TAB individual) (dono: design)
+
 ### Leva final22 (05/12, Microbiologia App, Lite; pacote final22)
 
 > Registrado a partir do relatório da sessão do app do LabFlow (05/12). Pacote final22 (`lite-20261205-1258-fa0d807`), só front, sem migration (PR #460).
 
 - [x] Navios › Destinos: caixinha "TAB individual (sem composta)" ao lado do texto (PR #460)
 - [x] Página do load: botão "Corrigir ou excluir" (só com permissão de corrigir ou excluir registro e load com lote FCOJ), abre Corrigir recebimento com o load já buscado (PR #460)
-- [ ] O dono testa o final22 no lab (substitui o final21)
-- [ ] Final23: TAB com uma composta por amostra junto com Coliformes/Howard, em grupos de 5 nas mesmas amostras. Exige migration 149 (tirar o UNIQUE de `composta_lotes.embarque_amostra_id` e ajustar `criar_compostas_embarque`, as listas "sem composta", `vw_compostas` e as visões de BI); ensaio em cópia do banco antes
-- [ ] Final23: `rotas_apps_analise.py`, ~linha 638: `.fetchone()[0]` sem checar None pode dar 500 (ressalva de segurança)
-- [ ] Final23: botão "Cadastrar navio" ainda cinza (pré-existente)
-- [ ] Final23: botão Cadastrar/Salvar aparece cinza no modo escuro (pré-existente)
-- [ ] Final23: investigar as 2 falhas de pytest de ambiente (usuários demo viram Admin no replay da migration 117)
+- [ ] O dono testa o final22 no lab (substituído pelo final23)
 
 ### Leva final21 (05/12, Microbiologia App, Lite; pacote final21)
 

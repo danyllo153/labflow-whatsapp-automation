@@ -13,11 +13,15 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Corrigido
+- **Viagem do texto (05/12, PR #462):** `viagem-do-texto` devolve 404 quando a viagem não existe, no lugar de erro de servidor (ressalva do `fetchone` resolvida)
 - **Viagem (04/12, PR #456):** o rótulo do navio mostra só o número da viagem; o destino fica por tanque
 - **Reabrir viagem (04/12, PR #456, migration 147):** reabrir a viagem reativa o navio nos selects do Embarque e das Coletas de tanque navio
 - **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
 
 ### Alterado
+- **TAB com uma composta por amostra (05/12, PR #462, migration 149):** o TAB individual gera uma composta por amostra junto com Coliformes e Howard em grupos de 5; a amostra não entra em duas compostas da mesma análise; desfazer recusa se houver conflito (com `forcar=1` guarda backup)
+- **API de compostas (05/12, PR #462):** `POST /analises/embarque/compostas` aceita `tab_1x1`; novo `compostas-sugeridas?analise=`; `sugestao-analises` devolve `tab_1x1` e `texto_grupos`; amostras trazem `compostas[]`; PUT de testes responde 409 nos conflitos
+- **Tela Compostas (05/12, PR #462):** o destino TAB individual mostra as duas partes (TAB por amostra; Coliformes e Howard em grupos de 5), com um só Revisar
 - **Tanque terra (05/12, PR #458):** destino "Navio de destino"; "Navio atracado" só com revisão ativa; "Navio que vai embarcar" lista a frota inteira, com o desativado marcado
 - **Cadastro de navio (05/12, PR #458):** nome terminado em número recusado (422)
 - **Resultado UFC (04/12, PR #456):** 0 em contagem vira "<10" (Recebimento FCOJ, Embarque, Tanquinhos) e "<1" (swab dos Tanquinhos); NFC segue a diluição

@@ -1,5 +1,13 @@
 # LabFlow — histórico do handoff
 
+> **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final22 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #460 mesclado, commit `322f247`; sem migration; pacote final22, versão `lite-20261205-1258-fa0d807`, só front, fora do Git):**
+> - **Navios › Destinos:** caixinha "TAB individual (sem composta)" ao lado do texto.
+> - **Página do load:** botão "Corrigir ou excluir" (só para quem tem `corrigir_registro` ou `excluir_registro`, e só em load com lote FCOJ); abre Corrigir recebimento com `?load=` já buscado.
+> - **Revisão e QA:** segurança aprovou (ressalva de permissão no botão corrigida); design antes × depois em 1366 e 1920, claro e escuro; vitest 600 passed; tsc e build ok.
+> - **Migrations 139 a 148 CONGELADAS:** a próxima continua sendo a **149** (a da TAB com uma composta por amostra, agora na final23).
+> - **Pendente:** o dono testa o final22 no lab (substitui o final21); as pendências que estavam como final22 passam a final23, na seção "Leva final22" do `docs/backlog.md`. Item novo: botão Cadastrar/Salvar cinza no modo escuro (pré-existente).
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final22" do backlog; histórico em `CHANGELOG.md` (05/12).
+>
 > **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final21 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #458 mesclado, commit `90875d5`; migration 148; pacote final21, versão `lite-20261205-1050-ef654bd`, no OneDrive do Danyllo, fora do Git):**
 > - **Tanque terra › Navio de destino:** "Navio atracado" só com revisão ativa; "Navio que vai embarcar" lista a frota inteira, com o desativado marcado.
 > - **Nome de navio terminado em número:** recusado (422).
