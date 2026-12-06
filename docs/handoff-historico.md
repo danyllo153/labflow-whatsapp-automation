@@ -1,5 +1,13 @@
 # LabFlow — histórico do handoff
 
+> **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final23 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #462 mesclado; migration 149; pacote final23, versão `lite-20261205-1431-e464e22`, no OneDrive do Danyllo, fora do Git; o final22 fica de reserva):**
+> - **Migration 149** (`149_embarque_tab_1x1_compostas.sql`): sai o UNIQUE de `composta_lotes.embarque_amostra_id` e entra UNIQUE (composta, amostra); 3 triggers: amostra nunca em duas compostas com a mesma análise (TAB, Coliformes ou Howard); composta sem marca vira Coliformes + Howard; função `criar_compostas_embarque_analises`. Desfazer: recusa se houver amostra em duas compostas; com `forcar=1` guarda o backup em `backup_149_composta_lotes`. Migrations 139 a 149 CONGELADAS: a próxima é a **150**.
+> - **API:** `POST /analises/embarque/compostas` aceita `tab_1x1`; `compostas-sugeridas?analise=`; `sugestao-analises` devolve `tab_1x1` e `texto_grupos`; amostras trazem `compostas[]`; PUT de testes responde 409 nos conflitos de composta; `viagem-do-texto` devolve 404 (ressalva do `fetchone` resolvida).
+> - **Tela Compostas:** no destino TAB individual, mostra "1. TAB: uma composta para cada amostra" e "2. Coliformes e Howard: grupos de 5", com um só Revisar; aviso se os dois estiverem vazios; a lista de amostras mostra todas as compostas.
+> - **Revisão e QA:** segurança vetou a 1ª versão (pediu ajuste antes do merge), corrigida e aprovada; tela aprovada. QA: pytest 1462 passou e 0 falhou; vitest 605; tsc e build ok; migration 149 aplicada 2x, desfeita com e sem `forcar` e reaplicada. Design: antes × depois em 1366 e 1920, claro e escuro.
+> - **Pendente:** o dono testa o final23 no lab (substitui o final22); botão Cadastrar/Salvar cinza no modo escuro (pré-existente); catálogo de telas desatualizado (Navios › Destinos, página do load, Compostas com TAB individual), a cargo do design.
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final23" do backlog; histórico em `CHANGELOG.md` (05/12).
+
 > **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final22 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #460 mesclado, commit `322f247`; sem migration; pacote final22, versão `lite-20261205-1258-fa0d807`, só front, fora do Git):**
 > - **Navios › Destinos:** caixinha "TAB individual (sem composta)" ao lado do texto.
 > - **Página do load:** botão "Corrigir ou excluir" (só para quem tem `corrigir_registro` ou `excluir_registro`, e só em load com lote FCOJ); abre Corrigir recebimento com `?load=` já buscado.
