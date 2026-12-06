@@ -7,6 +7,24 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final27 (05/12, Microbiologia App, Lite; pacote final27)
+
+> Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final27 (`lite-20261205-2229-79b7d91`), sem migration (PR #468, mesclado em 05/12).
+
+- [x] D22: aviso de limite em linha própria (PR #468)
+- [x] D23: Escolher e Confirmar da importação juntos (PR #468)
+- [x] S13: dica de botão desligado abre pelo teclado, com `aria-disabled` (PR #468)
+- [x] D24: estilo do botão desligado por `aria-disabled`, igual ao `:disabled` (PR #468)
+- [ ] Catálogo de telas: pendências D4, D19, D20, D21, V13 e S14 (dono: design, `TELAS.md`)
+- [ ] Catálogo de telas: os prints da tela 076 são de antes da correção D24 (refazer; dono: design)
+
+### Leva final26 (05/12, Microbiologia App, Lite; pacote final26)
+
+> Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final26 (`lite-20261205-2100-a8be674`), sem migration (PR #467, mesclado em 05/12).
+
+- [x] S10 completo: "Próxima ação" do navio com pendência por composta ("Falta TAB da composta #12 (+3)"), ordem TAB, Coliformes, Howard (PR #467)
+- [ ] Ressalva da segurança (opcional): índice em `compostas(embarque_id)` numa migration futura
+
 ### Leva final25 (05/12, Microbiologia App, Lite; pacote final25)
 
 > Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final25 (`lite-20261205-1811-f84cc46`), sem migration (PR #465, mesclado em 05/12).
@@ -14,7 +32,7 @@
 - [x] Sugestões S1 a S12: Leituras em 4 grupos; Recebido/Lançado hoje; concluir drops em lote até 50 (`POST /analises/concluir-lote`); aviso de limite nos Tanquinhos e Swab (`GET /fcoj-micro/limites-vigentes`); dica da Lixeira no Excluir; textos "Lançar resultado" e "Receber e lançar" no NFC; aviso de fim de turno; busca por navio, apelido e destino, com última busca; "Próxima ação" no cartão do navio; prévia da importação de lotes; Esc não apaga, Enter vale uma vez só, `?load=` preenche (PR #465)
 - [x] Enter pula para a linha de baixo nas tabelas de digitar resultado (PR #465)
 - [x] "Registrar agora" do Início retirado, a pedido do Danyllo (PR #465)
-- [ ] S10 "TAB individual da composta": precisa de tarefa de banco
+- [x] S10 "TAB individual da composta": feito na final26 (PR #467, sem migration)
 - [ ] Tela de leituras de tanque não usa o concluir em lote (decisão: precisa de resultado)
 - [ ] O dono testa o final25 no lab (substitui o final24)
 - [ ] Catálogo de telas desatualizado: Início, Leituras, Análises (drops), Tanquinhos e Swab, NFC, Navios e importação de lotes (dono: design, `TELAS.md`)

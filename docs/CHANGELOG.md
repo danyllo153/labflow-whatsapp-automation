@@ -13,6 +13,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Corrigido
+- **Aviso de limite, importação e botão desligado (05/12, PR #468, sem migration):** D22 aviso de limite em linha própria; D23 Escolher e Confirmar juntos; D24 botão desligado com `aria-disabled` igual ao `:disabled`; S13 dica de botão desligado pelo teclado
 - **Desconexos D1 a D20 (05/12, PR #464):** correção dos desconexos do Microbiologia App
 - **Viagem do texto (05/12, PR #462):** `viagem-do-texto` devolve 404 quando a viagem não existe, no lugar de erro de servidor (ressalva do `fetchone` resolvida)
 - **Viagem (04/12, PR #456):** o rótulo do navio mostra só o número da viagem; o destino fica por tanque
@@ -20,6 +21,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
 
 ### Alterado
+- **Próxima ação do navio por composta (05/12, PR #467, sem migration):** S10 completo, com a pendência por composta na ordem TAB, Coliformes, Howard
 - **Kit visual e dicas nos botões (05/12, PR #464):** `kit-visual.css`, componentes Dica e BotaoIcone, `datas.ts`; dicas nos botões do Microbiologia App
 - **Melhorias V1 a V12 (05/12, PR #464)**
 - **Sugestões S1 a S12 (05/12, PR #465, sem migration):** Leituras em 4 grupos; Recebido/Lançado hoje; concluir drops em lote até 50; aviso de limite nos Tanquinhos e Swab; dica da Lixeira; textos do NFC; aviso de fim de turno; busca por navio, apelido e destino; "Próxima ação" no cartão do navio; prévia da importação de lotes; Esc, Enter e `?load=`

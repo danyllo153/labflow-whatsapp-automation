@@ -1,5 +1,14 @@
 # LabFlow — histórico do handoff
 
+> **05/12/2026 — sessão do APP (nuvem), onde paramos (levas final24 e final25 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #464 mesclado, commit `87b7032`, pacote final24; PR #465 mesclado, commit `10a5394`, pacote final25, sem migration). Próxima migration livre: 150.**
+> - **Pacote final25** (`lite-20261205-1811-f84cc46`) é o principal para teste no lab; o final24 (`lite-20261205-1701-512603f`) fica de reserva. Os dois ficam fora do Git.
+> - **final24 (PR #464):** kit visual (`kit-visual.css`, componentes Dica e BotaoIcone, `datas.ts`); dicas nos botões; correção dos desconexos D1 a D20; melhorias V1 a V12.
+> - **final25 (PR #465):** sugestões S1 a S12: Leituras em 4 grupos; Recebido/Lançado hoje; concluir drops em lote de até 50 (`POST /analises/concluir-lote`); aviso de limite nos Tanquinhos e Swab (`GET /fcoj-micro/limites-vigentes`); dica da Lixeira no Excluir; textos "Lançar resultado" e "Receber e lançar" no NFC; aviso de fim de turno; busca por navio, apelido e destino, com última busca; "Próxima ação" no cartão do navio; prévia da importação de lotes; Esc não apaga, Enter vale uma vez só, `?load=` preenche. Enter pula para a linha de baixo nas tabelas de digitar resultado.
+> - **Retirado a pedido do Danyllo:** o "Registrar agora" do Início. Prints antes × depois desta leva pulados a pedido dele.
+> - **Pendências:** S10 ("TAB individual da composta") precisa de tarefa de banco; a tela de leituras de tanque não usa o concluir em lote (decisão: precisa de resultado); catálogo de telas (`TELAS.md`) desatualizado nesta leva.
+> - **Pendente com o dono:** testar o final25 no PC do laboratório e atualizar o PC.
+> - **Como retomar:** `git pull` na `main`; este bloco e as seções "Leva final25" e "Leva final24" do backlog; histórico em `CHANGELOG.md` (05/12).
+
 > **05/12/2026 — sessão do APP (nuvem), onde paramos (leva final23 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #462 mesclado; migration 149; pacote final23, versão `lite-20261205-1431-e464e22`, no OneDrive do Danyllo, fora do Git; o final22 fica de reserva):**
 > - **Migration 149** (`149_embarque_tab_1x1_compostas.sql`): sai o UNIQUE de `composta_lotes.embarque_amostra_id` e entra UNIQUE (composta, amostra); 3 triggers: amostra nunca em duas compostas com a mesma análise (TAB, Coliformes ou Howard); composta sem marca vira Coliformes + Howard; função `criar_compostas_embarque_analises`. Desfazer: recusa se houver amostra em duas compostas; com `forcar=1` guarda o backup em `backup_149_composta_lotes`. Migrations 139 a 149 CONGELADAS: a próxima é a **150**.
 > - **API:** `POST /analises/embarque/compostas` aceita `tab_1x1`; `compostas-sugeridas?analise=`; `sugestao-analises` devolve `tab_1x1` e `texto_grupos`; amostras trazem `compostas[]`; PUT de testes responde 409 nos conflitos de composta; `viagem-do-texto` devolve 404 (ressalva do `fetchone` resolvida).
