@@ -116,9 +116,24 @@ describe("Meios e lotes (APP-036)", () => {
     const regiao = await screen.findByRole("region", { name: "Prévia da importação" });
     expect(regiao).toHaveTextContent("Vão entrar 2 linha(s), 0 com erro");
     expect(api.vezes("PUT /meios/importar")).toBe(0); // nada grava antes do Confirmar
-    await userEvent.click(within(regiao).getByRole("button", { name: "Confirmar importação" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
     expect(await screen.findByText("2 lote(s) importado(s), 0 já estavam cadastrados.")).toBeInTheDocument();
     expect(api.vezes("PUT /meios/importar")).toBe(1);
+  });
+
+  it("D23: Escolher a planilha e Confirmar importação ficam juntos na mesma barra, nessa ordem", async () => {
+    abrir("/meios-lotes", {
+      "GET /meios": () => ({ status: 200, corpo: { ...MEIOS, pode_importar: true } }),
+      "PUT /meios/importar/previa": () => ({ status: 200, corpo: { total: 1, entram: 1, ja_existiam: 0, com_erro: 0, erros: [] } }),
+    });
+    const barra = await screen.findByRole("group", { name: "Ações da importação" });
+    const confirmar = within(barra).getByRole("button", { name: "Confirmar importação" });
+    expect(confirmar).toBeDisabled(); // sem prévia ainda, mas já ao lado do Escolher
+    const escolher = within(barra).getByText("Escolher a planilha");
+    expect(escolher.compareDocumentPosition(confirmar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.upload(within(barra).getByLabelText("Arquivo CSV do histórico de lotes"), csvFalso("meio;lote;recebido_em\nOSA;1;01.01.2026\n"));
+    await screen.findByRole("region", { name: "Prévia da importação" });
+    expect(within(barra).getByRole("button", { name: "Confirmar importação" })).toBeEnabled();
   });
 
   it("S11: com erro na planilha a prévia mostra linha e motivo e não deixa confirmar", async () => {
@@ -135,7 +150,7 @@ describe("Meios e lotes (APP-036)", () => {
     expect(regiao).toHaveTextContent("Vão entrar 1 linha(s), 1 com erro");
     expect(regiao).toHaveTextContent("Linha 2: meio desconhecido: <b>XYZ</b>"); // texto, nunca HTML
     expect(regiao.querySelector("b")).toBeNull();
-    expect(within(regiao).getByRole("button", { name: "Confirmar importação" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar importação" })).toBeDisabled();
     expect(api.vezes("PUT /meios/importar")).toBe(0);
   });
 

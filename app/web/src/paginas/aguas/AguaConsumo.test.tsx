@@ -101,14 +101,14 @@ describe("Água de consumo (27/10)", () => {
       </MemoryRouter>,
     );
     const salvar = await screen.findByRole("button", { name: "Salvar o nome do ponto 1" });
-    expect(salvar).toBeDisabled();
+    expect(salvar).toHaveAttribute("aria-disabled", "true");
     const nome = screen.getByRole("textbox", { name: "Nome do ponto 1" });
     await userEvent.clear(nome);
     await userEvent.type(nome, "  Cavalete  ");
     await userEvent.click(salvar);
     expect(api.chamadas.find((c) => c.rota === "PUT /aguas/consumo/pontos/1")?.corpo).toEqual({ nome: "Cavalete" });
     expect(await screen.findByRole("textbox", { name: "Nome do ponto 1" })).toHaveValue("Cavalete");
-    expect(screen.getByRole("button", { name: "Salvar o nome do ponto 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Salvar o nome do ponto 1" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("mensal com pontos do semanal: pH e cloro só neles, na leitura (080)", async () => {

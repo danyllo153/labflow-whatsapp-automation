@@ -35,7 +35,7 @@ export function useAvisoDeLimite() {
 export function AvisoDeLimite({ aviso }: { aviso: ReturnType<typeof useAvisoDeLimite> }) {
   if (!aviso.pendente) return null;
   return (
-    <div className="botoes-lado" role="alertdialog" aria-label="Resultado fora do limite">
+    <div className="botoes-lado aviso-limite" role="alertdialog" aria-label="Resultado fora do limite">
       <span className="mensagem-erro">{aviso.pendente.pergunta}</span>
       <button type="button" className="botao botao-principal" onClick={aviso.confirmar}>
         Salvar mesmo assim

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import BotaoIcone from "./BotaoIcone";
 import Dica from "./Dica";
@@ -87,5 +87,36 @@ describe("BotaoIcone", () => {
     // @ts-expect-error rotulo é obrigatório
     const el = <BotaoIcone>x</BotaoIcone>;
     expect(el).toBeTruthy();
+  });
+
+  it("S13: botão desligado recebe foco, abre a dica no teclado e o clique não faz nada", async () => {
+    const aoClicar = vi.fn();
+    render(
+      <Dica texto="Sem mudança para salvar">
+        <button type="button" disabled onClick={aoClicar}>Salvar</button>
+      </Dica>,
+    );
+    const botao = screen.getByRole("button", { name: "Salvar" });
+    expect(botao).toHaveAttribute("aria-disabled", "true");
+    expect(botao).not.toBeDisabled();
+    await userEvent.tab();
+    expect(botao).toHaveFocus();
+    expect(screen.getByRole("tooltip")).toBeVisible();
+    await userEvent.click(botao);
+    await userEvent.keyboard("{Enter}");
+    expect(aoClicar).not.toHaveBeenCalled();
+  });
+
+  it("S13: botão ligado continua comum (sem aria-disabled) e clica", async () => {
+    const aoClicar = vi.fn();
+    render(
+      <Dica texto="Salva">
+        <button type="button" onClick={aoClicar}>Salvar</button>
+      </Dica>,
+    );
+    const botao = screen.getByRole("button", { name: "Salvar" });
+    expect(botao).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(botao);
+    expect(aoClicar).toHaveBeenCalledTimes(1);
   });
 });
