@@ -390,9 +390,22 @@
 /* Botão "desligado" por aria-disabled (S13): igual ao :disabled, mas continua focável para a dica abrir no teclado. */
 :root .botao[aria-disabled="true"],
 :root .botao-icone[aria-disabled="true"],
-:root .botao-secundario[aria-disabled="true"] {
+:root .botao-secundario[aria-disabled="true"],
+:root[data-tema="escuro"] .botao[aria-disabled="true"],
+:root .botao[aria-disabled="true"]:hover,
+:root .botao-icone[aria-disabled="true"]:hover,
+:root .botao-secundario[aria-disabled="true"]:hover,
+:root[data-tema="escuro"] .botao[aria-disabled="true"]:hover {
   opacity: 0.5;
   cursor: not-allowed;
   background: transparent;
   border: 1px dashed var(--campo-borda);
+  color: var(--texto-secundario);
+  box-shadow: none;
+}
+
+/* D24: o desligado focável mantém o anel de foco do teclado */
+:root .botao[aria-disabled="true"]:focus-visible,
+:root .botao-icone[aria-disabled="true"]:focus-visible {
+  box-shadow: var(--anel);
 }
