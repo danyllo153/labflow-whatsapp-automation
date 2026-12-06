@@ -91,6 +91,20 @@ describe("Aba Navios (N06)", () => {
     expect(outro.querySelector("b")).toBeNull();
   });
 
+  it("S10: o cartão mostra o teste que falta numa composta (TAB 1x1, Coliformes, Howard) como texto", async () => {
+    abrir({
+      "GET /navios/viagens": () => ({
+        status: 200,
+        corpo: [viagem({ proxima_acao: "Falta TAB da composta #2 (+3)" }), viagem({ id: 8, viagem: "12", proxima_acao: "Falta Howard da composta #<i>1</i>" })],
+      }),
+    });
+    const cartao = await screen.findByRole("article", { name: "Navio NAVIO EXEMPLO viagem 999" });
+    expect(cartao).toHaveTextContent("Próxima ação: Falta TAB da composta #2 (+3)");
+    const outro = screen.getByRole("article", { name: "Navio NAVIO EXEMPLO viagem 12" });
+    expect(outro).toHaveTextContent("Falta Howard da composta #<i>1</i>");
+    expect(outro.querySelector("i")).toBeNull();
+  });
+
   it("o filtro Em andamento pede só as viagens em andamento", async () => {
     const api = abrir();
     await screen.findByRole("article", { name: "Navio NAVIO EXEMPLO viagem 12" });
