@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { enterProximaLinha, naoApagarComEsc } from "../../atalhos";
 import { zeroParaMenorQue } from "./zeroUfc";
@@ -329,27 +330,7 @@ function Resultados({ lista, aoMudar, aoErro, buscarLimite }: { lista: Lista; ao
               </thead>
               <tbody>
                 {c.bombas.map((b) => (
-                  <tr key={b.id ?? b.bomba}>
-                    <td>
-                      {b.nome}
-                      {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
-                      {b.importada && <span className="etiqueta etiqueta-neutra"> Importada</span>}
-                    </td>
-                    {CAMPOS.map((x) => (
-                      <td key={x.campo}>
-                        {b[x.campo] !== null ? (
-                          <span className={classeDoValorMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
-                        ) : lista.pode_lancar && b.id !== null ? (
-                          <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} swab={b.swab} dia={c.coletado_em} buscarLimite={buscarLimite} aoSalvar={aoMudar} aoErro={aoErro} />
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    ))}
-                    <td>
-                      <span className={classeDaSituacaoMicro(b.situacao)}>{b.texto}</span>
-                    </td>
-                  </tr>
+                  <LinhaBomba key={b.id ?? b.bomba} b={b} c={c} lista={lista} buscarLimite={buscarLimite} aoMudar={aoMudar} aoErro={aoErro} />
                 ))}
               </tbody>
             </table>
@@ -360,15 +341,62 @@ function Resultados({ lista, aoMudar, aoErro, buscarLimite }: { lista: Lista; ao
   );
 }
 
+/** Uma bomba da tabela. O aviso de limite do "Completar" abre numa linha extra logo abaixo, ocupando a linha inteira (D22). */
+function LinhaBomba({ b, c, lista, buscarLimite, aoMudar, aoErro }: { b: Bomba; c: Coleta; lista: Lista; buscarLimite: BuscarLimite; aoMudar: () => Promise<void>; aoErro: (m: string) => void }) {
+  const [abertos, setAbertos] = useState<string[]>([]);
+  const [vaga, setVaga] = useState<HTMLElement | null>(null);
+  const mudarAviso = useCallback((campo: string, aberto: boolean) => {
+    setAbertos((a) => (aberto ? (a.includes(campo) ? a : [...a, campo]) : a.filter((x) => x !== campo)));
+  }, []);
+  return (
+    <>
+      <tr>
+        <td>
+          {b.nome}
+          {b.swab && <span className="etiqueta etiqueta-neutra"> Swab</span>}
+          {b.importada && <span className="etiqueta etiqueta-neutra"> Importada</span>}
+        </td>
+        {CAMPOS.map((x) => (
+          <td key={x.campo}>
+            {b[x.campo] !== null ? (
+              <span className={classeDoValorMicro(b[x.situacao] as Situacao)}>{mostrar(b[x.campo], b[`${x.campo}_sinal` as "ct48_sinal" | "bl72_sinal" | "bl120_sinal"])}</span>
+            ) : lista.pode_lancar && b.id !== null ? (
+              <Completar id={b.id} campo={x.campo} rotulo={x.rotulo} nome={b.nome} swab={b.swab} dia={c.coletado_em} buscarLimite={buscarLimite} aoSalvar={aoMudar} aoErro={aoErro} vagaAviso={vaga} aoAvisoMudar={mudarAviso} />
+            ) : (
+              "—"
+            )}
+          </td>
+        ))}
+        <td>
+          <span className={classeDaSituacaoMicro(b.situacao)}>{b.texto}</span>
+        </td>
+      </tr>
+      {abertos.length > 0 && (
+        <tr className="linha-aviso-limite">
+          <td colSpan={CAMPOS.length + 2}>
+            <div ref={setVaga} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
 /** O resultado que ainda não foi lido: digita e salva só o que estava vazio. */
 function Completar({
-  id, campo, rotulo, nome, swab, dia, buscarLimite, aoSalvar, aoErro,
+  id, campo, rotulo, nome, swab, dia, buscarLimite, aoSalvar, aoErro, vagaAviso, aoAvisoMudar,
 }: {
+  vagaAviso?: HTMLElement | null; aoAvisoMudar?: (campo: string, aberto: boolean) => void;
   id: number; swab: boolean; campo: Campo; rotulo: string; nome: string; dia: string; buscarLimite: BuscarLimite;
   aoSalvar: () => Promise<void>; aoErro: (m: string) => void;
 }) {
   const [valor, setValor] = useState("");
   const aviso = useAvisoDeLimite();
+  const temAviso = aviso.pendente !== null;
+  useEffect(() => {
+    aoAvisoMudar?.(campo, temAviso);
+    return () => aoAvisoMudar?.(campo, false);
+  }, [temAviso, campo, aoAvisoMudar]);
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     const n = resultadoMicro(valor);
@@ -395,7 +423,7 @@ function Completar({
       <button type="submit" className="botao-secundario">
         Salvar
       </button>
-      <AvisoDeLimite aviso={aviso} />
+      {aoAvisoMudar ? (vagaAviso ? createPortal(<AvisoDeLimite aviso={aviso} />, vagaAviso) : null) : <AvisoDeLimite aviso={aviso} />}
     </form>
   );
 }

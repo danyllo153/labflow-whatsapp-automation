@@ -1,5 +1,5 @@
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 
 /**
  * Dica (tooltip acessível) da leva de telas (CT-A1). Abre no foco e no mouse, fecha ao sair e com Esc.
@@ -55,6 +55,17 @@ export default function Dica({ texto, children }: Props) {
     setFoco(true);
   }
 
+  // S13: botão `disabled` não recebe foco, então a dica nunca abria no teclado. Troca por aria-disabled (continua focável)
+  // e segura o clique: desligado não faz nada, nem envia formulário.
+  const filhoProps = children.props as { disabled?: boolean; onClick?: (e: MouseEvent<HTMLElement>) => void };
+  const desligado = filhoProps.disabled === true;
+  const propsDoFilho: Record<string, unknown> = { "aria-describedby": id };
+  if (desligado) {
+    propsDoFilho.disabled = undefined;
+    propsDoFilho["aria-disabled"] = true;
+    propsDoFilho.onClick = (e: MouseEvent<HTMLElement>) => e.preventDefault();
+  }
+
   return (
     <span
       className="dica-ancora"
@@ -63,7 +74,7 @@ export default function Dica({ texto, children }: Props) {
       onFocus={abrirPorFoco}
       onBlur={() => setFoco(false)}
     >
-      {cloneElement(children, { "aria-describedby": id })}
+      {cloneElement(children, propsDoFilho)}
       <span ref={balao} id={id} role="tooltip" className="dica-balao" hidden={!aberta}>
         {texto}
       </span>

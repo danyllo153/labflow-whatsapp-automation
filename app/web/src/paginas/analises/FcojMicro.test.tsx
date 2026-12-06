@@ -182,6 +182,20 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
       expect(gravacoes(api)[0].corpo).toEqual({ ct48: "25" });
     });
 
+    it("D22: o aviso fica numa linha inteira abaixo da bomba, fora da célula", async () => {
+      abrirCompletar();
+      await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "25");
+      await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      const aviso = await screen.findByRole("alertdialog", { name: "Resultado fora do limite" });
+      const celula = aviso.closest("td");
+      expect(celula).not.toBeNull();
+      expect(celula).toHaveAttribute("colspan");
+      expect(celula!.closest("tr")).toHaveClass("linha-aviso-limite");
+      expect(within(screen.getByLabelText("Completar C.T 48h da Bomba 0")).queryByRole("alertdialog")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(document.querySelector(".linha-aviso-limite")).toBeNull();
+    });
+
     it("acima só do alerta também pergunta", async () => {
       abrirCompletar();
       await userEvent.type(await screen.findByLabelText("C.T 48h da Bomba 0"), "17");

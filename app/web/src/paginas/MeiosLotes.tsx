@@ -418,18 +418,22 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
               <p className="texto-secundario">Corrija a planilha e escolha de novo: com erro, nada é gravado.</p>
             </>
           )}
-          <button type="button" className="botao botao-principal" disabled={gravando || previa.dados.com_erro > 0 || previa.dados.entram === 0} onClick={() => void confirmar()}>
-            Confirmar importação
-          </button>{" "}
+        </div>
+      )}
+      <div className="botoes-lado" role="group" aria-label="Ações da importação">
+        <label className="botao-secundario botao-arquivo">
+          Escolher a planilha
+          <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={escolher} />
+        </label>
+        <button type="button" className="botao botao-principal" disabled={!previa || gravando || previa.dados.com_erro > 0 || previa.dados.entram === 0} onClick={() => void confirmar()}>
+          Confirmar importação
+        </button>
+        {previa && (
           <button type="button" className="botao-secundario" disabled={gravando} onClick={() => setPrevia(null)}>
             Cancelar
           </button>
-        </div>
-      )}
-      <label className="botao-secundario botao-arquivo">
-        Escolher a planilha
-        <input type="file" accept=".csv,text/csv" className="so-leitor" aria-label="Arquivo CSV do histórico de lotes" onChange={escolher} />
-      </label>
+        )}
+      </div>
     </div>
   );
 }

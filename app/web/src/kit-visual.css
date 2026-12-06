@@ -365,3 +365,47 @@
 :root .conteudo table .etiqueta {
   --kit-selo-largura: 72px;
 }
+
+/* Aviso "Salvar mesmo assim?" (D22): ocupa a linha inteira abaixo da bomba, legível no claro e no escuro. */
+:root .conteudo tr.linha-aviso-limite > td {
+  padding: 0 12px 10px;
+  border-top: 0;
+}
+:root .conteudo .aviso-limite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--campo-borda);
+  border-left: 4px solid currentColor;
+  border-radius: 8px;
+  background: var(--cartao, transparent);
+}
+:root .conteudo .aviso-limite .mensagem-erro {
+  flex: 1 1 260px;
+  white-space: normal;
+}
+
+/* Botão "desligado" por aria-disabled (S13): igual ao :disabled, mas continua focável para a dica abrir no teclado. */
+:root .botao[aria-disabled="true"],
+:root .botao-icone[aria-disabled="true"],
+:root .botao-secundario[aria-disabled="true"],
+:root[data-tema="escuro"] .botao[aria-disabled="true"],
+:root .botao[aria-disabled="true"]:hover,
+:root .botao-icone[aria-disabled="true"]:hover,
+:root .botao-secundario[aria-disabled="true"]:hover,
+:root[data-tema="escuro"] .botao[aria-disabled="true"]:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: transparent;
+  border: 1px dashed var(--campo-borda);
+  color: var(--texto-secundario);
+  box-shadow: none;
+}
+
+/* D24: o desligado focável mantém o anel de foco do teclado */
+:root .botao[aria-disabled="true"]:focus-visible,
+:root .botao-icone[aria-disabled="true"]:focus-visible {
+  box-shadow: var(--anel);
+}
