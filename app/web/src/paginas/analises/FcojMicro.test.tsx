@@ -92,9 +92,12 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
       bomba(1, { ct48: 600, ct_situacao: "alerta", situacao: "alerta", texto: "Alerta" }),
       bomba(2),
     ])]));
-    expect(await screen.findByText("Passou da ação")).toHaveClass("etiqueta-nao-ok");
-    expect(screen.getByText("Alerta")).toHaveClass("etiqueta-pendente");
-    expect(screen.getByText("Dentro do limite")).toHaveClass("etiqueta-ok");
+    await screen.findByRole("table");
+    // a legenda também traz "Atenção" e "Acima do limite": a pílula é a que está dentro da tabela (D21)
+    const pilula = (t: string) => screen.getAllByText(t).find((e) => e.closest("table"))!;
+    expect(pilula("Acima do limite")).toHaveClass("etiqueta-nao-ok");
+    expect(pilula("Atenção")).toHaveClass("etiqueta-pendente");
+    expect(pilula("Ok")).toHaveClass("etiqueta-ok");
   });
 
   it("valores: amarelo na atenção, vermelho acima do limite, sem cor no normal; com legenda", async () => {

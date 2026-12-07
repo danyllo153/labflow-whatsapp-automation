@@ -27,6 +27,7 @@ import {
 import { corSegura } from "../navios/tipos";
 import { ABAS_FINAIS } from "./Instrucao";
 import { ABA_LAUDO, AbaLaudo } from "./LaudoDoApp";
+import { EmbarcadosHoje } from "./ListasDeHoje";
 
 /**
  * Embarque FCOJ (Fase E, E6): amostras A1, A2... do navio, linha e fase e as compostas (045), e o C.T/B.L de cada amostra
@@ -88,6 +89,7 @@ export default function Embarque() {
   const { pessoa } = useSessao();
   const pode = !!pessoa?.pode.includes("registrar_analise");
   const lista = useLista<Amostra[]>("/analises/embarque/amostras", "");
+  const [registros, setRegistros] = useState(0); // sobe a cada registro, para a lista "Registrado hoje" se atualizar (S14)
   // "Linha X fase Y completa: crie as compostas" leva o navio, a viagem, a linha e a fase escolhidos no Registrar para a aba Compostas
   const [paraCompostas, setParaCompostas] = useState<EscolhaDoEmbarque | null>(null);
   return (
@@ -104,7 +106,8 @@ export default function Embarque() {
           {aba === "painel" && <PainelDoEmbarque irPara={irPara} />}
           {aba === "registrar" && (
             <SoQuemGrava pode={pode}>
-              <Registrar aoGravar={lista.recarregar} irParaCompostas={(e) => (setParaCompostas(e), irPara("compostas"))} />
+              <Registrar aoGravar={() => (setRegistros((n) => n + 1), lista.recarregar())} irParaCompostas={(e) => (setParaCompostas(e), irPara("compostas"))} />
+              <EmbarcadosHoje versao={registros} hoje={hojeEmSaoPaulo()} />
             </SoQuemGrava>
           )}
           {aba === "compostas" && (

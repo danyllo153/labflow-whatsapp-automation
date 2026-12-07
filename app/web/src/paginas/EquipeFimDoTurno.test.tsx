@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { servidorFalso } from "../testes-servidor";
@@ -39,7 +40,14 @@ async function abrirSaida(rotas: Record<string, () => { status: number; corpo?: 
     ...rotas,
   });
   const aoMudar = vi.fn(async () => {});
-  render(<EquipeDoTurno contarRegistros={false} entrada={ENTRADA} aoMudar={aoMudar} />);
+  render(
+    <MemoryRouter initialEntries={["/turno"]}>
+      <Routes>
+        <Route path="/turno" element={<EquipeDoTurno contarRegistros={false} entrada={ENTRADA} aoMudar={aoMudar} />} />
+        <Route path="/" element={<p>Tela do Início</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
   await userEvent.click(await screen.findByRole("button", { name: "Sair do turno" }));
   await userEvent.click(screen.getByRole("button", { name: "Sair" }));
   return { api, aoMudar };
@@ -57,6 +65,13 @@ describe("Lembrete ao sair do turno", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sair mesmo assim" }));
     await vi.waitFor(() => expect(api.vezes("POST /turno/sair")).toBe(1));
     expect(aoMudar).toHaveBeenCalled();
+  });
+
+  it("'Ver no Início' leva ao Início sem sair do turno", async () => {
+    const { api } = await abrirSaida({ "GET /pendencias-hoje": () => ({ status: 200, corpo: PENDENCIAS }) });
+    await userEvent.click(await screen.findByRole("link", { name: "Ver no Início" }));
+    expect(await screen.findByText("Tela do Início")).toBeInTheDocument();
+    expect(api.vezes("POST /turno/sair")).toBe(0);
   });
 
   it("'Voltar ao turno' não sai", async () => {

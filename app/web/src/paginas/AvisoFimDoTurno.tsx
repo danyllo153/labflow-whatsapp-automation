@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 import { agrupar, type Pendencia } from "../componentes/BlocosDePendencias";
 import { tipoDa } from "../componentes/TabelaDePendencias";
 
@@ -84,6 +86,9 @@ export default function AvisoFimDoTurno({
         <button type="button" className="botao botao-simples" disabled={enviando} onClick={aoSair}>
           Sair mesmo assim
         </button>
+        <Link to="/" className="botao botao-simples" onClick={aoVoltar}>
+          Ver no Início
+        </Link>
       </div>
     </div>
   );

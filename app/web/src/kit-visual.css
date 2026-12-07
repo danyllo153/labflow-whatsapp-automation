@@ -206,6 +206,24 @@
   text-decoration: none;
 }
 
+/* D4 (Água de consumo): ponto "coletado" na cor padrão do app (azul do kit), não verde; os grupos Santos, TMG e Navio têm a mesma
+   borda fina, e o escolhido se destaca só pelo botão marcado. */
+:root .coleta-agua-nova .botao-tipo[aria-pressed="true"] {
+  background: var(--acao-fundo);
+  border-color: var(--kit-acao);
+}
+
+:root .coleta-agua-nova .botao-tipo[aria-pressed="true"]::before {
+  color: var(--kit-acao);
+}
+
+:root .conteudo .cartoes-agua .cartao-agua,
+:root .conteudo .cartoes-agua .cartao-agua.escolhido {
+  outline: 0;
+  border: 1px solid var(--borda);
+  box-shadow: none;
+}
+
 /* ---------------- tabela (V7): cabeçalho fixo e zebra fraca ---------------- */
 :root .conteudo .tabela-rolavel {
   max-height: 70vh;

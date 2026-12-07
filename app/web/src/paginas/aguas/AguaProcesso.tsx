@@ -7,6 +7,7 @@ import { ConfirmarExclusao } from "../../componentes/BotaoExcluir";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import "../listas.css";
 import { enterProximaLinha } from "../../atalhos";
+import { CartaoDeHoje } from "../analises/ListaDeHoje";
 import { agoraSP, classeDaSituacao, dm, hojeSP, mensagem } from "./comum";
 
 /**
@@ -181,6 +182,7 @@ export default function AguaProcesso() {
           )}
           {!dados && !erro && <p className="carregando">Carregando...</p>}
           {dados?.pode_coletar && <NovaColeta coletas={dados.coletas} aoGravar={mudou} />}
+          {dados?.pode_coletar && <ColetadoHoje coletas={dados.coletas} hoje={hojeSP()} />}
           {dados && (
             <div className="cartao" aria-label="Coletas da água do processo">
               <h2>
@@ -222,6 +224,25 @@ export default function AguaProcesso() {
       {aba === "desvios" && <Desvios dados={desvios} aoMudar={setDesvios} />}
       {aba === "laudo" && dados?.pode_lancar && <LaudoEsterilizacao versao={versao} config={LAUDO} />}
     </section>
+  );
+}
+
+/** S14: as coletas de hoje embaixo do formulário (mesmo cartão do "Recebido hoje"); vem da lista que a página já carregou, sem rota nova. */
+export function ColetadoHoje({ coletas, hoje }: { coletas: Coleta[]; hoje: string }) {
+  const deHoje = coletas.filter((c) => c.dia === hoje);
+  return (
+    <CartaoDeHoje
+      titulo="Coletado hoje"
+      vazio="Nada coletado hoje ainda."
+      linhas={deHoje}
+      chave={(c) => c.id}
+      colunas={[
+        { titulo: "Hora", celula: (c) => c.hora },
+        { titulo: "Pontos", celula: (c) => PONTOS.filter((p) => c.pontos[p.chave].coletado).map((p) => p.nome).join(", ") || "—" },
+        { titulo: "Quem", celula: (c) => c.quem },
+        { titulo: "Situação", celula: (c) => <span className={classeDaSituacao(c.situacao)}>{c.situacao}</span> },
+      ]}
+    />
   );
 }
 
