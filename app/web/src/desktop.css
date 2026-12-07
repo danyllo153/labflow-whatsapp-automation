@@ -501,6 +501,30 @@
     font-size: var(--fs-rotulo);
   }
 
+  /* Leituras de tanque: rótulo | campo das placas | Excluir, cada um na sua coluna,
+     para os campos ficarem alinhados mesmo com rótulos de tamanhos diferentes */
+  :root .conteudo .lista-marcavel.lista-leituras li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px 50px;
+    align-items: center;
+  }
+
+  /* a etiqueta "De hoje" fica compacta (sem a largura mínima do selo) para sobrar espaço ao texto (pré-leitura / leitura final) */
+  :root .conteudo .lista-marcavel.lista-leituras label {
+    gap: 4px;
+  }
+
+  :root .conteudo .lista-marcavel.lista-leituras label > .etiqueta {
+    flex: none;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+
+  :root .conteudo .lista-marcavel.lista-leituras li > .confirmar-exclusao {
+    grid-column: 1 / -1;
+  }
+
   :root .conteudo .lista-marcavel .etiqueta {
     flex: none;
     padding: 0 8px;

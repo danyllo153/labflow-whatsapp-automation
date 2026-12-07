@@ -221,7 +221,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
             )}
             {grupo} <span className="contador">{itens.length}</span>
           </h3>
-          <ul className="lista-marcavel">
+          <ul className="lista-marcavel lista-leituras">
             {itens.map((l) => (
               <li key={l.chave}>
                 <label>
@@ -232,7 +232,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                   <span>
                     {l.frasco} ({l.rotulo}) · {l.etapa === "pre" ? "pré-leitura" : "leitura final"}
                   </span>
-                  {l.situacao !== "Atrasado" && <span className={classeDaSituacao(l.situacao)}>{l.situacao}</span>}
+                  {l.situacao !== "Atrasado" && <span className={classeDaSituacao(l.situacao)}>{l.situacao === "Vence hoje" ? "De hoje" : l.situacao}</span>}
                 </label>
                 {pode && (
                   <input

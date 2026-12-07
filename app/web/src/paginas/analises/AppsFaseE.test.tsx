@@ -53,6 +53,8 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     });
     expect(await screen.findByRole("checkbox", { name: /Marcar todas de Terra/ })).toBeChecked(); // o grupo acompanha os itens
     expect(screen.getAllByText(/Normal \(Wort 240h\) · leitura final/)).toHaveLength(1);
+    expect(screen.getByText("De hoje")).toBeInTheDocument(); // etiqueta curta, para o rótulo caber (07/12)
+    expect(screen.queryByText("Vence hoje")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Feitas sem placas/ })).not.toBeInTheDocument(); // saiu (25/10)
     await userEvent.click(screen.getByRole("button", { name: "<1 em todas as leituras (1)" }));
     expect(screen.getByRole("textbox", { name: "Placas de 41 Normal Wort 240h" })).toHaveValue("<1, <1, <1");
