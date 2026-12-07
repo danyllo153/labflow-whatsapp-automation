@@ -24,13 +24,27 @@ def url_do_banco() -> str:
 
 
 # Pool de conexões (leva 2 de desempenho): abrir conexão nova a cada requisição custa dezenas de ms no PostgreSQL local
-# do Windows. O app NÃO guarda estado na conexão (nenhum SET ROLE, set_config, search_path, autocommit ou row_factory
-# na sessão: o papel vem do usuário do LABFLOW_DB_URL e os cursores pedem dict_row por conta própria). Mesmo assim o pool
-# devolve cada conexão limpa: transação aberta vira rollback (o `with` já faz commit ou rollback ao sair) e conexão que
-# o PostgreSQL derrubou (reinício) é trocada antes de entregar (check_connection).
+# do Windows. O app NÃO guarda estado na conexão de propósito (nenhum SET ROLE, set_config, search_path, autocommit ou
+# row_factory: o papel vem do usuário do LABFLOW_DB_URL). Mesmo assim, ao devolver, o pool: (1) desfaz transação aberta
+# (o `with` já faz commit/rollback ao sair); (2) roda `_limpar_sessao` (RESET ALL, tabelas TEMP, travas de aviso); e
+# (3) troca a conexão que o PostgreSQL derrubou (check_connection) antes de entregar.
+# Tamanho: o anyio roda no máximo 40 rotas síncronas ao mesmo tempo, mas 10 conexões bastam (cada rota segura a conexão
+# por milissegundos e o PostgreSQL rende pouco com dezenas de sessões ativas). O excedente espera na fila do pool e, se
+# passar de _ESPERA_S, vira 503 "Sistema ocupado" (ver main.py) em vez de travar a tela.
 _TAMANHO_MIN = int(os.environ.get("LABFLOW_POOL_MIN", "2"))
 _TAMANHO_MAX = int(os.environ.get("LABFLOW_POOL_MAX", "10"))
-_ESPERA_S = 15.0
+_ESPERA_S = 5.0
+
+
+def _limpar_sessao(con: psycopg.Connection) -> None:
+    """Zera o estado de sessão antes de a conexão voltar ao pool. Não usa DISCARD ALL: ele não roda dentro de transação
+    (o psycopg abre uma ao executar) e derrubaria os prepared statements que o psycopg guarda do lado do cliente
+    (prepare_threshold), causando "prepared statement does not exist" na próxima rota."""
+    con.execute("RESET ALL")  # SET/set_config de sessão, SET ROLE, search_path
+    con.execute("DISCARD TEMP")  # tabelas temporárias
+    con.execute("SELECT pg_advisory_unlock_all()")  # travas de aviso da sessão
+    con.commit()
+
 
 _trava = threading.Lock()
 _pool: ConnectionPool | None = None
@@ -48,7 +62,7 @@ def _pool_atual() -> ConnectionPool:
         if _pool is None:
             _pool = ConnectionPool(
                 url, min_size=_TAMANHO_MIN, max_size=_TAMANHO_MAX, timeout=_ESPERA_S,
-                check=ConnectionPool.check_connection, open=False,
+                check=ConnectionPool.check_connection, reset=_limpar_sessao, open=False,
             )
             _pool.open()
             _pool_url = url
@@ -77,22 +91,3 @@ def conectar():
 def conectar_direto() -> psycopg.Connection:
     """Conexão nova, fora do pool (scripts de linha de comando). Quem chama fecha (use com `with`)."""
     return psycopg.connect(url_do_banco())
-
-
-def analisar_apos_importacao(con: psycopg.Connection, linhas: int, *tabelas: str, minimo: int = 100) -> None:
-    """ANALYZE das tabelas que uma importação grande acabou de encher, para o PostgreSQL planejar as próximas consultas com
-    estatística nova (o autovacuum só passa depois, e numa tabela pequena demora). Importação pequena não precisa.
-    Nunca derruba a importação: roda num ponto de salvamento e engole erro (ANALYZE sem ser dono só avisa). Nomes de tabela
-    vêm do código (nunca do usuário) e entram como identificador."""
-    if linhas < minimo:
-        return
-    from psycopg import sql
-
-    try:
-        with con.transaction():
-            for t in tabelas:
-                esquema, _, nome = t.rpartition(".")
-                alvo = sql.Identifier(esquema, nome) if esquema else sql.Identifier(nome)
-                con.execute(sql.SQL("ANALYZE {}").format(alvo))
-    except psycopg.Error:
-        pass

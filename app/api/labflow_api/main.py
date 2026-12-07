@@ -7,7 +7,9 @@ Tarefas: APP-001 (esqueleto), APP-004 (login e sessão), APP-005 (permissões), 
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from psycopg_pool import PoolTimeout
 
 from labflow_api.rotas_admin import e_lite, roteador as roteador_admin
 from labflow_api.rotas_admin_turnos import roteador as roteador_admin_turnos
@@ -64,7 +66,7 @@ from labflow_api.rotas_pendencias_turno import roteador as roteador_pendencias_t
 from labflow_api.rotas_relatorio_dia import roteador as roteador_relatorio_dia
 from labflow_api.rotas_relatorio_turno import roteador as roteador_relatorio_turno
 from labflow_api.rotas_turno import roteador as roteador_turno
-from labflow_api import modelos_do_pacote, seguranca_http
+from labflow_api import banco, modelos_do_pacote, seguranca_http
 from labflow_api.marca import roteador as roteador_marca
 from labflow_api.telas import roteador as roteador_telas
 
@@ -76,6 +78,7 @@ async def _vida_do_app(_: FastAPI):
     rotas_lixeira.ao_iniciar()  # o que passou de 30 dias na Lixeira some de vez (nunca impede abrir)
     modelos_do_pacote.ao_iniciar()  # Lite: os PDFs de dados\modelos entram no banco (só os que faltam); nunca impede abrir
     yield
+    banco.fechar_pool()  # fecha as conexões ao desligar (o atexit continua como rede de segurança)
 
 
 app = FastAPI(
@@ -84,6 +87,14 @@ app = FastAPI(
     description="API do app (LIMS do laboratório)." if os.environ.get("LABFLOW_LITE") == "1" else "API do app LabFlow (LIMS do laboratório).",
     version="0.1.0",
 )
+
+
+@app.exception_handler(PoolTimeout)
+async def _pool_ocupado(_: Request, __: PoolTimeout) -> JSONResponse:
+    """Todas as conexões do banco ocupadas por mais de banco._ESPERA_S: 503 genérico, sem detalhe interno."""
+    return JSONResponse({"detail": "Sistema ocupado. Tente de novo em instantes."}, status_code=503)
+
+
 seguranca_http.ligar(app)  # Lite: Host e Origin só localhost/127.0.0.1 (Completa não muda)
 
 

@@ -54,7 +54,7 @@ def preparar_admin(con, usuario_id: int, usuario: str) -> str:
 
 
 def main(argv: list[str]) -> None:
-    with banco.conectar() as con:
+    with banco.conectar_direto() as con:
         if len(argv) == 0:
             print("Admin no bot (id - nome):")
             for i, nome in listar_admins(con):

@@ -178,7 +178,6 @@ async def importar_planilha(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Não consegui ler a planilha: confira se o arquivo abre no Excel.") from None
     def gravar() -> dict:
         r = _chamar(con, "SELECT arquivo_importar_planilha(%s, %s)", (pessoa.usuario_id, Jsonb({"familias": dados["familias"], "caixas": dados["caixas"]})))
-        banco.analisar_apos_importacao(con, len(dados["caixas"]), "public.arquivo_navios")
         return r
 
     r = await run_in_threadpool(gravar)

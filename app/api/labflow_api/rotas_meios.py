@@ -391,7 +391,6 @@ async def importar(
             importados += 1
             if em_uso:
                 _usar(con, pessoa.usuario_id, novo)
-        banco.analisar_apos_importacao(con, importados, "app.lotes_meio")
         return importados, ja
 
     importados, ja = await run_in_threadpool(gravar)

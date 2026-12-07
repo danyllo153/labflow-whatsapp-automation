@@ -306,7 +306,6 @@ def _gravar(
         if entraram == 0:  # outra pessoa importou as mesmas linhas no meio tempo: desfaz o lote vazio
             raise _NadaNovo()
         con.execute("UPDATE app.importacoes_desvios SET linhas = %s WHERE id = %s", (entraram, lote))
-        banco.analisar_apos_importacao(con, entraram, "app.desvios_importados")
     return Gravado(
         importacao_id=lote, importadas=entraram, ja_existem=ja_existem + (len(novas) - entraram), com_erro=com_erro,
         texto=f"{entraram} desvio(s) importado(s).",
