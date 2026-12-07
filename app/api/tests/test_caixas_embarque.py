@@ -429,3 +429,20 @@ def test_marcar_a_caixa_inteira_e_so_quem_pode(cliente, logado, hoje):
     assert "Nada pendente" in cliente.post("/arquivo/marcar-caixa", json={"tipo": "tanque", "numero": 37}).json()["detail"]
     assert cliente.post("/arquivo/marcar-arquivado", json={"item": "bag", "ref_id": 999999999}).status_code == 422
     assert cliente.post("/arquivo/marcar-arquivado", json={"item": "recebimento", "ref_id": 1}).status_code == 422
+
+
+def test_detalhe_das_bags_da_caixa_numa_chamada_so_igual_ao_detalhe_de_cada_bag(cliente, logado, hoje):
+    """Leva 3: a tela da caixa pedia uma chamada por bag; agora uma só traz todas (descartadas inclusive), as mesmas do detalhe."""
+    assert cliente.get("/arquivo/bags-da-caixa/34").status_code == 401  # sem login, nada
+    logado("Analista")
+    _coleta_terra(cliente, "34", hoje - timedelta(days=10))
+    _coleta_terra(cliente, "34", hoje - timedelta(days=20))
+    _coleta_terra(cliente, "35", hoje - timedelta(days=5))
+    todas = next(t for t in cliente.get("/arquivo/bags", params={"descartadas": True}).json()["tanques"] if t["tanque"] == "34")["bags"]
+    assert len(todas) == 2
+    lote = cliente.get("/arquivo/bags-da-caixa/34")
+    assert lote.status_code == 200
+    assert lote.json() == [cliente.get(f"/arquivo/bags/{b['id']}").json() for b in todas]  # mesmo conteúdo, mesma ordem
+    assert {d["bag"]["tanque"] for d in lote.json()} == {"34"}  # a bag do tanque 35 não vem junto
+    assert cliente.get("/arquivo/bags-da-caixa/9999").json() == []  # caixa sem bag: lista vazia
+    assert cliente.get("/arquivo/bags-da-caixa/abc").status_code == 422

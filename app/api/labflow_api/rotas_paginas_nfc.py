@@ -15,7 +15,9 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_paginas import (
-    POR_PAGINA_MAX,
+    LIMITE_TUDO,
+    RESUMO_DESCRICAO,
+    TUDO_DESCRICAO,
     Pagina,
     _barrar_coletor,
     _Filtro,
@@ -201,12 +203,14 @@ def tanques(
     filtros: FiltrosTanques = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, TANQUES_BASE, filtros.montar(), ORDEM_TANQUES, pagina, por_pagina, busca)
+    return _paginar(con, TANQUES_BASE, filtros.montar(), ORDEM_TANQUES, pagina, por_pagina, busca, tudo, resumo)
 
 
 @roteador.get("/drops", response_model=Pagina)
@@ -214,12 +218,14 @@ def drops(
     filtros: FiltrosDrops = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, DROPS_BASE, filtros.montar(), ORDEM_DROPS, pagina, por_pagina, busca)
+    return _paginar(con, DROPS_BASE, filtros.montar(), ORDEM_DROPS, pagina, por_pagina, busca, tudo, resumo)
 
 
 @roteador.get("/desvios", response_model=Pagina)
@@ -227,12 +233,14 @@ def desvios(
     filtros: FiltrosDesvios = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, DESVIOS_BASE, filtros.montar(), ORDEM_DESVIOS, pagina, por_pagina, busca)
+    return _paginar(con, DESVIOS_BASE, filtros.montar(), ORDEM_DESVIOS, pagina, por_pagina, busca, tudo, resumo)
 
 
 _XLSX = {"response_class": Response, "responses": {200: {"content": {MIME_XLSX: {}}}}}

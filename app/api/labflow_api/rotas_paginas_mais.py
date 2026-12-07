@@ -20,7 +20,9 @@ from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_paginas import (
     ANALISES_DA_TABELA,
-    POR_PAGINA_MAX,
+    LIMITE_TUDO,
+    RESUMO_DESCRICAO,
+    TUDO_DESCRICAO,
     Pagina,
     _barrar_coletor,
     _Filtro,
@@ -78,6 +80,8 @@ class FiltrosEmbarque:
         """Uma linha por análise (o gráfico); por_lote: uma linha por amostra, com C.T, B.L 72h e B.L 120h (a tabela)."""
         f = _Filtro()
         _periodo(f, "prevista", self.data_de, self.data_ate)
+        if por_lote:
+            f.periodo_do_lote(self.data_de, self.data_ate)  # poda antes de agrupar (o filtro acima continua valendo)
         f.contem("navio", self.navio)
         f.igual("linha", self.linha)
         f.igual("fase", self.fase)
@@ -268,12 +272,14 @@ def _registrar(caminho: str) -> None:
         filtros: Filtros = Depends(),  # type: ignore[valid-type]
         busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
         pagina: int = Query(default=1, ge=1),
-        por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+        por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+        tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+        resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
         pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
         con: psycopg.Connection = Depends(obter_conexao),
     ) -> Pagina:
         _barrar_coletor(pessoa)
-        return _paginar(con, base, _da_tabela(filtros), ordem, pagina, por_pagina, busca)
+        return _paginar(con, base, _da_tabela(filtros), ordem, pagina, por_pagina, busca, tudo, resumo)
 
     def excel(
         filtros: Filtros = Depends(),  # type: ignore[valid-type]

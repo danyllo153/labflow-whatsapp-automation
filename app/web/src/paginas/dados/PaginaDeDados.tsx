@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useSearchParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
+import { useAtualizacaoAutomatica } from "../../atualizacaoAutomatica";
 import { nomeDoApp, useMarca } from "../../marca";
 import { useImportarResultados } from "./ImportarResultados";
 import { useSessao } from "../../sessao";
@@ -35,7 +36,6 @@ const GraficoLotes = lazy(() => import("./GraficoLotes"));
 const TabPositivos = lazy(() => import("./TabPositivos"));
 
 const POR_PAGINA = 50;
-const POR_PAGINA_IMPRESSAO = 200; // máximo da API
 export const LIMITE_IMPRESSAO = 2000; // mais que isso: o Excel é o caminho
 const ATUALIZAR_A_CADA_MS = 60_000;
 
@@ -158,42 +158,46 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [texto]);
 
-  /** Todas as linhas do filtro (até o limite), página por página: para imprimir e para o Dashboard. */
-  const lerTodas = useCallback(async (limite = Infinity) => {
-    const todas: Record<string, unknown>[] = [];
-    let total = 0;
-    for (let p = 1; ; p++) {
-      const parte = await lerJson<Pagina>(`${def.api}?${consulta({ ...comBusca, ...def.fixos }, { pagina: p, por_pagina: POR_PAGINA_IMPRESSAO })}`);
-      total = parte.total;
-      todas.push(...parte.linhas);
-      if (todas.length >= parte.total || parte.linhas.length === 0 || todas.length >= limite) break;
-    }
-    return { linhas: todas, total };
+  /** Todas as linhas do filtro (até LIMITE_IMPRESSAO), numa chamada só: o servidor devolve sem contar nem montar o resumo (leva 3). */
+  const lerTodas = useCallback(async () => {
+    const parte = await lerJson<Pagina>(`${def.api}?${consulta({ ...comBusca, ...def.fixos }, { tudo: "true", por_pagina: LIMITE_IMPRESSAO })}`);
+    return { linhas: parte.linhas, total: parte.total };
   }, [def.api, def.fixos, comBusca]);
 
   const buscarTodas = lerTodas;
 
+  const resumoGuardado = useRef<{ chave: string; em: number; resumo?: ItemDeSituacao[] | null; resumo_coluna?: string | null } | null>(null);
   const paginaDoServidor = def.agrupar ? 1 : pagina; // agrupado: a página é fatiada aqui, sem buscar de novo
   const carregar = useCallback(async () => {
     try {
       if (def.agrupar) {
-        const { linhas, total } = await lerTodas(LIMITE_IMPRESSAO);
+        const { linhas, total } = await lerTodas();
         setAgrupado({ ...agruparLinhas(def.agrupar, linhas), cortado: total > linhas.length });
         setErro("");
         return;
       }
-      setDados(await lerJson<Pagina>(`${def.api}?${consulta({ ...comBusca, ...def.fixos }, { pagina: paginaDoServidor, por_pagina: POR_PAGINA })}`));
+      // o resumo por situação só é pedido de novo quando o filtro muda ou já passou o intervalo da atualização: ao só trocar de
+      // página, o do servidor (que conta o filtro todo) continua valendo, e a API não recalcula (resumo=false)
+      const chave = JSON.stringify([def.api, comBusca, def.fixos, versaoImportacao]);
+      const guardado = resumoGuardado.current;
+      const reaproveitar = !!guardado && guardado.chave === chave && Date.now() - guardado.em < ATUALIZAR_A_CADA_MS - 1000;
+      const nova = await lerJson<Pagina>(
+        `${def.api}?${consulta({ ...comBusca, ...def.fixos }, { pagina: paginaDoServidor, por_pagina: POR_PAGINA, ...(reaproveitar ? { resumo: "false" } : {}) })}`,
+      );
+      if (reaproveitar && guardado) {
+        nova.resumo = guardado.resumo;
+        nova.resumo_coluna = guardado.resumo_coluna;
+      } else {
+        resumoGuardado.current = { chave, em: Date.now(), resumo: nova.resumo, resumo_coluna: nova.resumo_coluna };
+      }
+      setDados(nova);
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar a página.");
     }
   }, [def.api, def.agrupar, def.fixos, comBusca, paginaDoServidor, lerTodas, versaoImportacao]);
 
-  useEffect(() => {
-    void carregar();
-    const relogio = window.setInterval(() => void carregar(), ATUALIZAR_A_CADA_MS);
-    return () => window.clearInterval(relogio);
-  }, [carregar]);
+  useAtualizacaoAutomatica(carregar, ATUALIZAR_A_CADA_MS);
 
   function irPara(valores: Record<string, string>, novaPagina = 1, novoTermo = termo) {
     const limpos = Object.fromEntries(Object.entries(valores).filter(([, v]) => v.trim() !== ""));
@@ -218,7 +222,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   useEffect(() => {
     if (!dashboardAberto || def.resultado) return;
     let vivo = true;
-    buscarTodas(LIMITE_IMPRESSAO).then(
+    buscarTodas().then(
       (r) => vivo && setDashboard(r),
       () => vivo && setDashboard({ linhas: [], total: 0 }),
     );
@@ -235,7 +239,12 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
     }
     setPreparando(true);
     try {
-      const { linhas: bruto } = await buscarTodas();
+      const { linhas: bruto, total: totalDoFiltro } = await buscarTodas();
+      if (totalDoFiltro > bruto.length) {
+        // agrupado: as linhas de origem passam do limite (antes lia tudo, página por página); melhor avisar que imprimir pela metade
+        setAvisoImpressao(`São ${totalDoFiltro} linhas: para imprimir, filtre até ${LIMITE_IMPRESSAO} ou use o Excel.`);
+        return;
+      }
       const todas = def.agrupar ? agruparLinhas(def.agrupar, bruto).linhas : bruto;
       let imagem: string | null = null;
       try {

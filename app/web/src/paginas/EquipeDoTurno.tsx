@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { agendarAtualizacao } from "../atualizacaoAutomatica";
 import { ErroDaApi, enviarJson, lerJson } from "../api";
 import type { Pendencia } from "../componentes/BlocosDePendencias";
 import { iniciais } from "../componentes/MenuConta";
@@ -49,10 +50,10 @@ function useEquipeQueMuda(intervalo: number, aviso?: unknown): [Equipe | null | 
         () => vivo && setEquipe(null),
       );
     void ler();
-    const relogio = window.setInterval(() => void ler(), intervalo);
+    const parar = agendarAtualizacao(() => void ler(), intervalo);
     return () => {
       vivo = false;
-      window.clearInterval(relogio);
+      parar();
     };
   }, [intervalo, aviso]);
   return [equipe, setEquipe];

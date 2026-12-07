@@ -98,7 +98,7 @@ describe("Páginas: Coletas e Recebimento (APP-015)", () => {
     await u.type(within(form).getByLabelText("Tanque"), "1c");
     await u.click(within(form).getByRole("button", { name: "Filtrar" }));
     expect(endereco).toBe("/paginas/coletas?origem=Navio&tanque=1c");
-    expect(urls.filter((x) => !x.includes("por_pagina=200")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&tanque=1c&pagina=1&por_pagina=50");
+    expect(urls.filter((x) => !x.includes("tudo=true")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&tanque=1c&pagina=1&por_pagina=50");
     const etiquetas = screen.getByRole("list", { name: "Filtros usados" });
     expect(within(etiquetas).getByText("Navio")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Limpar filtro Origem" }));
@@ -110,7 +110,7 @@ describe("Páginas: Coletas e Recebimento (APP-015)", () => {
     const u = userEvent.setup();
     await u.type(await screen.findByRole("searchbox", { name: "Pesquisar em Coletas" }), "NAVIO");
     await waitFor(() => expect(endereco).toBe("/paginas/coletas?origem=Navio&busca=NAVIO"));
-    await waitFor(() => expect(urls.filter((x) => !x.includes("por_pagina=200")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&busca=NAVIO&pagina=1&por_pagina=50"));
+    await waitFor(() => expect(urls.filter((x) => !x.includes("tudo=true")).slice(-1)[0]).toBe("/paginas/coletas?origem=Navio&busca=NAVIO&pagina=1&por_pagina=50"));
     expect(screen.getByRole("link", { name: "Exportar Excel" })).toHaveAttribute("href", "/paginas/coletas/excel?origem=Navio&busca=NAVIO");
     await u.click(screen.getByRole("button", { name: "Limpar filtro Origem" }));
     expect(endereco).toBe("/paginas/coletas?busca=NAVIO"); // tirar um filtro não apaga a busca
@@ -123,6 +123,32 @@ describe("Páginas: Coletas e Recebimento (APP-015)", () => {
       "/paginas/coletas/excel?data_de=2026-10-01&origem=Terra",
     );
     expect(screen.getByText("01/10/2026")).toBeInTheDocument(); // a etiqueta mostra a data em dd/mm/aaaa
+  });
+
+  it("trocar de página não pede o resumo de novo (resumo=false) e o resumo da tela continua o mesmo (leva 3)", async () => {
+    const resumo = [{ rotulo: "Ok", total: 120 }];
+    const { urls } = abrir("/paginas/coletas", {
+      "GET /paginas/coletas": (url: string) => {
+        const r = paginaDe(COLETAS, url);
+        return { ...r, corpo: { ...r.corpo, resumo: new URL(url, "http://x").searchParams.get("resumo") === "false" ? null : resumo, resumo_coluna: "situacao" } };
+      },
+    });
+    const u = userEvent.setup();
+    await screen.findByText("120 registros · página 1 de 3");
+    await u.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText("120 registros · página 2 de 3");
+    const paginadas = urls.filter((x) => x.startsWith("/paginas/coletas?") && !x.includes("tudo=true"));
+    expect(paginadas[0]).toBe("/paginas/coletas?pagina=1&por_pagina=50"); // a primeira traz o resumo
+    expect(paginadas.some((x) => x.includes("pagina=2") && x.includes("resumo=false"))).toBe(true); // a segunda, só a página
+  });
+
+  it("o Dashboard e a impressão leem todas as linhas numa chamada só, nunca página por página (leva 3)", async () => {
+    const { urls } = abrir("/paginas/coletas", { "GET /paginas/coletas": (url: string) => paginaDe(COLETAS, url) });
+    await screen.findByText("120 registros · página 1 de 3");
+    await waitFor(() => expect(urls.some((x) => x.includes("tudo=true"))).toBe(true)); // o Dashboard de Coletas abre sozinho
+    const todas = urls.filter((x) => x.includes("tudo=true"));
+    expect(todas).toEqual(["/paginas/coletas?tudo=true&por_pagina=2000"]);
+    expect(urls.some((x) => x.includes("por_pagina=200&") || x.endsWith("por_pagina=200"))).toBe(false);
   });
 
   it("Próxima e Anterior mudam a página", async () => {
@@ -148,7 +174,7 @@ describe("Páginas: Coletas e Recebimento (APP-015)", () => {
     expect(within(folha).getAllByRole("row")).toHaveLength(121);
     expect(within(folha).getByText(/Origem: Terra/)).toBeInTheDocument();
     expect(folha.querySelector("style")?.textContent).toContain("A4 landscape");
-    expect(urls.filter((x) => x.includes("por_pagina=200")).length).toBeGreaterThanOrEqual(1); // a impressão (e o Dashboard da página, aberto em Coletas)
+    expect(urls.filter((x) => x.includes("tudo=true")).length).toBeGreaterThanOrEqual(1); // a impressão (e o Dashboard da página, aberto em Coletas)
     await act(async () => {
       window.dispatchEvent(new Event("afterprint"));
     });

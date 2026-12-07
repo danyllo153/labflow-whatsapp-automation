@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 
 import { enviarJson, lerJson } from "../api";
+import { useAtualizacaoAutomatica } from "../atualizacaoAutomatica";
 import BotaoCorrigir from "../componentes/BotaoCorrigir";
 import BotaoExcluir from "../componentes/BotaoExcluir";
 
@@ -53,11 +54,7 @@ export default function RegistrosDoTurnoCartao() {
     }
   }, []);
 
-  useEffect(() => {
-    void carregar();
-    const relogio = window.setInterval(() => void carregar(), ATUALIZAR_A_CADA_MS);
-    return () => window.clearInterval(relogio);
-  }, [carregar]);
+  useAtualizacaoAutomatica(carregar, ATUALIZAR_A_CADA_MS);
 
   async function escrever(evento: FormEvent) {
     evento.preventDefault();

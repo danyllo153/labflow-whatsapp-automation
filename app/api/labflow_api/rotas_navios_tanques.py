@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
-from labflow_api.rotas_paginas import POR_PAGINA_MAX, Pagina, _barrar_coletor, _Filtro, _linhas_para_excel, _paginar
+from labflow_api.rotas_paginas import LIMITE_TUDO, RESUMO_DESCRICAO, TUDO_DESCRICAO, Pagina, _barrar_coletor, _Filtro, _linhas_para_excel, _paginar
 
 roteador = APIRouter(prefix="/paginas", tags=["páginas"])
 
@@ -107,12 +107,14 @@ def tanques_terra(
     filtros: FiltrosTanquesTerra = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, TANQUES_TERRA_BASE, filtros.montar(), ORDEM_TANQUES_TERRA, pagina, por_pagina, busca)
+    return _paginar(con, TANQUES_TERRA_BASE, filtros.montar(), ORDEM_TANQUES_TERRA, pagina, por_pagina, busca, tudo, resumo)
 
 
 @roteador.get("/tanques-terra/excel", response_class=Response, responses={200: {"content": {MIME_XLSX: {}}}})
@@ -289,12 +291,14 @@ def navios(
     filtros: FiltrosNavios = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, NAVIOS_BASE, filtros.montar(), ORDEM_NAVIOS, pagina, por_pagina, busca)
+    return _paginar(con, NAVIOS_BASE, filtros.montar(), ORDEM_NAVIOS, pagina, por_pagina, busca, tudo, resumo)
 
 
 @roteador.get("/navios/excel", response_class=Response, responses={200: {"content": {MIME_XLSX: {}}}})

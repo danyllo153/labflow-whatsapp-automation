@@ -1,9 +1,10 @@
 import "../turno-telas.css";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { BotaoImprimir } from "../componentes/CabecalhoDaPagina";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { enviarJson, lerJson } from "../api";
+import { useAtualizacaoAutomatica } from "../atualizacaoAutomatica";
 import { useSessao } from "../sessao";
 import { TURNO_MUDOU } from "./Turno";
 import { formatarData } from "../datas";
@@ -113,11 +114,7 @@ export default function RelatorioDoTurno() {
     }
   }, [consulta]);
 
-  useEffect(() => {
-    void carregar();
-    const relogio = window.setInterval(() => void carregar(), 60_000);
-    return () => window.clearInterval(relogio);
-  }, [carregar]);
+  useAtualizacaoAutomatica(carregar, 60_000);
 
   if (erro && !dados)
     return (
