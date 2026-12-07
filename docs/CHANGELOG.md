@@ -13,6 +13,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 ## [Não lançado]
 
 ### Corrigido
+- **Achados do catálogo (07/12, PR #474, sem migration):** D4, D21, V13, S14 e D25–D29 (pacote final28, `lite-20261207-1307-c92ccf6`)
 - **Aviso de limite, importação e botão desligado (05/12, PR #468, sem migration):** D22 aviso de limite em linha própria; D23 Escolher e Confirmar juntos; D24 botão desligado com `aria-disabled` igual ao `:disabled`; S13 dica de botão desligado pelo teclado
 - **Desconexos D1 a D20 (05/12, PR #464):** correção dos desconexos do Microbiologia App
 - **Viagem do texto (05/12, PR #462):** `viagem-do-texto` devolve 404 quando a viagem não existe, no lugar de erro de servidor (ressalva do `fetchone` resolvida)
