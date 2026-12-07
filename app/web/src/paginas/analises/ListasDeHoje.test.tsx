@@ -125,6 +125,10 @@ describe("Acabamento das listas e pílulas (D25 a D29)", () => {
     expect(kit).toMatch(/tr:nth-child\(even\) td:first-child \{[^}]*--kit-zebra/);
   });
 
+  it("D26: a 1ª célula do cabeçalho fixa leva o fundo do cabeçalho", () => {
+    expect(kit).toMatch(/thead tr:first-child th:first-child \{[^}]*--cabecalho-tabela/);
+  });
+
   it("D27: lista de hoje com a letra das tabelas maiores", () => {
     expect(kit).toMatch(/\.lista-de-hoje \.tabela-rolavel table\.tabela-dados td,[^}]*font-size: var\(--fs-corpo/);
   });

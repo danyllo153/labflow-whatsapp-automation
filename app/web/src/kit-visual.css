@@ -465,3 +465,8 @@
   color: var(--texto);
   font: inherit;
 }
+
+/* D26 (escuro): a 1ª célula do cabeçalho fixa também leva o fundo do cabeçalho, como as outras colunas */
+:root .conteudo .tabela-rolavel table.tabela-dados thead tr:first-child th:first-child {
+  background: var(--cabecalho-tabela, var(--cartao, #fff));
+}
