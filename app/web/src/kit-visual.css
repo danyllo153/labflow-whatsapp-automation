@@ -206,6 +206,24 @@
   text-decoration: none;
 }
 
+/* D4 (Água de consumo): ponto "coletado" na cor padrão do app (azul do kit), não verde; os grupos Santos, TMG e Navio têm a mesma
+   borda fina, e o escolhido se destaca só pelo botão marcado. */
+:root .coleta-agua-nova .botao-tipo[aria-pressed="true"] {
+  background: var(--acao-fundo);
+  border-color: var(--kit-acao);
+}
+
+:root .coleta-agua-nova .botao-tipo[aria-pressed="true"]::before {
+  color: var(--kit-acao);
+}
+
+:root .conteudo .cartoes-agua .cartao-agua,
+:root .conteudo .cartoes-agua .cartao-agua.escolhido {
+  outline: 0;
+  border: 1px solid var(--borda);
+  box-shadow: none;
+}
+
 /* ---------------- tabela (V7): cabeçalho fixo e zebra fraca ---------------- */
 :root .conteudo .tabela-rolavel {
   max-height: 70vh;
@@ -408,4 +426,47 @@
 :root .botao[aria-disabled="true"]:focus-visible,
 :root .botao-icone[aria-disabled="true"]:focus-visible {
   box-shadow: var(--anel);
+}
+
+/* D25: link com cara de botão (ex.: "Ver no Início") não é sublinhado, como os botões vizinhos */
+:root a.botao,
+:root a.botao:hover {
+  text-decoration: none;
+}
+
+/* D26: a 1ª coluna fixa (sticky) de tabela rolável pintava o fundo cheio e escondia a listra; a listra vai por cima do fundo do cartão */
+:root .conteudo .tabela-rolavel table.tabela-dados tbody tr:nth-child(even) td:first-child {
+  background-color: var(--cartao, #fff);
+  background-image: linear-gradient(var(--kit-zebra), var(--kit-zebra));
+}
+
+:root .conteudo .tabela-rolavel table.tabela-dados tbody tr:hover td:first-child {
+  background-image: linear-gradient(var(--acao-fundo), var(--acao-fundo));
+}
+
+/* D27: as listas "hoje" (embaixo do Registrar) têm o mesmo tamanho de letra e espaço das tabelas maiores da tela */
+@media (min-width: 900px) {
+  :root .conteudo .lista-de-hoje .tabela-rolavel table.tabela-dados td,
+  :root .conteudo .lista-de-hoje .tabela-rolavel table.tabela-dados th {
+    font-size: var(--fs-corpo, 0.9rem);
+    padding: 7px 8px;
+  }
+
+  :root .conteudo .lista-de-hoje .tabela-rolavel table.tabela-dados td .etiqueta {
+    font-size: 12px;
+  }
+}
+
+/* D29: campo de resultado que falta (Completar) com o mesmo estilo dos campos vizinhos */
+:root .campo-completar {
+  border: 1px solid var(--campo-borda);
+  border-radius: var(--raio, 8px);
+  background: var(--campo-fundo);
+  color: var(--texto);
+  font: inherit;
+}
+
+/* D26 (escuro): a 1ª célula do cabeçalho fixa também leva o fundo do cabeçalho, como as outras colunas */
+:root .conteudo .tabela-rolavel table.tabela-dados thead tr:first-child th:first-child {
+  background: var(--cabecalho-tabela, var(--cartao, #fff));
 }

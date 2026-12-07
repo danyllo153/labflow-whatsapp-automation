@@ -28,6 +28,7 @@ import {
 } from "./comum";
 import LaudoEsterilizacao from "../LaudoEsterilizacao";
 import { ABAS_FINAIS } from "./Instrucao";
+import { NfcRecebidosHoje } from "./ListasDeHoje";
 
 /**
  * Recebimento de NFC (Fase E, E7; funções da 046): lotes fresh e past com a diluição, e o C.T/B.L lido na placa (o final é
@@ -101,6 +102,7 @@ export default function RecebimentoNfc() {
   const pode = !!pessoa?.pode.includes("registrar_analise");
   // a leitura (o C.T/B.L lido na placa) fica só na página Leituras (27/10)
   const lista = useLista<Pendente[]>("/analises/recebimento-nfc/pendentes", "");
+  const [registros, setRegistros] = useState(0); // sobe a cada registro, para a lista "Recebido hoje" se atualizar (S14)
   return (
     <AppDeAnalise
       app="recebimento-nfc"
@@ -114,7 +116,8 @@ export default function RecebimentoNfc() {
         <>
           {aba === "registrar" && (
             <SoQuemGrava pode={pode}>
-              <Registrar aoGravar={lista.recarregar} />
+              <Registrar aoGravar={() => (setRegistros((n) => n + 1), lista.recarregar())} />
+              <NfcRecebidosHoje versao={registros} hoje={hojeEmSaoPaulo()} />
             </SoQuemGrava>
           )}
           {aba === "laudo" && (

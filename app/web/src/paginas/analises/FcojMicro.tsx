@@ -79,6 +79,14 @@ export function classeDaSituacaoMicro(s: Situacao): string {
   return "etiqueta etiqueta-neutra"; // sem limite ou sem resultado: nada de verde nem de vermelho
 }
 
+/** D21: a pílula da Situação sempre traz a palavra, a mesma da legenda (Ok, Atenção, Acima do limite). Sem limite ou sem resultado, vale o texto da API. */
+export function textoDaSituacaoMicro(s: Situacao, texto: string): string {
+  if (s === "ok") return "Ok";
+  if (s === "alerta") return "Atenção";
+  if (s === "acao") return "Acima do limite";
+  return texto;
+}
+
 /** Cor só do valor (C.T e B.L): amarelo na atenção, vermelho acima do limite; dentro do normal, sem limite ou sem leitura, sem cor. */
 export function classeDoValorMicro(s: Situacao): string | undefined {
   if (s === "acao") return "etiqueta etiqueta-nao-ok";
@@ -312,7 +320,7 @@ function Resultados({ lista, aoMudar, aoErro, buscarLimite }: { lista: Lista; ao
   return (
     <>
       <p className="texto-secundario legenda-limites" aria-label="Legenda das cores">
-        <span className="etiqueta etiqueta-pendente">Atenção</span> <span className="etiqueta etiqueta-nao-ok">Acima do limite</span>
+        <span className="etiqueta etiqueta-ok">Ok</span> <span className="etiqueta etiqueta-pendente">Atenção</span> <span className="etiqueta etiqueta-nao-ok">Acima do limite</span>
       </p>
       {lista.coletas.map((c) => (
         <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>
@@ -368,7 +376,7 @@ function LinhaBomba({ b, c, lista, buscarLimite, aoMudar, aoErro }: { b: Bomba; 
           </td>
         ))}
         <td>
-          <span className={classeDaSituacaoMicro(b.situacao)}>{b.texto}</span>
+          <span className={classeDaSituacaoMicro(b.situacao)}>{textoDaSituacaoMicro(b.situacao, b.texto)}</span>
         </td>
       </tr>
       {abertos.length > 0 && (

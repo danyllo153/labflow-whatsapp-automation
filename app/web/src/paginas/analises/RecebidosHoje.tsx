@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { lerJson } from "../../api";
 import { classeDaSituacao } from "../dados/formatos";
+import { CartaoDeHoje } from "./ListaDeHoje";
 
 /**
  * S3 (piloto, CT-C7): embaixo do formulário de Registrar do Recebimento FCOJ, a lista dos lotes recebidos hoje. Atualiza
@@ -34,38 +35,19 @@ export default function RecebidosHoje({ versao, hoje }: { versao: number; hoje: 
   }, [versao, hoje]);
 
   return (
-    <section className="cartao" aria-label="Recebido hoje">
-      <h2>Recebido hoje</h2>
-      {erro && <p className="mensagem-erro">{erro}</p>}
-      {lotes && lotes.length === 0 && <p className="texto-secundario">Nada registrado hoje ainda.</p>}
-      {lotes && lotes.length > 0 && (
-        <div className="tabela-rolavel">
-          <table className="tabela-dados">
-            <thead>
-              <tr>
-                <th>Load</th>
-                <th>Item</th>
-                <th>Fábrica</th>
-                <th>Lote</th>
-                <th>Situação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lotes.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.load}</td>
-                  <td>{l.item}</td>
-                  <td>{l.fabrica ?? "—"}</td>
-                  <td>{l.lote}</td>
-                  <td>
-                    <span className={classeDaSituacao(l.situacao)}>{l.situacao}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    <CartaoDeHoje
+      titulo="Recebido hoje"
+      vazio="Nada registrado hoje ainda."
+      erro={erro}
+      linhas={lotes}
+      chave={(l) => l.id}
+      colunas={[
+        { titulo: "Load", celula: (l) => l.load },
+        { titulo: "Item", celula: (l) => l.item },
+        { titulo: "Fábrica", celula: (l) => l.fabrica ?? "—" },
+        { titulo: "Lote", celula: (l) => l.lote },
+        { titulo: "Situação", celula: (l) => <span className={classeDaSituacao(l.situacao)}>{l.situacao}</span> },
+      ]}
+    />
   );
 }

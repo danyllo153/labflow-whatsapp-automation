@@ -243,6 +243,23 @@ def test_nfc_registrar_e_lancar(cliente, logado, hoje):
     assert r.status_code == 422
 
 
+def test_nfc_recebidos_hoje_lista_so_o_de_hoje_e_so_le(cliente, logado, hoje):
+    """S14: a lista embaixo do Registrar traz só o NFC recebido hoje; o Consultor lê, e a rota não grava nada."""
+    logado()
+    antigo = {"load": "98726", "fabrica": "UCH", "data": str(hoje - timedelta(days=1)), "lotes": [{"lote": 1, "amostra": "fresh", "diluicao": 0}]}
+    de_hoje = {"load": "98727", "fabrica": "UCH", "data": str(hoje), "lotes": [{"lote": 2, "amostra": "past", "diluicao": 1}]}
+    _confirmar(cliente, "/analises/recebimento-nfc/registrar", antigo)
+    _confirmar(cliente, "/analises/recebimento-nfc/registrar", de_hoje)
+    r = cliente.get("/analises/recebimento-nfc/hoje")
+    assert r.status_code == 200
+    loads = {(x["load"], x["lote"], x["amostra"], x["situacao"]) for x in r.json()}
+    assert ("98727", 2, "past", "Em andamento") in loads
+    assert not any(x[0] == "98726" for x in loads)
+    assert cliente.post("/analises/recebimento-nfc/hoje", json={}).status_code == 405
+    logado("Consultor")
+    assert cliente.get("/analises/recebimento-nfc/hoje").status_code == 200
+
+
 def test_o_consultor_ve_mas_nao_grava(cliente, logado):
     logado("Consultor")
     assert cliente.get("/analises/tanques/leituras").status_code == 200

@@ -1099,6 +1099,38 @@ def nfc_pendentes(
     ]
 
 
+class LoteNfcDeHoje(BaseModel):
+    id: int  # recebimento_nfc
+    load: str
+    fabrica: str | None
+    lote: int
+    amostra: str
+    diluicao: int
+    recebido_em: date
+    situacao: str  # "Concluído" (C.T 48h, B.L 72h e B.L 120h lidos) ou "Em andamento"
+
+
+@roteador.get("/recebimento-nfc/hoje", response_model=list[LoteNfcDeHoje])
+def nfc_recebidos_hoje(
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
+) -> list[LoteNfcDeHoje]:
+    """S14: os lotes de NFC recebidos hoje (America/Sao_Paulo), para a lista embaixo do Registrar. Só leitura."""
+    hoje = _hoje(con)
+    return [
+        LoteNfcDeHoje(id=i, load=ld, fabrica=f, lote=lt, amostra=am, diluicao=dl, recebido_em=rec, situacao="Concluído" if lidas >= 3 else "Em andamento")
+        for i, ld, f, lt, am, dl, rec, lidas in con.execute(
+            """
+            SELECT r.id, l.numero, fb.nome, r.lote, r.amostra, r.diluicao, r.data_recebimento,
+                   (SELECT count(DISTINCT c.analise) FROM contagens_nfc c WHERE c.recebimento_nfc_id = r.id)
+            FROM recebimento_nfc r JOIN loads l ON l.id = r.load_id LEFT JOIN fabricas fb ON fb.id = l.fabrica_id
+            WHERE r.data_recebimento = %s
+            ORDER BY r.id LIMIT 400
+            """,
+            (hoje,),
+        )
+    ]
+
+
 class LancarNfc(BaseModel):
     itens: list[dict] = Field(min_length=1, max_length=200)  # [{id, analise, resultado "<1"}] — o lido na placa
     previa: bool = True
