@@ -27,7 +27,7 @@ export function CartaoDeHoje<T>({
   erro?: string;
 }) {
   return (
-    <section className="cartao" aria-label={titulo}>
+    <section className="cartao lista-de-hoje" aria-label={titulo}>
       <h2>{titulo}</h2>
       {erro && <p className="mensagem-erro">{erro}</p>}
       {linhas && linhas.length === 0 && <p className="texto-secundario">{vazio}</p>}

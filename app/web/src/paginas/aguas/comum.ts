@@ -14,7 +14,7 @@ export function dm(data: string): string {
 }
 
 export function classeDaSituacao(situacao: string): string {
-  if (situacao === "Concluída") return "etiqueta etiqueta-ok";
+  if (["Concluída", "Concluído", "Ok"].includes(situacao)) return "etiqueta etiqueta-ok";
   if (situacao.startsWith("Atrasado")) return "etiqueta etiqueta-nao-ok";
   return "etiqueta etiqueta-pendente";
 }

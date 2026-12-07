@@ -109,6 +109,7 @@ describe("Tanquinhos de FCOJ, com Swab dentro (P18, P19)", () => {
     expect(screen.getByText("222")).toHaveClass("etiqueta-pendente");
     expect(screen.getByText("333")).toHaveClass("etiqueta-nao-ok");
     const legenda = screen.getByLabelText("Legenda das cores");
+    expect(legenda).toHaveTextContent("Ok");
     expect(legenda).toHaveTextContent("Atenção");
     expect(legenda).toHaveTextContent("Acima do limite");
   });

@@ -320,7 +320,7 @@ function Resultados({ lista, aoMudar, aoErro, buscarLimite }: { lista: Lista; ao
   return (
     <>
       <p className="texto-secundario legenda-limites" aria-label="Legenda das cores">
-        <span className="etiqueta etiqueta-pendente">Atenção</span> <span className="etiqueta etiqueta-nao-ok">Acima do limite</span>
+        <span className="etiqueta etiqueta-ok">Ok</span> <span className="etiqueta etiqueta-pendente">Atenção</span> <span className="etiqueta etiqueta-nao-ok">Acima do limite</span>
       </p>
       {lista.coletas.map((c) => (
         <section key={c.id ?? c.coletado_em} className="cartao" aria-label={`Coleta de ${formatar(c.coletado_em, "data")}`}>

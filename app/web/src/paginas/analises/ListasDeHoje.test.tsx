@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { classeDaSituacao as classeDaAgua } from "../aguas/comum";
 import { ColetadoHoje } from "../aguas/AguaProcesso";
 import { servidorFalso } from "../../testes-servidor";
 import { EmbarcadosHoje, NfcRecebidosHoje } from "./ListasDeHoje";
@@ -103,5 +104,32 @@ describe("Água de consumo (D4): grupos iguais e cor padrão do app", () => {
     expect(b).toContain("var(--kit-acao)");
     expect(b).not.toContain("--ok");
     expect(bloco(':root .coleta-agua-nova .botao-tipo[aria-pressed="true"]::before')).toContain("var(--kit-acao)");
+  });
+});
+
+describe("Acabamento das listas e pílulas (D25 a D29)", () => {
+  const kit = readFileSync("src/kit-visual.css", "utf8");
+
+  it("D28: Ok usa a cor de ok; Não ok continua de alerta", () => {
+    expect(classeDaAgua("Ok")).toBe("etiqueta etiqueta-ok");
+    expect(classeDaAgua("Concluída")).toBe("etiqueta etiqueta-ok");
+    expect(classeDaAgua("Não ok")).toBe("etiqueta etiqueta-pendente");
+    expect(classeDaAgua("Atrasado: C.T")).toBe("etiqueta etiqueta-nao-ok");
+  });
+
+  it("D25: link em forma de botão sem sublinhado", () => {
+    expect(kit).toMatch(/:root a\.botao,[^}]*text-decoration: none/);
+  });
+
+  it("D26: a 1ª coluna fixa mantém a listra (zebra)", () => {
+    expect(kit).toMatch(/tr:nth-child\(even\) td:first-child \{[^}]*--kit-zebra/);
+  });
+
+  it("D27: lista de hoje com a letra das tabelas maiores", () => {
+    expect(kit).toMatch(/\.lista-de-hoje \.tabela-rolavel table\.tabela-dados td,[^}]*font-size: var\(--fs-corpo/);
+  });
+
+  it("D29: campo Completar com borda de campo", () => {
+    expect(kit).toMatch(/:root \.campo-completar \{[^}]*var\(--campo-borda\)/);
   });
 });
