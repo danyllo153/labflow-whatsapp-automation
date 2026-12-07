@@ -7,13 +7,23 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final30 (07/12, Microbiologia App, Lite; pacote final30)
+
+> Pacote final30 (`lite-20261207-1948-da37961`, zip "Microbiologia App - atualizacao 07-12 (final30).zip" no OneDrive; final29 fica de reserva). Correções de tela a partir de fotos do PC do laboratório (PR #478, sem migration).
+
+- [x] Tanques navio (Leituras > Navios): lista em grade rótulo | campo | Excluir, com os campos alinhados e sem corte à direita; "Vence hoje" virou "De hoje", sem a largura mínima do selo (PR #478)
+- [x] Pendências para o próximo turno: campo com a mesma altura e base dos botões Preparar/Esterilizar (antes 32 × 40 px) (PR #478)
+- [x] Segurança aprovou; vitest com 715 testes passando; build limpo (PR #478, merge `da37961`)
+- [ ] O dono atualiza o PC do laboratório com o final30 e confere as duas telas (zip no OneDrive, fora do Git)
+- [ ] Próxima migration livre: 152
+
 ### Leva final29 (07/12, Microbiologia App, Lite; pacote final29)
 
 > Pacote final29 (`lite-20261207-1332-d165472`, zip "Microbiologia App - atualizacao 07-12 (final29).zip" no OneDrive; final28 fica de reserva). Leva 4 de desempenho (PR #476, migration 151).
 
 - [x] Leva 4: `bi.contagens` em UNION ALL (recebimento e embarque), sem o OU no join; mesmas linhas (EXCEPT ALL nos dois sentidos); Recebimento sem filtro de 344 s para 0,66 s e resumo de 431 s para 0,26 s em dados fictícios grandes; segurança aprovou sem itens (PR #476, merge `d165472`)
 - [x] Testado: o Danyllo testou o final28 no PC do laboratório, tudo certo
-- [ ] O dono atualiza o PC do laboratório com o final29 e confere o app (zip no OneDrive, fora do Git)
+- [ ] O final29 fica de reserva (substituído pelo final30, seção acima; não foi testado no PC do laboratório)
 - [ ] Pendência: 2 testes antigos falham só depois do laço desfazer/reaplicar da 050 (`test_banco::test_le_usuarios_ficticios_do_banco_de_teste` e `test_pessoas_gestao::test_nao_deixa_o_sistema_sem_admin`); em banco recém-montado passam
 - [ ] Próxima migration livre: 152
 

@@ -1,5 +1,12 @@
 # LabFlow — histórico do handoff
 
+> **07/12/2026 — sessão do APP (nuvem), onde paramos (leva final29 do lab; Microbiologia App, só a Lite).** **Pacote final29 montado:** versão `lite-20261207-1332-d165472`, zip "Microbiologia App - atualizacao 07-12 (final29).zip" no OneDrive (fora do Git); o final28 fica de reserva.
+> - **Testado:** o Danyllo testou o final28 no PC do laboratório: tudo certo.
+> - **Na `main`:** PR #476 (leva 4 de desempenho, migration 151, merge `d165472`): `bi.contagens` em UNION ALL (recebimento e embarque), sem o OU no join; mesmas linhas (EXCEPT ALL nos dois sentidos). Recebimento sem filtro de 344 s para 0,66 s e resumo de 431 s para 0,26 s, em dados fictícios grandes. Segurança aprovou sem itens.
+> - **Pendência conhecida:** 2 testes antigos (`test_banco::test_le_usuarios_ficticios_do_banco_de_teste` e `test_pessoas_gestao::test_nao_deixa_o_sistema_sem_admin`) falham só depois do laço desfazer/reaplicar da 050; em banco recém-montado passam.
+> - **Próximo com o Danyllo:** atualizar o PC do laboratório com o final29 e conferir o app; o final28 é a reserva. Próxima migration livre: 152.
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final29" do backlog; histórico em `CHANGELOG.md` (07/12).
+
 > **07/12/2026 — sessão do APP (nuvem), onde paramos (leva final28 do lab; Microbiologia App, só a Lite).** **Pacote final28 montado:** versão `lite-20261207-1307-c92ccf6`, zip "Microbiologia App - atualizacao 07-12 (final28).zip" no OneDrive (fora do Git); o final27 fica de reserva.
 > - **Na `main`:** PR #470 (leva 2, migration 150, só índices), PR #471 (leva 1), PR #472 (leva 3) e PR #474 (achados do catálogo D4, D21, V13, S14 e D25–D29; sem migration nova; merge `c92ccf6`). A nossa 150 repetida foi retirada: a 150 de desempenho já cria o índice de compostas(embarque_id), então a ressalva da segurança da final26 está resolvida.
 > - **Montagem:** `compileall` passou; pacote não saiu "-sujo"; .exe de 64 MB.
