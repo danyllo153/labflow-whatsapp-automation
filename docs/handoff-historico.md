@@ -1,5 +1,12 @@
 # LabFlow — histórico do handoff
 
+> **05/12/2026 — sessão do APP (nuvem), onde paramos (levas final26 e final27 do lab; Microbiologia App, só a Lite).** **Na `main`: PR #467 mesclado (final26, pacote `lite-20261205-2100-a8be674`, sem migration) e PR #468 mesclado (final27, pacote `lite-20261205-2229-79b7d91`, sem migration). Próxima migration livre: 150.**
+> - **final26 (PR #467):** S10 completo. A "Próxima ação" do navio mostra a pendência por composta ("Falta TAB da composta #12 (+3)"), na ordem TAB, Coliformes, Howard.
+> - **final27 (PR #468):** D22 (aviso de limite em linha própria); D23 (Escolher e Confirmar da importação juntos); S13 (dica de botão desligado abre pelo teclado, com `aria-disabled`); D24 (estilo do desligado por `aria-disabled`, igual ao `:disabled`).
+> - **Ressalva da segurança (final26, opcional):** índice em `compostas(embarque_id)` numa migration futura.
+> - **Catálogo de telas:** hub PR #215 (540 prints, final25) e PR #220 (D22, D23 e S13) mesclados. Pendências do catálogo: D4, D19, D20, D21, V13 e S14. Os prints da tela 076 são de antes da correção D24.
+> - **Como retomar:** `git pull` na `main`; este bloco e as seções "Leva final27" e "Leva final26" do backlog; histórico em `CHANGELOG.md` (05/12).
+
 > **05/12/2026 — sessão do APP (nuvem), onde paramos (levas final24 e final25 do lab; Microbiologia App, só a Lite).** **Na `main` (PR #464 mesclado, commit `87b7032`, pacote final24; PR #465 mesclado, commit `10a5394`, pacote final25, sem migration). Próxima migration livre: 150.**
 > - **Pacote final25** (`lite-20261205-1811-f84cc46`) é o principal para teste no lab; o final24 (`lite-20261205-1701-512603f`) fica de reserva. Os dois ficam fora do Git.
 > - **final24 (PR #464):** kit visual (`kit-visual.css`, componentes Dica e BotaoIcone, `datas.ts`); dicas nos botões; correção dos desconexos D1 a D20; melhorias V1 a V12.

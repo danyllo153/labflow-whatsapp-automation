@@ -7,6 +7,20 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva de desempenho (07/12, Microbiologia App, Lite; pacote final28 a montar)
+
+> Registrado a partir da sessão do app (07/12). Três PRs mesclados na `main`: #471 (leva 1, sem migration), #470 (leva 2, migration 150) e #472 (leva 3, sem migration).
+
+- [x] Leva 1: abertura mais rápida (janela antes da 1ª cópia), sessão renova 1x por hora, fim do backup a cada minuto, restauração com `pg_restore -j 4` e `ANALYZE`, `compileall` no `montar.ps1`, uvicorn sem access log, giro de log com trava (PR #471)
+- [x] Correção A: banco restaurado do G: marcado como em dia (PR #471)
+- [x] Leva 2: migration 150 com 6 índices; pool `psycopg_pool`, espera de 5 s e 503 "Sistema ocupado"; importações pesadas em threadpool; faixa 150–199 no `CLAUDE.md` (PR #470)
+- [x] Leva 3: Início e pendências de 15,8 s para 0,1 s (dados fictícios de 8 anos); listas sem ler o histórico inteiro; Drops e Coletas numa chamada; atualização pausa com a aba escondida; caixa do Arquivo numa chamada; impressão agrupada acima de 2000 linhas pede filtro ou Excel (PR #472)
+- [ ] O dono monta o pacote final28 no PC e testa no lab (conferir `compileall` e a janela abrindo antes da cópia; a migration 150 entra sozinha)
+- [ ] Leva 4: view `bi.contagens` em UNION ALL (recebimento e embarque), migration 151; página Recebimento de 30 s para 0,09 s no teste (reescrever a proposta na hora)
+- [ ] Corrigir 2 testes antigos que falham na `main` (esperam papel Consultor; desde 30/11 todos são Admin): `test_banco.py::test_le_usuarios_ficticios_do_banco_de_teste` e `test_pessoas_gestao.py::test_nao_deixa_o_sistema_sem_admin`
+- [ ] Opcional: logout contar como escrita para ir ao G: antes de 10 min
+- [ ] Opcional: resumo de página até 59 s defasado
+
 ### Leva final27 (05/12, Microbiologia App, Lite; pacote final27)
 
 > Registrado a partir dos relatórios da sessão do app do LabFlow (05/12). Pacote final27 (`lite-20261205-2229-79b7d91`), sem migration (PR #468, mesclado em 05/12).
