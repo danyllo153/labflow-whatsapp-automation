@@ -168,10 +168,19 @@ def m(texto: str) -> str:
 
 LIMITE_LOG = 2 * 1024 * 1024  # lite.log e api.log giram ao passar de 2 MB; ficam o atual e mais 2 antigos (.1 e .2)
 MANTER_LOGS = 3
+_TRAVA_LOG = threading.RLock()  # várias threads chamam log()/girar_log(): conferir o tamanho, girar e escrever é uma coisa só
 
 
 def girar_log(caminho: Path, limite: int = LIMITE_LOG, manter: int = MANTER_LOGS) -> bool:
     """Passou do limite: lite.log -> lite.log.1 -> lite.log.2 (o mais antigo sai). True se girou. Nunca levanta erro."""
+    try:
+        with _TRAVA_LOG:
+            return _girar_log_travado(caminho, limite, manter)
+    except OSError:
+        return False
+
+
+def _girar_log_travado(caminho: Path, limite: int, manter: int) -> bool:
     try:
         if not caminho.is_file() or caminho.stat().st_size <= limite:
             return False
@@ -196,9 +205,10 @@ def log(msg: str) -> None:
     print(msg, flush=True)
     with contextlib.suppress(Exception):
         if LOCAL is not None:
-            girar_log(LOCAL / "lite.log")
-            with open(LOCAL / "lite.log", "a", encoding="utf-8") as f:
-                f.write(f"{dt.datetime.now().isoformat(timespec='seconds')} {msg}\n")
+            with _TRAVA_LOG:
+                girar_log(LOCAL / "lite.log")
+                with open(LOCAL / "lite.log", "a", encoding="utf-8") as f:
+                    f.write(f"{dt.datetime.now().isoformat(timespec='seconds')} {msg}\n")
 
 
 LOCAL: Path | None = None
@@ -957,7 +967,13 @@ class Servidor:
         if dump is not None:
             log(f"Restaurando os dados do G: ({dump.name})...")
             self.restaurar_dump(dump)
-            self._gravar_estado(origem="g")
+            # Se o dump restaurado é o do registro atual do G:, o banco local já está em dia com ele: marca, para que uma queda antes
+            # da 1ª cópia (que roda em segundo plano) não faça a próxima abertura descartar os lançamentos feitos neste intervalo.
+            # Dump de backup (novo/anterior) não bate com o registro: não marca.
+            if info is not None and dump == self.dados.dump and info.get("gravado_em"):
+                self._gravar_estado(origem="g", ultimo_gravado_em=info["gravado_em"])
+            else:
+                self._gravar_estado(origem="g")
             return False
         if info is not None:
             raise RuntimeError("Existe um registro de dados no G: mas nenhuma cópia válida. Procure em dados\\backup e chame o suporte.")

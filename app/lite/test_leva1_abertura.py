@@ -190,3 +190,87 @@ def test_contador_ignora_app_sessoes():
     finally:
         with psycopg.connect(url, autocommit=True) as adm:
             adm.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome)))
+
+
+# ---------------------------------------------------------------- queda antes da 1a copia: nao perde lancamentos
+class _PgSubir:
+    """PostgreSQL falso: so o que subir_banco toca."""
+
+    def __init__(self, data: Path):
+        self.data, self.bin, self.senha_super, self.senha_web, self.porta = data, None, None, None, 0
+        self.criou = 0
+
+    def liberar_data(self): pass
+    def criar_cluster(self):
+        self.criou += 1
+        self.data.mkdir(parents=True, exist_ok=True)
+        (self.data / "PG_VERSION").write_text("15")
+    def iniciar(self): pass
+    def preparar_papeis(self): pass
+    def sql(self, *a, **kw): return ""
+    def dump_valido(self, c): return c.exists() and c.stat().st_size > 0
+
+
+def _servidor_subir(tmp_path):
+    local = tmp_path / "local"
+    local.mkdir(exist_ok=True)
+    dados = lite.Dados(tmp_path / "g")
+    if not dados.dump.exists():
+        dados.dump.write_bytes(b"PGDMP-fake")
+        dados.escrever_json(dados.info, {"gravado_em": "2026-12-01T10:00:00-abc123"})
+    srv = lite.Servidor.__new__(lite.Servidor)
+    srv.local, srv.dados, srv.estado = local, dados, {}
+    srv.pg = _PgSubir(local / "data")
+    srv.reaproveitou_limpo = False
+    srv.tratar_versao_do_banco = lambda: None
+    srv.restaurar = []
+    srv.restaurar_dump = lambda d: srv.restaurar.append(d)
+    return srv, local
+
+
+def test_queda_antes_da_primeira_copia_reaproveita_o_banco_local(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "porta_livre", lambda p: p)
+    srv, local = _servidor_subir(tmp_path)
+    assert srv.subir_banco() is False  # 1a abertura: restaura do G:
+    assert len(srv.restaurar) == 1 and srv.pg.criou == 1
+    assert srv.estado["ultimo_gravado_em"] == "2026-12-01T10:00:00-abc123"
+    # "queda" do PC antes da 1a copia: estado.json fica com limpo=False; nova abertura le o estado do disco
+    assert srv.estado["limpo"] is False
+    srv2, _ = _servidor_subir(tmp_path)  # mesma pasta local e mesmo G:
+    srv2.pg = srv.pg
+    srv2.estado = srv2._ler_estado()
+    assert srv2.subir_banco() is False
+    assert srv2.restaurar == [] and srv2.pg.criou == 1  # nao restaurou de novo, nao guardou o banco local
+    assert srv2.reaproveitou_limpo is False  # => salvar() copia ao abrir, sem dispensar
+    assert not list(local.glob("data-antigo*"))
+
+
+def test_restaurar_de_backup_nao_marca_como_em_dia(tmp_path, monkeypatch):
+    monkeypatch.setattr(lite, "porta_livre", lambda p: p)
+    srv, _ = _servidor_subir(tmp_path)
+    srv.dados.dump.unlink()
+    srv.dados.anterior.write_bytes(b"PGDMP-fake")  # so a copia anterior sobrou: nao bate com o registro
+    srv.subir_banco()
+    assert srv.estado.get("ultimo_gravado_em") is None
+
+
+# ---------------------------------------------------------------- girar_log com varias threads
+def test_girar_log_em_varias_threads_nao_perde_geracao(tmp_path):
+    import threading
+
+    log = tmp_path / "lite.log"
+    log.write_text("atual " + "x" * 100, encoding="utf-8")
+    (tmp_path / "lite.log.1").write_text("velho1", encoding="utf-8")
+    barreira = threading.Barrier(2)
+    resultados = []
+
+    def girar():
+        barreira.wait()
+        resultados.append(lite.girar_log(log, limite=50, manter=3))
+
+    ts = [threading.Thread(target=girar) for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert resultados.count(True) == 1  # so um gira; o outro ve o log novo/ausente
+    assert (tmp_path / "lite.log.1").read_text(encoding="utf-8").startswith("atual")
+    assert (tmp_path / "lite.log.2").read_text(encoding="utf-8") == "velho1"
