@@ -1,5 +1,14 @@
 # LabFlow — histórico do handoff
 
+> **07/12/2026 — sessão do APP (nuvem), onde paramos (leva final28 do lab; Microbiologia App, só a Lite).** **Pacote final28 montado:** versão `lite-20261207-1307-c92ccf6`, zip "Microbiologia App - atualizacao 07-12 (final28).zip" no OneDrive (fora do Git); o final27 fica de reserva.
+> - **Na `main`:** PR #470 (leva 2, migration 150, só índices), PR #471 (leva 1), PR #472 (leva 3) e PR #474 (achados do catálogo D4, D21, V13, S14 e D25–D29; sem migration nova; merge `c92ccf6`). A nossa 150 repetida foi retirada: a 150 de desempenho já cria o índice de compostas(embarque_id), então a ressalva da segurança da final26 está resolvida.
+> - **Montagem:** `compileall` passou; pacote não saiu "-sujo"; .exe de 64 MB.
+> - **Testado:** segurança aprovou (#474). QA sobre a `main` nova: pytest app/api 1498 passou e 0 falhou na 1ª parte, exit 0 com 1529 coletados; vitest 714 a 715 verdes; tsc e build ok; subconjunto app/lite com 42 passed.
+> - **Não testado ainda:** abrir o app no PC (abre antes da 1ª cópia; migration 150 no `lite.log`; sem cópia a cada minuto parado; cópia final ao fechar). Quem testa: o Danyllo, no PC do laboratório, pelo zip do OneDrive.
+> - **Em andamento:** leva 4 de desempenho (migration 151, `bi.contagens` em UNION ALL), branch `perf/lite-leva4-contagens`; vai no final29, depois do teste do final28.
+> - **Catálogo de telas (hub PR #227, ainda não mesclado):** prints de 042, 059, 062, 072, 074, 076, 112 e 113; D4, D19, D20, D21, D24–D29, V13 e S14 resolvidos na final28. Outros ~495 prints ainda com o círculo branco no topo (efeito do gerador).
+> - **Como retomar:** `git pull` na `main`; este bloco e a seção "Leva final28" do backlog; histórico em `CHANGELOG.md` (07/12).
+
 > **07/12/2026 — sessão do APP (nuvem), onde paramos (leva de desempenho do Microbiologia App, Lite; três PRs).** **Na `main`: PR #470 (leva 2, migration 150), PR #471 (leva 1, sem migration) e PR #472 (leva 3, sem migration), todos mesclados em 07/12. Próxima migration livre: 151.**
 > - **Leva 1 (PR #471):** abertura abre a janela antes da 1ª cópia; sessão renova 1x por hora e não dispara cópia; contador ignora `app.sessoes`; restauração copia o dump para o disco local, `pg_restore -j 4` e `ANALYZE`; ícone refeito só se a logo muda; `compileall` no `montar.ps1`; uvicorn sem access log; giro de log com trava. **Correção A:** o banco restaurado do G: fica marcado como em dia.
 > - **Leva 2 (PR #470):** migration 150 com 6 índices; pool `psycopg_pool` com reset da sessão, espera de 5 s e 503 "Sistema ocupado"; importações pesadas em threadpool; faixa de migrations 150–199 no `CLAUDE.md`.

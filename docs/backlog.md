@@ -7,6 +7,16 @@
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
+### Leva final29 (07/12, Microbiologia App, Lite; pacote final29)
+
+> Pacote final29 (`lite-20261207-1332-d165472`, zip "Microbiologia App - atualizacao 07-12 (final29).zip" no OneDrive; final28 fica de reserva). Leva 4 de desempenho (PR #476, migration 151).
+
+- [x] Leva 4: `bi.contagens` em UNION ALL (recebimento e embarque), sem o OU no join; mesmas linhas (EXCEPT ALL nos dois sentidos); Recebimento sem filtro de 344 s para 0,66 s e resumo de 431 s para 0,26 s em dados fictícios grandes; segurança aprovou sem itens (PR #476, merge `d165472`)
+- [x] Testado: o Danyllo testou o final28 no PC do laboratório, tudo certo
+- [ ] O dono atualiza o PC do laboratório com o final29 e confere o app (zip no OneDrive, fora do Git)
+- [ ] Pendência: 2 testes antigos falham só depois do laço desfazer/reaplicar da 050 (`test_banco::test_le_usuarios_ficticios_do_banco_de_teste` e `test_pessoas_gestao::test_nao_deixa_o_sistema_sem_admin`); em banco recém-montado passam
+- [ ] Próxima migration livre: 152
+
 ### Leva final28 (07/12, Microbiologia App, Lite; pacote final28)
 
 > Pacote final28 (`lite-20261207-1307-c92ccf6`, zip "Microbiologia App - atualizacao 07-12 (final28).zip" no OneDrive; final27 fica de reserva). Leva de desempenho (PRs #470, #471, #472) e leva de achados do catálogo (PR #474).
@@ -16,8 +26,8 @@
 - [x] Leva 2: migration 150 só com índices (a 150 repetida de achados foi retirada; a de desempenho já cria o índice de compostas(embarque_id)); pool `psycopg_pool`, espera de 5 s e 503 "Sistema ocupado"; importações pesadas em threadpool; faixa 150–199 no `CLAUDE.md` (PR #470)
 - [x] Leva 3: Início e pendências de 15,8 s para 0,1 s (dados fictícios de 8 anos); listas sem ler o histórico inteiro; Drops e Coletas numa chamada; atualização pausa com a aba escondida; caixa do Arquivo numa chamada; impressão agrupada acima de 2000 linhas pede filtro ou Excel (PR #472)
 - [x] Achados do catálogo D4, D21, V13, S14 e D25–D29, sem migration nova (PR #474)
-- [ ] O dono testa o final28 no PC do laboratório pelo zip do OneDrive: abrir o app (janela antes da 1ª cópia), migration 150 no `lite.log`, sem cópia a cada minuto parado, cópia final ao fechar
-- [ ] Leva 4: view `bi.contagens` em UNION ALL (recebimento e embarque), migration 151; página Recebimento de 30 s para 0,09 s no teste (branch `perf/lite-leva4-contagens`; vai no final29, depois do teste do final28)
+- [x] O dono testou o final28 no PC do laboratório pelo zip do OneDrive: tudo certo (07/12)
+- [x] Leva 4: view `bi.contagens` em UNION ALL (recebimento e embarque), migration 151 (PR #476; detalhes na seção Leva final29)
 - [ ] Corrigir 2 testes antigos (esperam papel Consultor; desde 30/11 todos são Admin): `test_banco.py::test_le_usuarios_ficticios_do_banco_de_teste` e `test_pessoas_gestao.py::test_nao_deixa_o_sistema_sem_admin` (confirmar: o QA da final28 rodou com exit 0)
 - [ ] Catálogo de telas: hub PR #227 a mesclar (dono: design)
 - [ ] Opcional: logout contar como escrita para ir ao G: antes de 10 min
