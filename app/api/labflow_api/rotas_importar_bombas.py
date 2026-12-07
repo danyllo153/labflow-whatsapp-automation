@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from datetime import date
 
+from labflow_api import banco
 from labflow_api import exportar_bombas
 from labflow_api import importar_bombas as bombas
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -222,6 +223,7 @@ def _gravar(con: psycopg.Connection, nome_do_arquivo: str | None, pessoa: Pessoa
                     (tid, l.bomba, l.swab, l.ct48, l.ct48_sinal, l.bl72, l.bl72_sinal, l.bl120, l.bl120_sinal, l.chave),
                 )
         con.execute("UPDATE app.importacoes_resultados SET linhas = %s WHERE id = %s", (len(validas), lote))
+        banco.analisar_apos_importacao(con, len(validas), "app.tanquinhos_fcoj", "app.tanquinhos_bombas")
     return Gravado(
         importacao_id=lote, importadas=len(validas), ja_existem=ja_existem + (len(novas) - len(validas)), com_erro=com_erro,
         texto=f"{len(validas)} bomba(s) importada(s).",

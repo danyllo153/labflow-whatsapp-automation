@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from labflow_api import banco
 from labflow_api import importar_planilhas_lab as lab
 from labflow_api import importar_resultados as imp
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -360,6 +361,7 @@ def _gravar(con, nome, nome_do_arquivo, pessoa, novas, ja_existem, com_erro, aju
         if entraram == 0:  # outra pessoa importou as mesmas linhas no meio tempo: desfaz o lote vazio
             raise _NadaNovo()
         con.execute("UPDATE app.importacoes_resultados SET linhas = %s WHERE id = %s", (entraram, lote))
+        banco.analisar_apos_importacao(con, entraram, tabela, "app.importacoes_resultados")
     return Gravado(
         importacao_id=lote, importadas=entraram, ja_existem=ja_existem + (len(novas) - entraram), com_erro=com_erro,
         texto=f"{entraram} resultado(s) importado(s).",

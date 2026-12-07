@@ -12,9 +12,10 @@ from typing import Literal
 import psycopg
 from psycopg.types.json import Jsonb
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from labflow_api import arquivo_planilha
+from labflow_api import arquivo_planilha, banco
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_analise_recebimento import _chamar
@@ -170,12 +171,17 @@ async def importar_planilha(
     O que já existe é pulado, então repetir a importação não duplica nada. Nenhum dado da planilha vai para o Git."""
     conteudo = await _corpo(pedido)  # em pedaços, parando em 5 MB
     try:
-        dados = arquivo_planilha.interpretar(arquivo_planilha.ler_grade(conteudo))
+        dados = await run_in_threadpool(lambda: arquivo_planilha.interpretar(arquivo_planilha.ler_grade(conteudo)))  # parse de xls/xlsx é CPU
     except arquivo_planilha.PlanilhaInvalida as erro:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(erro)) from None
     except Exception:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Não consegui ler a planilha: confira se o arquivo abre no Excel.") from None
-    r = _chamar(con, "SELECT arquivo_importar_planilha(%s, %s)", (pessoa.usuario_id, Jsonb({"familias": dados["familias"], "caixas": dados["caixas"]})))
+    def gravar() -> dict:
+        r = _chamar(con, "SELECT arquivo_importar_planilha(%s, %s)", (pessoa.usuario_id, Jsonb({"familias": dados["familias"], "caixas": dados["caixas"]})))
+        banco.analisar_apos_importacao(con, len(dados["caixas"]), "public.arquivo_navios")
+        return r
+
+    r = await run_in_threadpool(gravar)
     return Importada(texto=r["texto"], familias=r["familias"], caixas_importadas=r["caixas_importadas"], vencidas=r.get("vencidas", 0),
                      ignoradas=r["ignoradas"], sem_amostra=dados["sem_amostra"])
 

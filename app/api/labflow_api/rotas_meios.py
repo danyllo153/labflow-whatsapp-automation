@@ -18,9 +18,10 @@ from typing import Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
+from labflow_api import banco, laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
@@ -336,19 +337,34 @@ async def previa_importar(
 ) -> PreviaImportacao:
     """S11: "vão entrar N linhas, M com erro (linha e motivo)". Só lê: nada é gravado antes do Confirmar (o PUT /meios/importar)."""
     validas, erros = await _ler_csv(pedido)
-    vistas: set[tuple] = set()
-    entram = ja = 0
-    for meio, lote, recebido, *_ in validas:
-        chave = (meio, lote.strip().lower(), recebido)
-        existe = chave in vistas or con.execute(
-            "SELECT 1 FROM app.lotes_meio WHERE meio = %s AND lower(trim(lote)) = lower(trim(%s)) AND recebido_em = %s AND excluido_em IS NULL",
-            (meio, lote, recebido),
-        ).fetchone()
-        vistas.add(chave)
-        if existe:
-            ja += 1
-        else:
-            entram += 1
+
+    def contar() -> tuple[int, int]:
+        # Uma consulta só para o arquivo inteiro (antes era uma por linha): devolve a posição das linhas que já existem no banco.
+        no_banco: set[int] = set()
+        if validas:
+            no_banco = {
+                n for (n,) in con.execute(
+                    """
+                    SELECT v.n FROM unnest(%s::text[], %s::text[], %s::date[]) WITH ORDINALITY AS v(meio, lote, recebido, n)
+                    WHERE EXISTS (SELECT 1 FROM app.lotes_meio l WHERE l.meio = v.meio AND lower(trim(l.lote)) = lower(trim(v.lote))
+                                  AND l.recebido_em = v.recebido AND l.excluido_em IS NULL)
+                    """,
+                    ([v[0] for v in validas], [v[1] for v in validas], [v[2] for v in validas]),
+                )
+            }
+        vistas: set[tuple] = set()
+        entram = ja = 0
+        for posicao, (meio, lote, recebido, *_) in enumerate(validas, start=1):
+            chave = (meio, lote.strip().lower(), recebido)
+            existe = chave in vistas or posicao in no_banco
+            vistas.add(chave)
+            if existe:
+                ja += 1
+            else:
+                entram += 1
+        return entram, ja
+
+    entram, ja = await run_in_threadpool(contar)
     return PreviaImportacao(total=len(validas) + len(erros), entram=entram, ja_existiam=ja, com_erro=len(erros), erros=erros[:200])
 
 
@@ -364,15 +380,21 @@ async def importar(
     erros = [f"linha {e.linha}: {e.motivo}" for e in achados]
     if erros:
         return Importacao(importados=0, ja_existiam=0, erros=erros)  # nada é gravado se alguma linha estiver errada
-    importados = ja = 0
-    for meio, lote, recebido, conservacao, ph, obs, em_uso in sorted(validas, key=lambda v: (v[0], v[2])):
-        novo = _inserir(con, pessoa.usuario_id, meio, lote, recebido, conservacao, ph, obs)
-        if novo is None:
-            ja += 1
-            continue
-        importados += 1
-        if em_uso:
-            _usar(con, pessoa.usuario_id, novo)
+
+    def gravar() -> tuple[int, int]:
+        importados = ja = 0
+        for meio, lote, recebido, conservacao, ph, obs, em_uso in sorted(validas, key=lambda v: (v[0], v[2])):
+            novo = _inserir(con, pessoa.usuario_id, meio, lote, recebido, conservacao, ph, obs)
+            if novo is None:
+                ja += 1
+                continue
+            importados += 1
+            if em_uso:
+                _usar(con, pessoa.usuario_id, novo)
+        banco.analisar_apos_importacao(con, importados, "app.lotes_meio")
+        return importados, ja
+
+    importados, ja = await run_in_threadpool(gravar)
     return Importacao(importados=importados, ja_existiam=ja, erros=[])
 
 

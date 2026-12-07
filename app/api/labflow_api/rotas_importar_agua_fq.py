@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from labflow_api import banco
 from labflow_api import importar_agua_fq as leitor
 from labflow_api import importar_resultados as imp
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -340,6 +341,7 @@ def _gravar(con: psycopg.Connection, a: _Analise, nome_do_arquivo: str | None, p
         if coletas == 0:
             raise HTTPException(status.HTTP_409_CONFLICT, "Nada novo para importar: as coletas já foram criadas por outra pessoa.")
         con.execute("UPDATE app.importacoes_agua_fq SET coletas = %s WHERE id = %s", (coletas, lote))
+        banco.analisar_apos_importacao(con, linhas, "app.coletas_agua_consumo", "app.resultados_agua_consumo")
     return Gravado(
         importacao_id=lote, coletas=coletas, linhas=linhas, ja_existem=ja_existem + perdidos, com_erro=len(a.erros),
         texto=f"{coletas} coleta(s) semanal(is) criada(s), com {linhas} ponto(s) de pH e CRL.",
