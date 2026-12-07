@@ -88,6 +88,14 @@ Get-ChildItem (Join-Path $repo "db\migrations") -Filter "*.sql" | Where-Object {
   Copy-Item -Destination (Join-Path $inst "migrations")
 Copy-Item (Join-Path $repo "app\lite\lite.py") (Join-Path $inst "lite\lite.py")
 
+# 2b. Compila o Python do pacote (o pip foi com --no-compile e o __pycache__ do app foi tirado acima): sem isto, a primeira
+# abertura depois de cada atualizacao compila tudo no PC do laboratorio. unchecked-hash: o .pyc nao depende da data dos
+# arquivos (que muda ao extrair o .exe) e a pasta programa-<versao> nunca muda depois de montada.
+Write-Host "2b/6 Compilando o Python do pacote"
+$pyExe = Join-Path $py "python.exe"
+& $pyExe -m compileall -q --invalidation-mode unchecked-hash (Join-Path $py "Lib\site-packages") (Join-Path $inst "app")
+Checar "compileall"
+
 # 3. PostgreSQL portatil (sempre a versao 17: a trava do lite.py recusa banco de outra versao principal)
 Write-Host "3/6 PostgreSQL"
 if (-not $PostgresDir -and $env:PGROOT) { $PostgresDir = $env:PGROOT }

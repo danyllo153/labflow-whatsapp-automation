@@ -77,5 +77,9 @@ def pessoa_logada(
     sessao_id, usuario_id, usuario, nome, cargo, trocar_senha = linha
     if e_lite():
         trocar_senha = False  # sem senha na Lite: nada a trocar (o hash antigo fica no banco, sem uso)
-    con.execute("UPDATE app.sessoes SET ultimo_uso_em = now() WHERE id = %s", (sessao_id,))
+    # Renova no máximo 1x por hora: a cada chamada, o UPDATE contava como escrita e disparava cópia completa do banco no G:.
+    con.execute(
+        "UPDATE app.sessoes SET ultimo_uso_em = now() WHERE id = %s AND ultimo_uso_em < now() - interval '1 hour'",
+        (sessao_id,),
+    )
     return PessoaLogada(usuario_id, usuario, nome, cargo_efetivo(cargo), trocar_senha, sessao_id)
