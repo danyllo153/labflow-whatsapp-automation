@@ -55,6 +55,7 @@ REGISTRO_INICIAL_TELEFONE = "5500000000001"  # registro inicial ("Administrador"
 
 
 SELO_ICONE_GERADO = "icone.ico.gerado"  # sha256 do icone.ico gerado pelo programa: sem ele, o icone.ico é da empresa
+CARIMBO_ICONE = "icone.carimbo"  # impressão digital da logo da última geração dos icones (evita regravar no G: a cada abertura)
 ICONES_DA_LOGO = ("icone.ico", "icone.png", "icone-180.png", "icone-192.png", "icone-512.png")
 
 LEIA_ME_MARCA = """MARCA DESTA INSTALAÇÃO (opcional)
@@ -165,12 +166,37 @@ def m(texto: str) -> str:
     return texto.replace("LabFlow", NOME)
 
 
+LIMITE_LOG = 2 * 1024 * 1024  # lite.log e api.log giram ao passar de 2 MB; ficam o atual e mais 2 antigos (.1 e .2)
+MANTER_LOGS = 3
+
+
+def girar_log(caminho: Path, limite: int = LIMITE_LOG, manter: int = MANTER_LOGS) -> bool:
+    """Passou do limite: lite.log -> lite.log.1 -> lite.log.2 (o mais antigo sai). True se girou. Nunca levanta erro."""
+    try:
+        if not caminho.is_file() or caminho.stat().st_size <= limite:
+            return False
+        for n in range(manter - 1, 0, -1):
+            antigo = caminho.with_name(f"{caminho.name}.{n}")
+            if n == manter - 1:
+                antigo.unlink(missing_ok=True)
+            if n == 1:
+                os.replace(caminho, antigo)
+            else:
+                anterior = caminho.with_name(f"{caminho.name}.{n - 1}")
+                if anterior.exists():
+                    os.replace(anterior, antigo)
+        return True
+    except OSError:
+        return False
+
+
 def log(msg: str) -> None:
     """Na janela (quando há) e no registro (lite.log)."""
     msg = m(msg)
     print(msg, flush=True)
     with contextlib.suppress(Exception):
         if LOCAL is not None:
+            girar_log(LOCAL / "lite.log")
             with open(LOCAL / "lite.log", "a", encoding="utf-8") as f:
                 f.write(f"{dt.datetime.now().isoformat(timespec='seconds')} {msg}\n")
 
@@ -808,12 +834,14 @@ class Postgres:
     def dump_valido(self, caminho: Path) -> bool:
         return caminho.exists() and caminho.stat().st_size > 0 and self.run("pg_restore", "-l", str(caminho), check=False).returncode == 0
 
+    # Escritas que não contam para o "mudou?" do salvar: a renovação da sessão (vem de qualquer tela aberta) não é dado do laboratório.
+    SQL_CONTADOR = (
+        "SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint FROM pg_stat_user_tables "
+        "WHERE NOT (schemaname = 'app' AND relname = 'sessoes')"
+    )
+
     def contador_de_escritas(self) -> int:
-        valor = self.sql(
-            f"SELECT coalesce(sum(tup_inserted + tup_updated + tup_deleted), 0)::bigint FROM pg_stat_database WHERE datname = '{BANCO}'",
-            banco="postgres",
-        )
-        return int(valor or 0)
+        return int(self.sql(self.SQL_CONTADOR, banco=BANCO) or 0)
 
 
 # ---------------------------------------------------------------- o servidor -----------------------------------------
@@ -833,6 +861,7 @@ class Servidor:
         self.ultimo_contador = -1
         self.ultimo_salvo = 0.0
         self.salvando = threading.Lock()
+        self.reaproveitou_limpo = False  # abriu o banco local que já estava em dia com o G: e fechado direito
         self.estado = self._ler_estado()
         self.mudou_desde_inicio = False
         self.falha_avisada = False
@@ -911,6 +940,7 @@ class Servidor:
                 raise RuntimeError(problema)
         self._gravar_estado(senha_super=pg.senha_super, senha_web=pg.senha_web, limpo=False)
         if reaproveitar:
+            self.reaproveitou_limpo = bool(fechou_limpo)
             log("Banco deste PC está em dia com o G:. Ligando o PostgreSQL...")
             if not fechou_limpo:
                 log("A última sessão não fechou direito: o PostgreSQL local vai se recuperar sozinho (nada se perde).")
@@ -926,13 +956,35 @@ class Servidor:
         dump = self.dump_do_g()
         if dump is not None:
             log(f"Restaurando os dados do G: ({dump.name})...")
-            pg.run("pg_restore", "-d", BANCO, "--clean", "--if-exists", str(dump))
+            self.restaurar_dump(dump)
             self._gravar_estado(origem="g")
             return False
         if info is not None:
             raise RuntimeError("Existe um registro de dados no G: mas nenhuma cópia válida. Procure em dados\\backup e chame o suporte.")
         self._gravar_estado(origem="zero", ultimo_gravado_em=None)
         return True
+
+    def restaurar_dump(self, dump: Path) -> None:
+        """Rápido: copia a cópia do G: para o disco deste PC, restaura em paralelo (-j 4, só vale no formato custom 'PGDMP') e
+        roda ANALYZE (o banco restaurado vem sem estatísticas). Qualquer erro no caminho rápido: volta ao jeito antigo (direto do G:)."""
+        pg = self.pg
+        copia = self.local / "restaurar.dump"
+        try:
+            shutil.copyfile(dump, copia)
+            with open(copia, "rb") as f:
+                custom = f.read(5) == b"PGDMP"
+            paralelo = ["-j", "4"] if custom else []
+            pg.run("pg_restore", "-d", BANCO, "--clean", "--if-exists", *paralelo, str(copia))
+        except Exception as erro:
+            log(f"Restauração rápida não deu certo ({erro}); refazendo pelo caminho antigo.")
+            pg.run("pg_restore", "-d", BANCO, "--clean", "--if-exists", str(dump))
+        finally:
+            with contextlib.suppress(OSError):
+                copia.unlink()
+        try:
+            pg.sql("ANALYZE")
+        except Exception as erro:  # só desempenho: nunca impede de abrir
+            log(f"(ANALYZE não rodou: {erro})")
 
     def _guardar_local_antigo(self) -> None:
         """Outra sessão gravou no G: depois deste PC cair: guarda o que sobrou aqui, só por segurança."""
@@ -1037,10 +1089,11 @@ class Servidor:
             LABFLOW_PAI_PID=str(os.getpid()),  # a API vigia o lite.py e sai junto se ele sumir
             LABFLOW_INSTANCIA=identidade_da_instancia(self.token),  # /saude mostra, para confirmar que a porta é desta instalação
         )
+        girar_log(self.local / "api.log")  # a API (filho) é quem escreve; gira aqui, antes de abrir (religar também passa por aqui)
         saida = open(self.local / "api.log", "a", encoding="utf-8")
         flags = 0x08000000 if EH_WINDOWS else 0  # CREATE_NO_WINDOW
         self.api = subprocess.Popen(
-            [sys.executable, "-c", VIGIA_DO_PAI, "labflow_api.main:app", "--host", ENDERECO_LOCAL, "--port", str(self.porta_api), "--no-proxy-headers", "--no-server-header"],
+            [sys.executable, "-c", VIGIA_DO_PAI, "labflow_api.main:app", "--host", ENDERECO_LOCAL, "--port", str(self.porta_api), "--no-proxy-headers", "--no-server-header", "--no-access-log"],
             cwd=str(INST / "app"),
             env=env,
             stdout=saida,
@@ -1096,7 +1149,7 @@ class Servidor:
                 self.dados.escrever_json(
                     self.dados.info, {"gravado_em": gravado_em, "por": socket.gethostname(), "versao": PROGRAMA_VERSAO}
                 )
-                self._gravar_estado(ultimo_gravado_em=gravado_em)
+                self._gravar_estado(ultimo_gravado_em=gravado_em, contador_salvo=contador)
                 self.ultimo_contador = contador
                 self.ultimo_salvo = agora
                 self.backup_do_dia()
@@ -1120,6 +1173,29 @@ class Servidor:
         for velho in antigos[:-MANTER_BACKUPS]:
             with contextlib.suppress(OSError):
                 velho.unlink()
+
+    def ja_salvo_ao_abrir(self) -> bool:
+        """Banco local reaproveitado, fechado direito, e as escritas contadas são as mesmas do último salvamento: o G: já tem
+        tudo (migrations e registro inicial entram na conta). Na dúvida (sem número guardado, erro), devolve False e salva."""
+        if not self.reaproveitou_limpo:
+            return False
+        try:
+            guardado = self.estado.get("contador_salvo")
+            return guardado is not None and int(guardado) == self.pg.contador_de_escritas()
+        except Exception:
+            return False
+
+    def salvar_ao_abrir_e_laco(self) -> None:
+        try:
+            if self.ja_salvo_ao_abrir():
+                self.ultimo_contador = int(self.estado["contador_salvo"])
+                self.ultimo_salvo = time.time()
+                log("Nada mudou desde a última cópia no G:; a cópia de abertura foi dispensada.")
+            else:
+                self.salvar(forcar=True)  # (já trata os próprios erros)
+        except Exception as erro:
+            log(f"ATENÇÃO: erro na cópia de abertura ({erro}).")
+        self.laco_de_salvar()
 
     def laco_de_salvar(self) -> None:
         while not self.parar.wait(SALVAR_S):
@@ -1209,9 +1285,8 @@ class Servidor:
                 dados.servidor.unlink()
             return 1
         dados.escrever_json(dados.servidor, self.conteudo_servidor())
-        self.salvar(forcar=True)
         threading.Thread(target=self.batimento, daemon=True).start()
-        threading.Thread(target=self.laco_de_salvar, daemon=True).start()
+        threading.Thread(target=self.salvar_ao_abrir_e_laco, daemon=True).start()  # a janela abre já; a 1ª cópia vai ao G: em segundo plano
         endereco = f"http://127.0.0.1:{self.porta_api}/app/"
         log("")
         log("=" * 60)
@@ -1430,12 +1505,40 @@ def _maior_quadro_do_ico(ico: Path):
         return aberto.convert("RGBA")
 
 
+def carimbo_do_icone(pasta: Path, do_usuario: bool) -> str | None:
+    """Impressão digital do que entra nos icones (logo.png e, se for da empresa, o icone.ico), mais a versão do desenho. None = não
+    dá para conferir (sempre gera). O hash vale mais que a data do arquivo, que na pasta de rede muda sem o conteúdo mudar."""
+    try:
+        partes = ["v1", "u" if do_usuario else "g"]
+        for nome in ("logo.png", "icone.ico") if do_usuario else ("logo.png",):
+            arq = pasta / nome
+            if arq.is_file() and arq.stat().st_size <= 2 * 1024 * 1024:
+                partes.append(hashlib.sha256(arq.read_bytes()).hexdigest())
+            else:
+                partes.append("-" if not arq.is_file() else "grande")
+        return "|".join(partes)
+    except OSError:
+        return None
+
+
+def _icones_em_dia(pasta: Path, do_usuario: bool, carimbo: str) -> bool:
+    try:
+        if (pasta / CARIMBO_ICONE).read_text(encoding="ascii").strip() != carimbo:
+            return False
+    except (OSError, UnicodeDecodeError):
+        return False
+    return all((pasta / n).is_file() for n in ICONES_DA_LOGO if not (n == "icone.ico" and do_usuario))
+
+
 def gerar_icone_da_logo(pasta: Path) -> bool:
     """Gera, da `logo.png` da pasta da marca, os icones da janela, da aba e da bandeja: so o SIMBOLO da logo (sem o nome), quadrado
     e centralizado, sem redesenhar. Saidas na mesma pasta (fora do Git): icone.ico (16, 32, 48, 256), icone.png (512) e
     icone-180/192/512.png. Com icone.ico da empresa e sem logo aproveitável, os PNG saem do maior quadro dele. Sem logo, ou com erro, apaga os antigos e devolve False: valem os icones neutros do programa.
     Um icone.ico posto pela empresa (sem o selo do programa) nunca e apagado nem sobrescrito."""
     do_usuario = icone_do_usuario(pasta)
+    carimbo = carimbo_do_icone(pasta, do_usuario)
+    if carimbo is not None and _icones_em_dia(pasta, do_usuario, carimbo):
+        return True  # logo (e icone.ico da empresa, se houver) iguais aos da última geração: não regrava nada no G:
     try:
         from PIL import Image
 
@@ -1466,6 +1569,9 @@ def gerar_icone_da_logo(pasta: Path) -> bool:
         if not do_usuario:  # icone.ico posto pela empresa vale mais que o gerado: não sobrescreve
             base.save(pasta / "icone.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
             (pasta / SELO_ICONE_GERADO).write_text(hashlib.sha256((pasta / "icone.ico").read_bytes()).hexdigest(), encoding="ascii")
+        if carimbo is not None:
+            with contextlib.suppress(OSError):
+                (pasta / CARIMBO_ICONE).write_text(carimbo, encoding="ascii")
         return True
     except Exception:
         for nome in ICONES_DA_LOGO:
@@ -1475,6 +1581,8 @@ def gerar_icone_da_logo(pasta: Path) -> bool:
                 (pasta / nome).unlink()
         with contextlib.suppress(OSError):
             (pasta / SELO_ICONE_GERADO).unlink()
+        with contextlib.suppress(OSError):
+            (pasta / CARIMBO_ICONE).unlink()
         return False
 
 

@@ -81,6 +81,19 @@ def test_sessao_vence_depois_de_30_dias_sem_uso(cliente, criar_pessoa, conexao):
     assert cliente.get("/me").status_code == 401
 
 
+def test_uso_da_sessao_renova_no_maximo_1x_por_hora(cliente, criar_pessoa, conexao):
+    """Cada chamada escrevia em app.sessoes (e a Lite copiava o banco inteiro para o G: a cada minuto): agora renova só se passou 1 h."""
+    criar_pessoa()
+    _entrar(cliente)
+    conexao.execute("UPDATE app.sessoes SET ultimo_uso_em = now() - interval '10 minutes'")
+    antes = conexao.execute("SELECT ultimo_uso_em FROM app.sessoes").fetchone()[0]
+    assert cliente.get("/me").status_code == 200
+    assert conexao.execute("SELECT ultimo_uso_em FROM app.sessoes").fetchone()[0] == antes  # recente: não escreveu
+    conexao.execute("UPDATE app.sessoes SET ultimo_uso_em = now() - interval '2 hours'")
+    assert cliente.get("/me").status_code == 200
+    assert conexao.execute("SELECT ultimo_uso_em > now() - interval '1 minute' FROM app.sessoes").fetchone()[0]  # velha: renovou
+
+
 def test_acesso_bloqueado_pelo_admin(cliente, criar_pessoa):
     criar_pessoa(ativo=False)
     r = _entrar(cliente)
