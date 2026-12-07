@@ -221,7 +221,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
             )}
             {grupo} <span className="contador">{itens.length}</span>
           </h3>
-          <ul className="lista-marcavel">
+          <ul className="lista-marcavel lista-leituras">
             {itens.map((l) => (
               <li key={l.chave}>
                 <label>

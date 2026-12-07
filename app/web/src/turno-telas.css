@@ -92,3 +92,26 @@
     break-inside: avoid;
   }
 }
+
+/* Pendências para o próximo turno: campo de texto e botões Preparar/Esterilizar com a mesma altura e a mesma base */
+:root .conteudo .pendencias-proximo-turno .linha-registro {
+  align-items: flex-end;
+}
+
+:root .conteudo .pendencias-proximo-turno .linha-registro .campo {
+  margin-bottom: 0;
+}
+
+:root .conteudo .pendencias-proximo-turno .linha-registro .campo input {
+  box-sizing: border-box;
+  height: var(--kit-alt-botao);
+  margin: 0;
+}
+
+:root .conteudo .pendencias-proximo-turno .linha-registro .dica-ancora {
+  align-self: flex-end;
+}
+
+:root .conteudo .pendencias-proximo-turno .linha-registro .dica-ancora .botao {
+  margin: 0;
+}
