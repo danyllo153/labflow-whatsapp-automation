@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from datetime import date
 
+from labflow_api import banco
 from labflow_api import exportar_bombas
 from labflow_api import importar_bombas as bombas
 from labflow_api.dependencias import PessoaLogada, obter_conexao

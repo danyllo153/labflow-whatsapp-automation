@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from labflow_api import banco
 from labflow_api import importar_desvios as imp
 from labflow_api import importar_resultados as base
 from labflow_api import laudo_desvio, laudo_esterilizacao

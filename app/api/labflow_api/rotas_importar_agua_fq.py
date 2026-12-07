@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from labflow_api import banco
 from labflow_api import importar_agua_fq as leitor
 from labflow_api import importar_resultados as imp
 from labflow_api.dependencias import PessoaLogada, obter_conexao

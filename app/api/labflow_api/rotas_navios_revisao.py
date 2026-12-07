@@ -21,6 +21,7 @@ from datetime import date
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from psycopg import errors
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -526,7 +527,7 @@ async def ler_arquivo_enviado(
         pedacos.append(pedaco)
     dados = b"".join(pedacos)
     try:
-        return _resultado_leitura(con, ler_arquivo(dados))
+        return await run_in_threadpool(lambda: _resultado_leitura(con, ler_arquivo(dados)))  # PDF/docx + consultas: fora do laço de eventos
     except RevisaoInvalida as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
 
