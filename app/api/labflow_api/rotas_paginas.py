@@ -18,6 +18,11 @@ from labflow_api.permissoes import exigir
 roteador = APIRouter(prefix="/paginas", tags=["páginas"])
 
 POR_PAGINA_MAX = 200
+# "tudo" (leva 3 de desempenho): a tela agrupada, o Dashboard e a impressão leem todas as linhas do filtro numa chamada só,
+# sem resumo e sem contar (só conta se houver corte), até este limite; sem "tudo", o máximo por página continua sendo POR_PAGINA_MAX.
+LIMITE_TUDO = 2000
+TUDO_DESCRICAO = f"Todas as linhas do filtro numa chamada (até {LIMITE_TUDO}, em por_pagina), sem resumo; 'cortado' diz se havia mais"
+RESUMO_DESCRICAO = "Falso: não recalcula o resumo por situação (a tela já o tem quando só a página muda)"
 
 
 class ResumoItem(BaseModel):
@@ -33,6 +38,7 @@ class Pagina(BaseModel):
     # APP-032: quantos registros há em cada situação (ou status), no que está filtrado, para o gráfico acima da tabela
     resumo: list[ResumoItem] | None = None
     resumo_coluna: str | None = None
+    cortado: bool | None = None  # só com tudo=true: havia mais linhas que o pedido (o total é o do filtro todo)
 
 
 # ordem em que as situações aparecem no gráfico (o que pede atenção primeiro); o que não está aqui vem depois, do maior para o menor
@@ -44,12 +50,47 @@ def _ordem_situacao(item: tuple[str, int]) -> tuple[int, int]:
     return (ORDEM_SITUACOES.index(rotulo), 0) if rotulo in ORDEM_SITUACOES else (len(ORDEM_SITUACOES), -total)
 
 
+MARCA_PRE = "/*PRE*/"
+
+
 class _Filtro:
     """Monta o WHERE com parâmetros (nunca texto do usuário colado no SQL)."""
 
     def __init__(self) -> None:
         self.partes: list[str] = []
         self.valores: list[Any] = []
+        # condições que entram DENTRO da consulta agrupada (antes do GROUP BY), só nas bases "uma linha por lote" (MARCA_PRE)
+        self.pre_partes: list[str] = []
+        self.pre_valores: list[Any] = []
+
+    def periodo_do_lote(self, de: date | None, ate: date | None) -> None:
+        """Poda as linhas ANTES de agrupar o que o filtro de data prevista vai tirar depois (a data da tabela é a menor do lote).
+
+        Nas views, cada lote/amostra tem sempre as três leituras previstas em data + 2 (C.T 48h), + 3 (B.L 72h) e + 5
+        (B.L 120h) (vw_contagens_previstas): a menor é a do C.T 48h, então "menor >= de" vale para o lote todo se, e só se,
+        cada linha dele tem prevista >= de + (dias - 2). O filtro original continua valendo por cima: aqui só se tira
+        linha de lote que ele tiraria de qualquer jeito (o resultado é o mesmo, a conta é feita com menos linhas)."""
+        ramos: list[str] = []
+        valores: list[Any] = []
+        for analise, extra in (("C.T 48h", 0), ("B.L 72h", 1), ("B.L 120h", 3)):
+            partes = ["analise = %s"]
+            valores.append(analise)
+            if de:
+                partes.append("prevista >= (%s::date + %s::int)")
+                valores.extend([de, extra])
+            if ate:
+                partes.append("prevista <= (%s::date + %s::int)")
+                valores.extend([ate, extra])
+            ramos.append("(" + " AND ".join(partes) + ")")
+        if de or ate:
+            self.pre_partes.append("(" + " OR ".join(ramos) + ")")
+            self.pre_valores.extend(valores)
+
+    def com_pre(self, base: str) -> tuple[str, list[Any]]:
+        """A base com as condições de poda no lugar da marca, e os valores delas (que vêm antes dos do filtro de fora)."""
+        if not self.pre_partes or MARCA_PRE not in base:
+            return base, []
+        return base.replace(MARCA_PRE, "WHERE " + " AND ".join(self.pre_partes)), list(self.pre_valores)
 
     def add(self, condicao: str, *valores: Any) -> None:
         self.partes.append(condicao)
@@ -83,20 +124,46 @@ def _com_busca(filtro: _Filtro, busca: str) -> _Filtro:
     return filtro
 
 
-def _paginar(con, base: str, filtro: _Filtro, ordem: str, pagina: int, por_pagina: int, busca: str = "") -> Pagina:
+def _paginar(
+    con, base: str, filtro: _Filtro, ordem: str, pagina: int, por_pagina: int, busca: str = "",
+    tudo: bool = False, com_resumo: bool = True,
+) -> Pagina:
+    """Uma página da lista, com o total (contado na MESMA consulta da página, por count(*) OVER ()) e o resumo por situação.
+
+    Antes eram três consultas sobre a base (contar, a página, o resumo); agora são duas, e uma só quando o resumo já está na
+    tela (com_resumo=False). tudo=True: as linhas do filtro até `por_pagina` (máx. LIMITE_TUDO), sem resumo (e só conta o total se houver corte)."""
+    if por_pagina > POR_PAGINA_MAX and not tudo:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"por_pagina acima de {POR_PAGINA_MAX} só com tudo=true.")
     filtro = _com_busca(filtro, busca)
-    total = con.execute(f"SELECT count(*) FROM ({base}) t{filtro.sql()}", filtro.valores).fetchone()[0]
+    base, pre = filtro.com_pre(base)
+    if tudo:
+        cur = con.execute(f"SELECT * FROM ({base}) t{filtro.sql()} ORDER BY {ordem} LIMIT %s", [*pre, *filtro.valores, por_pagina + 1])
+        nomes = [d.name for d in cur.description]
+        linhas = [dict(zip(nomes, l)) for l in cur.fetchall()]
+        cortado = len(linhas) > por_pagina
+        linhas = linhas[:por_pagina]
+        coluna = next((c for c in ("situacao", "status") if c in nomes), None)
+        # o total só é contado quando houve corte (a tela mostra "das N"); sem corte é o número de linhas lidas
+        total = con.execute(f"SELECT count(*) FROM ({base}) t{filtro.sql()}", [*pre, *filtro.valores]).fetchone()[0] if cortado else len(linhas)
+        return Pagina(total=total, pagina=1, por_pagina=por_pagina, linhas=linhas, resumo_coluna=coluna, cortado=cortado)
     cur = con.execute(
-        f"SELECT * FROM ({base}) t{filtro.sql()} ORDER BY {ordem} LIMIT %s OFFSET %s",
-        [*filtro.valores, por_pagina, (pagina - 1) * por_pagina],
+        f"SELECT *, count(*) OVER () AS __total FROM ({base}) t{filtro.sql()} ORDER BY {ordem} LIMIT %s OFFSET %s",
+        [*pre, *filtro.valores, por_pagina, (pagina - 1) * por_pagina],
     )
-    nomes = [d.name for d in cur.description]
-    linhas = [dict(zip(nomes, l)) for l in cur.fetchall()]
+    nomes = [d.name for d in cur.description if d.name != "__total"]
+    brutas = cur.fetchall()
+    linhas = [dict(zip(nomes, l)) for l in brutas]
+    if brutas:
+        total = brutas[0][-1]
+    elif pagina == 1:
+        total = 0
+    else:  # página além do fim: a consulta da página não traz o total
+        total = con.execute(f"SELECT count(*) FROM ({base}) t{filtro.sql()}", [*pre, *filtro.valores]).fetchone()[0]
     coluna = next((c for c in ("situacao", "status") if c in nomes), None)
     resumo = None
-    if coluna:
+    if coluna and com_resumo:
         contados = con.execute(
-            f"SELECT {coluna}, count(*) FROM ({base}) t{filtro.sql()} GROUP BY 1", filtro.valores
+            f"SELECT {coluna}, count(*) FROM ({base}) t{filtro.sql()} GROUP BY 1", [*pre, *filtro.valores]
         ).fetchall()
         resumo = [ResumoItem(rotulo=r, total=n) for r, n in sorted(((r or "Sem situação", n) for r, n in contados), key=_ordem_situacao)]
     return Pagina(total=total, pagina=pagina, por_pagina=por_pagina, linhas=linhas, resumo=resumo, resumo_coluna=coluna)
@@ -166,11 +233,13 @@ def coletas(
     filtros: FiltrosColetas = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
-    resultado = _paginar(con, COLETAS_BASE, filtros.montar(pessoa), ORDEM_COLETAS, pagina, por_pagina, busca)
+    resultado = _paginar(con, COLETAS_BASE, filtros.montar(pessoa), ORDEM_COLETAS, pagina, por_pagina, busca, tudo, resumo)
     for linha in resultado.linhas:
         linha.pop("digitado_por_id", None)  # o id interno não vai para a tela
     return resultado
@@ -197,6 +266,7 @@ def por_lote(base: str, chaves: str) -> str:
                 ELSE 'Ok' END AS situacao,
            string_agg(DISTINCT lido_por, ', ') AS lido_por, max(data_leitura) AS data_leitura
     FROM ({base}) x
+    {MARCA_PRE}
     GROUP BY {chaves}
     """
 
@@ -243,6 +313,8 @@ def filtro_recebimento(
         f.add("prevista >= %s", data_de)
     if data_ate:
         f.add("prevista <= %s", data_ate)
+    if por_lote:
+        f.periodo_do_lote(data_de, data_ate)  # poda antes de agrupar; o filtro acima continua valendo (resultado igual)
     f.igual("load", load.strip() if load else None)
     f.igual("lote", lote)
     f.uma_de("fabrica", fabrica)
@@ -308,12 +380,14 @@ def recebimento(
     filtros: FiltrosRecebimento = Depends(),
     busca: str = Query(default="", max_length=60, description="Texto em qualquer coluna"),
     pagina: int = Query(default=1, ge=1),
-    por_pagina: int = Query(default=50, ge=1, le=POR_PAGINA_MAX),
+    por_pagina: int = Query(default=50, ge=1, le=LIMITE_TUDO),
+    tudo: bool = Query(default=False, description=TUDO_DESCRICAO),
+    resumo: bool = Query(default=True, description=RESUMO_DESCRICAO),
     pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Pagina:
     _barrar_coletor(pessoa)
-    return _paginar(con, RECEBIMENTO_POR_LOTE, filtros.montar_tabela(), ORDEM_RECEBIMENTO, pagina, por_pagina, busca)
+    return _paginar(con, RECEBIMENTO_POR_LOTE, filtros.montar_tabela(), ORDEM_RECEBIMENTO, pagina, por_pagina, busca, tudo, resumo)
 
 
 # ---------------------------------------------------------------- Exportar para Excel (APP-009)
@@ -333,8 +407,9 @@ COLUNAS_RECEBIMENTO = [
 
 def _linhas_para_excel(con, base: str, filtro: _Filtro, ordem: str, busca: str = "") -> list[dict[str, Any]]:
     filtro = _com_busca(filtro, busca)
+    base, pre = filtro.com_pre(base)
     cur = con.execute(
-        f"SELECT * FROM ({base}) t{filtro.sql()} ORDER BY {ordem} LIMIT %s", [*filtro.valores, LINHAS_MAX_EXCEL + 1]
+        f"SELECT * FROM ({base}) t{filtro.sql()} ORDER BY {ordem} LIMIT %s", [*pre, *filtro.valores, LINHAS_MAX_EXCEL + 1]
     )
     nomes = [d.name for d in cur.description]
     linhas = [dict(zip(nomes, l)) for l in cur.fetchall()]

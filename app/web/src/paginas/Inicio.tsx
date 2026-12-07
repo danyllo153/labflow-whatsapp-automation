@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { lerJson } from "../api";
+import { useAtualizacaoAutomatica } from "../atualizacaoAutomatica";
 import { type Pendencia } from "../componentes/BlocosDePendencias";
 import { AbasDaPagina, useAba } from "../componentes/CabecalhoDaPagina";
 import Dica from "../componentes/Dica";
@@ -66,11 +67,7 @@ export default function Inicio() {
     lerJson<EstadoDoTurno>("/turno").then(setTurno, () => setTurno(null));
   }, []);
 
-  useEffect(() => {
-    void carregar();
-    const relogio = window.setInterval(() => void carregar(), ATUALIZAR_A_CADA_MS);
-    return () => window.clearInterval(relogio);
-  }, [carregar]);
+  useAtualizacaoAutomatica(carregar, ATUALIZAR_A_CADA_MS);
 
   const itens = dados?.itens ?? [];
   const analisar = itens.filter((i) => tipoDa(i) === "analisar");

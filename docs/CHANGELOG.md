@@ -21,6 +21,7 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 - **Testes de tela (04/12, PR #456):** `asyncUtilTimeout` de 5 s em `testes-preparo.ts`, contra a instabilidade com a máquina ocupada
 
 ### Alterado
+- **Desempenho, leva 3 (07/12, sem migration):** consultas das telas que pioram com os anos. `/pendencias-hoje` e `/leituras/pendentes` leem as leituras não lidas por `NOT EXISTS` (a view `bi.contagens` junta com OU e compara tudo com tudo) e podam cada ramo com condições implicadas pela situação; as páginas passam a contar na mesma consulta da página (`count(*) OVER ()`), podam a data prevista antes de agrupar por lote e aceitam `resumo=false` e `tudo=true` (até 2000 linhas numa chamada; impressão, Dashboard e telas agrupadas deixam de fazer 10 chamadas); o detalhe das bags de uma caixa vem numa chamada (`/arquivo/bags-da-caixa/{numero}`); a atualização automática das telas pausa com a aba escondida (`atualizacaoAutomatica.ts`)
 - **Próxima ação do navio por composta (05/12, PR #467, sem migration):** S10 completo, com a pendência por composta na ordem TAB, Coliformes, Howard
 - **Kit visual e dicas nos botões (05/12, PR #464):** `kit-visual.css`, componentes Dica e BotaoIcone, `datas.ts`; dicas nos botões do Microbiologia App
 - **Melhorias V1 a V12 (05/12, PR #464)**

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
+import { useAtualizacaoAutomatica } from "../../atualizacaoAutomatica";
 import { useSessao } from "../../sessao";
 import type { Coluna } from "./definicoes";
 import { classeDaSituacao, formatar } from "./formatos";
@@ -26,11 +27,7 @@ function useDetalhe<T>(caminho: string) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar.");
     }
   }, [caminho]);
-  useEffect(() => {
-    void carregar();
-    const relogio = window.setInterval(() => void carregar(), ATUALIZAR_A_CADA_MS);
-    return () => window.clearInterval(relogio);
-  }, [carregar]);
+  useAtualizacaoAutomatica(carregar, ATUALIZAR_A_CADA_MS);
   return { dados, erro };
 }
 

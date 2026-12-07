@@ -56,8 +56,7 @@ function abrir(pode: string[], extras: Record<string, Parameters<typeof servidor
     "GET /me": () => ({ status: 200, corpo: { ...ANA, pode } }),
     "GET /arquivo": () => ({ status: 200, corpo: ARQUIVO }),
     "GET /arquivo/bags": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [BAG] }, { tanque: "35", bags: [] }] } }),
-    "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [BAG] }] } }),
-    "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: BAG, folhas_nfc: [{ pagina_id: 9, finalizada: true }], rastreio: "/paginas/tanques-terra/77" } }),
+    "GET /arquivo/bags-da-caixa/34": () => ({ status: 200, corpo: [{ bag: BAG, folhas_nfc: [{ pagina_id: 9, finalizada: true }], rastreio: "/paginas/tanques-terra/77" }] }),
     "POST /arquivo/descartar-manual": () => ({ status: 200, corpo: { ok: true, previa: true, texto: "Bag do tanque 34 marcada como descartada.", dados: {} } }),
     "GET /arquivo/faixas": () => ({ status: 200, corpo: { pode_configurar: true, faixas: [{ nome: "NAVIO A", de: 901, ate: 903, caixas: 3, ocupadas: 1 }] } }),
     "PUT /arquivo/faixas": () => ({ status: 200, corpo: { ok: true, texto: "Faixa de NAVIO B (caixas 910 a 912) criada.", dados: {} } }),
@@ -127,8 +126,7 @@ describe("bags dos tanques terra e faixas", () => {
   it("a bag nasce pendente para arquivar e só vira arquivada quando alguém marca (grava quem e quando)", async () => {
     const pendente = { ...BAG, pendente_arquivar: true, arquivado_por: null, arquivado_em: null };
     const api = abrir(["ver_paginas", "registrar_analise"], {
-      "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [pendente] }] } }),
-      "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: pendente, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" } }),
+      "GET /arquivo/bags-da-caixa/34": () => ({ status: 200, corpo: [{ bag: pendente, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" }] }),
     });
     await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
     const grade = await screen.findByRole("list", { name: "Caixas" });
@@ -142,8 +140,7 @@ describe("bags dos tanques terra e faixas", () => {
   it("a bag já marcada mostra quem e quando arquivou e não oferece marcar de novo", async () => {
     const marcada = { ...BAG, pendente_arquivar: false, arquivado_por: "Ana (teste)", arquivado_em: "02/12/2026 09:30" };
     abrir(["ver_paginas", "registrar_analise"], {
-      "GET /arquivo/bags?descartadas=true": () => ({ status: 200, corpo: { pode_gravar: true, tanques: [{ tanque: "34", bags: [marcada] }] } }),
-      "GET /arquivo/bags/5": () => ({ status: 200, corpo: { bag: marcada, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" } }),
+      "GET /arquivo/bags-da-caixa/34": () => ({ status: 200, corpo: [{ bag: marcada, folhas_nfc: [], rastreio: "/paginas/tanques-terra/77" }] }),
     });
     await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
     const grade = await screen.findByRole("list", { name: "Caixas" });
@@ -151,6 +148,17 @@ describe("bags dos tanques terra e faixas", () => {
     const detalhe = await screen.findByRole("article", { name: "Caixa 34 · Tanque terra" });
     expect(await within(detalhe).findByText(/por Ana \(teste\) em 02\/12\/2026 09:30/)).toBeInTheDocument();
     expect(within(detalhe).queryByRole("button", { name: /Marcar como arquivada a bag/ })).toBeNull();
+  });
+
+  it("abrir a caixa pede o detalhe das bags numa chamada só (não uma por bag)", async () => {
+    const api = abrir(["ver_paginas"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Tanques terra" }));
+    const grade = await screen.findByRole("list", { name: "Caixas" });
+    await userEvent.click(within(grade).getByRole("button", { name: "Caixa 34, Tanque terra, Em uso" }));
+    await screen.findByRole("article", { name: "Caixa 34 · Tanque terra" });
+    const pedidas = api.chamadas.map((c) => c.rota).filter((r) => r.startsWith("GET /arquivo/bags"));
+    expect(pedidas.filter((r) => r === "GET /arquivo/bags-da-caixa/34")).toHaveLength(1);
+    expect(pedidas.some((r) => /^GET \/arquivo\/bags\/\d+$/.test(r))).toBe(false);
   });
 
   it("quem não é Admin não vê a aba Faixas", async () => {

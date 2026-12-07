@@ -295,12 +295,8 @@ def _tanque_ordenado(t: str) -> tuple[int, int, str]:
     return (0, int(t), t) if t.isdigit() else (1, 0, t)
 
 
-@roteador.get("/bags", response_model=Bags)
-def bags(
-    descartadas: bool = False,
-    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao),
-) -> Bags:
-    """Uma seção por tanque terra, com um cartão por bag (1 por coleta NFC do tanque; descarte 1 ano depois da coleta)."""
+def _ler_bags(con: psycopg.Connection, descartadas: bool, tanque: str | None = None, bag_id: int | None = None) -> dict[str, list[Bag]]:
+    """As bags por tanque terra. `tanque` e `bag_id` só restringem a leitura (o que volta é igual ao do filtro feito depois)."""
     por_tanque: dict[str, list[Bag]] = {str(n): [] for (n,) in con.execute("SELECT numero FROM arquivo_caixas WHERE tipo = 'tanque'")}
     for linha in con.execute(
         f"""
@@ -317,16 +313,27 @@ def bags(
         LEFT JOIN usuarios ud ON ud.id = a.descartado_por LEFT JOIN app.credenciais cd ON cd.usuario_id = a.descartado_por
         LEFT JOIN usuarios ur ON ur.id = a.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = a.registrado_por
         WHERE a.tipo = 'bag' AND (%s OR a.status = 'Arquivado')
+          AND (%s::text IS NULL OR c.tanque = %s::text) AND (%s::bigint IS NULL OR a.id = %s::bigint)
         ORDER BY c.data_coleta DESC, a.id DESC
         """,
-        (descartadas,),
+        (descartadas, tanque, tanque, bag_id, bag_id),
     ):
-        i, coleta, tanque, dia, descarte, situacao, em, por, auto, reg, pendente, marcou, marcou_em = linha
-        por_tanque.setdefault(tanque, []).append(Bag(
-            id=i, coleta_id=coleta, tanque=tanque, data_coleta=dia, data_descarte=descarte, situacao=situacao,
+        i, coleta, tanque_da_bag, dia, descarte, situacao, em, por, auto, reg, pendente, marcou, marcou_em = linha
+        por_tanque.setdefault(tanque_da_bag, []).append(Bag(
+            id=i, coleta_id=coleta, tanque=tanque_da_bag, data_coleta=dia, data_descarte=descarte, situacao=situacao,
             descartado_em=em.strftime("%d/%m/%Y %H:%M") if em else None, descartado_por=por, automatico=auto, registrado_por=reg,
             pendente_arquivar=pendente, arquivado_por=marcou, arquivado_em=marcou_em.strftime("%d/%m/%Y %H:%M") if marcou_em else None,
         ))
+    return por_tanque
+
+
+@roteador.get("/bags", response_model=Bags)
+def bags(
+    descartadas: bool = False,
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao),
+) -> Bags:
+    """Uma seção por tanque terra, com um cartão por bag (1 por coleta NFC do tanque; descarte 1 ano depois da coleta)."""
+    por_tanque = _ler_bags(con, descartadas)
     return Bags(
         tanques=[TanqueComBags(tanque=t, bags=por_tanque[t]) for t in sorted(por_tanque, key=_tanque_ordenado)],
         pode_gravar=pode(pessoa.cargo, "registrar_analise"),
@@ -344,29 +351,48 @@ class DetalheDaBag(BaseModel):
     rastreio: str  # a tela de rastreio da coleta (sem o /app)
 
 
-@roteador.get("/bags/{bag_id}", response_model=DetalheDaBag)
-def detalhe_da_bag(
-    bag_id: int, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
-) -> DetalheDaBag:
-    """O que é a bag (amostra NFC do tanque e a data da coleta), a data de descarte, o laudo NFC e o rastreio."""
-    todas = bags(True, pessoa, con)
-    achada = next((b for t in todas.tanques for b in t.bags if b.id == bag_id), None)
-    if achada is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bag não encontrada.")
+def _detalhes(con: psycopg.Connection, bags_lidas: list[Bag]) -> list[DetalheDaBag]:
+    """O detalhe de várias bags de uma vez: o laudo é preparado uma vez e as folhas vêm numa consulta só."""
+    if not bags_lidas:
+        return []
     from labflow_api import laudos
 
     laudo = laudos.LAUDOS.get("nfc-tanques")
     if laudo is not None and laudo.preparar:
         laudo.preparar(con)  # põe nas folhas o que ainda não tem lugar
-    folhas = [
-        FolhaNfc(pagina_id=p, finalizada=f)
-        for p, f in con.execute(
-            """
-            SELECT DISTINCT l.pagina_id, p.impresso_em IS NOT NULL FROM app.laudo_linhas l
-            JOIN app.paginas_laudo p ON p.id = l.pagina_id AND p.excluida_em IS NULL
-            WHERE l.laudo = 'nfc-tanques' AND l.ref = %s ORDER BY l.pagina_id
-            """,
-            (str(achada.coleta_id),),
-        )
+    folhas: dict[str, list[FolhaNfc]] = {}
+    for ref, p, f in con.execute(
+        """
+        SELECT DISTINCT l.ref, l.pagina_id, p.impresso_em IS NOT NULL FROM app.laudo_linhas l
+        JOIN app.paginas_laudo p ON p.id = l.pagina_id AND p.excluida_em IS NULL
+        WHERE l.laudo = 'nfc-tanques' AND l.ref = ANY(%s) ORDER BY l.ref, l.pagina_id
+        """,
+        ([str(b.coleta_id) for b in bags_lidas],),
+    ):
+        folhas.setdefault(ref, []).append(FolhaNfc(pagina_id=p, finalizada=f))
+    return [
+        DetalheDaBag(bag=b, folhas_nfc=folhas.get(str(b.coleta_id), []), rastreio=f"/paginas/tanques-terra/{b.coleta_id}")
+        for b in bags_lidas
     ]
-    return DetalheDaBag(bag=achada, folhas_nfc=folhas, rastreio=f"/paginas/tanques-terra/{achada.coleta_id}")
+
+
+@roteador.get("/bags/{bag_id}", response_model=DetalheDaBag)
+def detalhe_da_bag(
+    bag_id: int, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
+) -> DetalheDaBag:
+    """O que é a bag (amostra NFC do tanque e a data da coleta), a data de descarte, o laudo NFC e o rastreio."""
+    achada = next((b for bs in _ler_bags(con, True, bag_id=bag_id).values() for b in bs if b.id == bag_id), None)
+    if achada is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bag não encontrada.")
+    return _detalhes(con, [achada])[0]
+
+
+@roteador.get("/bags-da-caixa/{numero}", response_model=list[DetalheDaBag])
+def detalhes_das_bags_da_caixa(
+    numero: int, pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
+) -> list[DetalheDaBag]:
+    """O detalhe de TODAS as bags (descartadas inclusive) da caixa do tanque `numero`, numa chamada só (antes: uma por bag).
+
+    Mesma permissão da lista de bags e do detalhe de uma bag (ver_paginas); as bags são do laboratório todo, como lá, e o
+    número vem da URL só para escolher a caixa. Caixa sem bag devolve lista vazia."""
+    return _detalhes(con, _ler_bags(con, True, tanque=str(numero)).get(str(numero), []))

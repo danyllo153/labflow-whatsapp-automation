@@ -130,11 +130,6 @@ export interface Bag {
   arquivado_em?: string | null;
 }
 
-interface Bags {
-  tanques: { tanque: string; bags: Bag[] }[];
-  pode_gravar: boolean;
-}
-
 interface DetalheBagResposta {
   bag: Bag;
   folhas_nfc: { pagina_id: number; finalizada: boolean }[];
@@ -165,10 +160,9 @@ export function BagsDaCaixa({ caixa, pode, podeDescartar, aoFechar, aoMudar }: {
 
   useEffect(() => {
     let vivo = true;
-    lerJson<Bags>("/arquivo/bags?descartadas=true")
-      .then(async (r) => {
-        const bags = r.tanques.find((t) => t.tanque === String(caixa.numero))?.bags ?? [];
-        const detalhes = await Promise.all(bags.map((b) => lerJson<DetalheBagResposta>(`/arquivo/bags/${b.id}`)));
+    // uma só chamada traz o detalhe de todas as bags da caixa (antes eram 1 + uma por bag; leva 3 de desempenho)
+    lerJson<DetalheBagResposta[]>(`/arquivo/bags-da-caixa/${caixa.numero}`)
+      .then((detalhes) => {
         if (vivo) setLinhas(detalhes);
       })
       .catch((e) => vivo && setErro(mensagem(e, "Não foi possível abrir a caixa.")));

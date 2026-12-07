@@ -23,6 +23,7 @@ from labflow_api import rotas_agua_consumo
 from labflow_api.rotas_aguas import PENDENCIAS_AGUAS_SQL
 from labflow_api.rotas_analise_recebimento import _chamar
 from labflow_api.rotas_turno import FUSO
+from labflow_api.rotas_pendencias import CONTAGENS_PENDENTES_SQL
 
 roteador = APIRouter(prefix="/leituras", tags=["leituras"])
 
@@ -83,9 +84,10 @@ def leituras_pendentes(con: psycopg.Connection, hoje: date) -> list[Grupo]:
 
     # concentrado: recebimento e embarque (bi.contagens), uma placa por lote e análise
     for origem, nome, aba in (("Recebimento", "Recebimento concentrado", "recebimento"), ("Embarque", "Embarque FCOJ", "embarque")):
+        # CONTAGENS_PENDENTES_SQL: só as não lidas, sem o OU da view bi.contagens (que compara tudo com tudo no histórico)
         linhas = con.execute(
-            f"SELECT analise, count(*), count(*) FILTER (WHERE situacao = 'Atrasado') FROM bi.contagens"
-            f" WHERE origem = %s AND NOT lido AND situacao IN {EM_DIA} GROUP BY analise",
+            f"SELECT analise, count(*), count(*) FILTER (WHERE situacao = 'Atrasado') FROM ({CONTAGENS_PENDENTES_SQL}) c"
+            f" WHERE origem = %s AND situacao IN {EM_DIA} GROUP BY analise",
             (origem,),
         ).fetchall()
         if linhas:
@@ -94,31 +96,33 @@ def leituras_pendentes(con: psycopg.Connection, hoje: date) -> list[Grupo]:
 
     linhas = con.execute(
         f"SELECT analise, count(*), count(*) FILTER (WHERE situacao = 'Atrasado') FROM bi.recebimento_nfc"
-        f" WHERE situacao IN {EM_DIA} GROUP BY analise"
+        f" WHERE NOT lido AND prevista <= CURRENT_DATE + 1 AND situacao IN {EM_DIA} GROUP BY analise"
     ).fetchall()
     if linhas:
         grupos.append(Grupo(grupo="Recebimento NFC", itens=_somar(linhas, "placas", lambda r: "/leituras?aba=recebimento-nfc",
                                                                    ["C.T 48h", "B.L 72h", "B.L 120h"])))
 
     # tanques: cada leitura são 3 placas; terra junto, cada navio no seu grupo (nome e viagem, quantos tanques)
-    tanques = con.execute(
+    # Uma consulta só (leva 3): as linhas por análise e etapa (agg = 0) e, nos mesmos GROUPING SETS, quantos tanques tem cada navio
+    # (agg = 1); antes era uma consulta a mais POR NAVIO sobre a view bi.leituras_nfc, que é a mais cara do app.
+    # "prevista <= CURRENT_DATE" é implicada por situação "Vence hoje"/"Atrasado" (CASE sobre CURRENT_DATE) e deixa o PostgreSQL usar índice.
+    brutas = con.execute(
         f"""
         SELECT origem, coalesce(navio, ''), analise, etapa, count(*), count(*) FILTER (WHERE situacao = 'Atrasado'),
-               count(DISTINCT tanque)
-        FROM bi.leituras_nfc WHERE NOT lida AND situacao IN {EM_DIA}
-        GROUP BY 1, 2, 3, 4
+               count(DISTINCT tanque), GROUPING(analise)
+        FROM bi.leituras_nfc WHERE NOT lida AND prevista <= CURRENT_DATE AND situacao IN {EM_DIA}
+        GROUP BY GROUPING SETS ((origem, coalesce(navio, ''), analise, etapa), (origem, coalesce(navio, '')))
         """
     ).fetchall()
+    tanques = [l[:7] for l in brutas if l[7] == 0]
+    tanques_do_navio = {nv: n_tanques for o, nv, _, _, _, _, n_tanques, agg in brutas if agg == 1 and o == "Navio"}
     terra = [(_rotulo_tanque(a, e), n, at) for o, _, a, e, n, at, _ in tanques if o == "Terra"]
     if terra:
         grupos.append(Grupo(grupo="Tanques terra", itens=_somar(terra, "placas", lambda r: f"/leituras?aba=tanques-terra&leitura={r}",
                                                                  ORDEM_TANQUE, PLACAS_POR_LEITURA_DE_TANQUE)))
     for navio in sorted({nv for o, nv, *_ in tanques if o == "Navio"}):
         doNavio = [(_rotulo_tanque(a, e), n, at) for o, nv, a, e, n, at, _ in tanques if o == "Navio" and nv == navio]
-        qtd = con.execute(
-            f"SELECT count(DISTINCT tanque) FROM bi.leituras_nfc WHERE origem = 'Navio' AND navio = %s AND NOT lida AND situacao IN {EM_DIA}",
-            (navio,),
-        ).fetchone()[0]
+        qtd = tanques_do_navio.get(navio, 0)
         grupos.append(Grupo(
             grupo=navio, detalhe=f"{qtd} {'tanque' if qtd == 1 else 'tanques'}",
             itens=_somar(doNavio, "placas", lambda r, nv=navio: f"/leituras?aba=tanques-navio&navio={nv}&leitura={r}",
@@ -163,7 +167,7 @@ def leituras_pendentes(con: psycopg.Connection, hoje: date) -> list[Grupo]:
         SELECT teste, CASE WHEN position('confirma' in status) > 0 THEN 'confirmar no PCA' ELSE 'para ler' END,
                count(*), count(*) FILTER (WHERE situacao = 'Atrasado')
         FROM bi.testes
-        WHERE situacao IN {EM_DIA} AND teste IN ('TAB', 'Coliformes')
+        WHERE status <> 'Concluído' AND proxima_etapa <= CURRENT_DATE AND situacao IN {EM_DIA} AND teste IN ('TAB', 'Coliformes')
           AND (status IN ('Incubado', 'Estriado') OR position('confirma' in status) > 0)
         GROUP BY 1, 2
         """
@@ -212,7 +216,7 @@ def analises_pendentes(con: psycopg.Connection, hoje: date) -> list[Grupo]:
     testes = con.execute(
         f"""
         SELECT teste, count(*), count(*) FILTER (WHERE situacao = 'Atrasado')
-        FROM bi.testes WHERE status = 'No caldo' AND situacao IN {EM_DIA} AND teste IN ('TAB', 'Coliformes')
+        FROM bi.testes WHERE status = 'No caldo' AND proxima_etapa <= CURRENT_DATE AND situacao IN {EM_DIA} AND teste IN ('TAB', 'Coliformes')
         GROUP BY 1
         """
     ).fetchall()

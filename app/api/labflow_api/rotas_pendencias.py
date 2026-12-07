@@ -24,8 +24,64 @@ BLOCOS = (
     "FCOJ Recebimento", "FCOJ Embarque", "NFC Tank farm", "NFC Navio", "Recebimento NFC", "Águas e superfícies", "Desvios",
 )
 
+# Poda das pendências (leva 3 de desempenho): a "situacao" das views é um CASE sobre CURRENT_DATE, então o PostgreSQL não
+# consegue usar índice (nem desfazer o LEFT JOIN da leitura) olhando só `situacao IN ('Vence hoje', 'Atrasado')`, e o
+# histórico inteiro (desde 2018) era lido a cada 60 s. Cada condição abaixo é IMPLICADA por essa situação, ramo a ramo, nas
+# definições das views (migrations 013, 018/030, 019, 116, 135); por isso o resultado é o mesmo, e o filtro por situação
+# continua valendo por cima de tudo. O teste test_pendencias_poda.py compara a consulta com e sem a poda em dados de vários anos.
+#   contagens e recebimento_nfc: Lido = c.id IS NOT NULL; "Vence hoje" já 1 dia antes da prevista no B.L 72h (migration 135)
+#   testes e desvios: 'Concluído' nunca é pendência; o prazo (proxima_etapa / prazo) é de hoje ou antes
+#   drops e leituras_nfc: concluído/lida nunca é pendência; a prevista é de hoje ou antes
+PODA_PENDENCIAS = {
+    "P_CONTAGENS": "",  # o ramo de contagens usa CONTAGENS_PENDENTES_SQL (abaixo), que já traz só as não lidas
+    "P_TESTES": " WHERE status <> 'Concluído' AND proxima_etapa <= CURRENT_DATE",
+    "P_DROPS": " WHERE NOT concluido AND prevista <= CURRENT_DATE",
+    "P_LEITURAS": " WHERE NOT lida AND prevista <= CURRENT_DATE",
+    "P_RECEBIMENTO_NFC": " WHERE NOT lido AND prevista <= CURRENT_DATE + 1",
+    "P_DESVIOS": " WHERE status <> 'Concluído' AND prazo <= CURRENT_DATE",
+}
+
+
+# As leituras (C.T 48h, B.L 72h, B.L 120h) de recebimento e embarque que AINDA NÃO foram lidas, com as colunas de bi.contagens
+# que as pendências usam. A view bi.contagens liga a leitura com "c.recebimento_lote_id = ... OR c.embarque_amostra_id = ...":
+# com o OU, o PostgreSQL só consegue juntar por `analise` (3 valores) e compara tudo com tudo (custo quadrático no histórico).
+# Aqui "não lida" é um NOT EXISTS por origem, cada um pelo índice único de contagens (analise, recebimento_lote_id /
+# embarque_amostra_id). É o mesmo conjunto: a linha tem leitura se existe contagem da mesma análise no lote OU na amostra
+# (vp.recebimento_lote_id e vp.embarque_amostra_id nunca são os dois não nulos). A situação repete a regra da migration 135;
+# o teste de equivalência compara com a view, então uma mudança futura nela quebra o teste em vez de divergir calada.
+CONTAGENS_PENDENTES_SQL = """
+    SELECT CASE vp.origem WHEN 'recebimento' THEN 'Recebimento' ELSE 'Embarque' END AS origem,
+           l.numero AS load,
+           trim(nv.nome || ' ' || nv.viagem) AS navio,
+           e.linha,
+           e.fase,
+           CASE WHEN vp.origem = 'embarque' THEN 'A' || vp.numero ELSE vp.numero::text END AS lote_amostra,
+           CASE vp.analise WHEN 'CT' THEN 'C.T 48h' WHEN 'BL72' THEN 'B.L 72h' ELSE 'B.L 120h' END AS analise,
+           vp.prevista,
+           CASE WHEN vp.prevista < CURRENT_DATE THEN 'Atrasado'
+                WHEN vp.prevista = CURRENT_DATE OR (vp.analise = 'BL72' AND vp.prevista - 1 <= CURRENT_DATE) THEN 'Vence hoje'
+                ELSE 'No prazo' END AS situacao
+    FROM vw_contagens_previstas vp
+    JOIN loads l ON l.id = vp.load_id
+    LEFT JOIN embarque_amostras ea ON ea.id = vp.embarque_amostra_id
+    LEFT JOIN embarques e ON e.id = ea.embarque_id
+    LEFT JOIN navios nv ON nv.id = e.navio_id
+    WHERE vp.prevista <= CURRENT_DATE + 1
+      AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.analise = vp.analise AND c.recebimento_lote_id = vp.recebimento_lote_id)
+      AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.analise = vp.analise AND c.embarque_amostra_id = vp.embarque_amostra_id)
+"""
+
+
+def montar_pendencias_sql(com_poda: bool = True) -> str:
+    """O SQL das pendências; sem poda é a consulta original (a referência dos testes de equivalência)."""
+    sql = _PENDENCIAS_MODELO.replace("{T_CONTAGENS}", f"({CONTAGENS_PENDENTES_SQL}) contagens" if com_poda else "bi.contagens")
+    for marca, condicao in PODA_PENDENCIAS.items():
+        sql = sql.replace("{" + marca + "}", condicao if com_poda else "")
+    return sql.replace("{AGUAS}", PENDENCIAS_AGUAS_SQL)  # águas e superfícies ficam no schema app (APP-037)
+
+
 # Uma linha por pendência, no mesmo formato para todas as origens. Cada SELECT lê uma view bi.*.
-PENDENCIAS_SQL = """
+_PENDENCIAS_MODELO = """
 SELECT * FROM (
     SELECT CASE origem WHEN 'Recebimento' THEN 'FCOJ Recebimento' ELSE 'FCOJ Embarque' END AS bloco,
            'C.T/B.L' AS tipo,
@@ -33,7 +89,7 @@ SELECT * FROM (
                 ELSE trim(coalesce(navio, '') || ' linha ' || coalesce(linha::text, '') || ' fase ' || coalesce(fase::text, ''))
                      || ' · load ' || load || ' · ' || lote_amostra END AS referencia,
            analise, prevista, situacao
-    FROM bi.contagens
+    FROM {T_CONTAGENS}{P_CONTAGENS}
     UNION ALL
     SELECT CASE origem WHEN 'Recebimento' THEN 'FCOJ Recebimento' WHEN 'Embarque' THEN 'FCOJ Embarque'
                 ELSE 'NFC Tank farm' END,
@@ -49,21 +105,21 @@ SELECT * FROM (
                          WHEN position('confirma' in status) > 0 THEN ' · para confirmar' ELSE '' END,
            proxima_etapa,
            situacao
-    FROM bi.testes
+    FROM bi.testes{P_TESTES}
     UNION ALL
     SELECT CASE origem WHEN 'Terra' THEN 'NFC Tank farm' ELSE 'NFC Navio' END,
            'Drop',
            CASE WHEN origem = 'Terra' THEN 'Tanque ' || tanque ELSE navio || ' · tanque ' || tanque END
              || ' (coleta ' || to_char(data_coleta, 'DD/MM') || ')',
            drop, prevista, situacao
-    FROM bi.drops
+    FROM bi.drops{P_DROPS}
     UNION ALL
     SELECT CASE origem WHEN 'Terra' THEN 'NFC Tank farm' ELSE 'NFC Navio' END,
            'Leitura de NFC',
            CASE WHEN origem = 'Terra' THEN 'Tanque ' || tanque ELSE navio || ' · tanque ' || tanque END
              || ' (coleta ' || to_char(data_coleta, 'DD/MM') || ')',
            analise || ' ' || frasco || ' · ' || etapa, prevista, situacao
-    FROM bi.leituras_nfc
+    FROM bi.leituras_nfc{P_LEITURAS}
     UNION ALL
     -- o que a lista do bot traz além das leituras e dos testes (PB22, migration 106 do bot): o Stress de tanque por fazer
     -- e a composta esperando o Coliformes obrigatório ou o TAB. TAB e Coliformes em andamento já vêm de bi.testes.
@@ -99,17 +155,18 @@ SELECT * FROM (
       AND NOT EXISTS (SELECT 1 FROM analises a WHERE a.coleta_id = c.id AND a.frasco = 'Normal')
     UNION ALL
     SELECT 'Recebimento NFC', 'C.T/B.L', 'Load ' || load || ' · lote ' || lote, analise, prevista, situacao
-    FROM bi.recebimento_nfc
+    FROM bi.recebimento_nfc{P_RECEBIMENTO_NFC}
     UNION ALL
     SELECT 'Desvios', 'Desvio de ' || lower(tipo),
            CASE WHEN origem = 'Terra' THEN 'Tanque ' || tanque ELSE navio || ' · tanque ' || tanque END,
            coalesce(analise, drop, ''), prazo, situacao
-    FROM bi.desvios
+    FROM bi.desvios{P_DESVIOS}
     UNION ALL
 {AGUAS}
 ) p
 WHERE situacao IN ('Vence hoje', 'Atrasado')
-""".replace("{AGUAS}", PENDENCIAS_AGUAS_SQL)  # águas e superfícies ficam no schema app (APP-037)
+"""
+PENDENCIAS_SQL = montar_pendencias_sql(True)
 
 
 class Pendencia(BaseModel):
