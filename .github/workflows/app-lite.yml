@@ -43,4 +43,4 @@ jobs:
         with:
           name: LabFlow-Lite
           path: ${{ runner.temp }}\lite
-          retention-days: 1
+          retention-days: 3
