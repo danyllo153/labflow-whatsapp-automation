@@ -146,3 +146,24 @@
   gap: 6px;
   align-items: center;
 }
+
+/* ajustes da auditoria visual (escuro e folgas) */
+/* contador dentro do botão: legível no claro e no escuro (usa a cor do texto do botão, com alfa) */
+:root .conteudo .pessoa-acoes .contador {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  margin-left: 6px;
+}
+
+/* OK e Cancelar do "Feito" do tamanho do texto, sem esticar */
+:root .atividade-extra-confirmar .botao {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding-inline: 18px;
+}
+
+/* o contador de letras fica colado no campo */
+:root .conteudo .form-atividade-extra > p {
+  margin: -4px 0 0;
+}
