@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -318,5 +318,95 @@ describe("TAB e Coliformes: filtro por navio e viagem (N12)", () => {
     await u.click(within(form).getByRole("button", { name: "Filtrar" }));
     expect(endereco).toContain("navio_id=3");
     expect(urls.some((x) => x.startsWith("/paginas/testes?") && x.includes("navio_id=3") && !x.includes("viagem_id"))).toBe(true);
+  });
+});
+
+describe("Recebimento FCOJ: Digitados hoje, De hoje e datas dd/mm/aaaa", () => {
+  const lote = (n: number, extra: Record<string, unknown> = {}) => ({
+    load: `L${n}`, lote: n, fabrica: "AQA", item: "X", prevista: "2026-12-10", ct_48: "10", bl_72: null, bl_120: null,
+    situacao: "No prazo", lido_por: "Ana (demo)", data_leitura: "2026-12-10", ...extra,
+  });
+  const lotes = [lote(1), lote(2, { situacao: "Vence hoje" })];
+
+  it("a pílula liga e desliga o filtro, vai ao endereço, à API (lista e Excel) e à etiqueta", async () => {
+    const { urls } = abrir("/paginas/recebimento", { "GET /paginas/recebimento": (url: string) => paginaDe(lotes, url) });
+    const u = userEvent.setup();
+    await screen.findByText(/2 registros/);
+    const pilula = screen.getByRole("button", { name: "Digitados hoje" });
+    expect(pilula).toHaveAttribute("aria-pressed", "false");
+    await u.click(pilula);
+    expect(endereco).toBe("/paginas/recebimento?digitados_hoje=true");
+    await waitFor(() => expect(urls.some((x) => x.startsWith("/paginas/recebimento?") && x.includes("digitados_hoje=true") && x.includes("por_pagina=50"))).toBe(true));
+    expect(screen.getByRole("button", { name: "Digitados hoje" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "Exportar Excel" })).toHaveAttribute("href", "/paginas/recebimento/excel?digitados_hoje=true");
+    expect(within(screen.getByRole("list", { name: "Filtros usados" })).getByText("Sim")).toBeInTheDocument();
+    // combina com os outros filtros
+    await u.click(screen.getByRole("button", { name: "AQA" }));
+    expect(endereco).toContain("digitados_hoje=true");
+    expect(endereco).toContain("fabrica=AQA");
+    await u.click(screen.getByRole("button", { name: "Digitados hoje" }));
+    expect(endereco).not.toContain("digitados_hoje");
+  });
+
+  it("a impressão com o filtro ligado traz todas as linhas numa chamada só (tudo=true), não só a página 1", async () => {
+    const muitos = Array.from({ length: 120 }, (_, i) => lote(i + 1));
+    const { urls } = abrir("/paginas/recebimento?digitados_hoje=true", { "GET /paginas/recebimento": (url: string) => paginaDe(muitos, url) });
+    window.print = vi.fn();
+    const u = userEvent.setup();
+    await screen.findByText("120 registros · página 1 de 3");
+    await u.click(screen.getByRole("button", { name: "Imprimir" }));
+    await u.click(await screen.findByRole("button", { name: "A4 deitado" }));
+    const impressao = await screen.findByTestId("impressao");
+    expect(within(impressao).getAllByRole("row")).toHaveLength(121); // cabeçalho + as 120
+    expect(urls.some((x) => x.includes("tudo=true") && x.includes("digitados_hoje=true"))).toBe(true);
+    expect(within(impressao).getByText(/Digitados hoje: Sim/)).toBeInTheDocument();
+  });
+
+  it('o filtro e a etiqueta de Situação mostram "De hoje", mas o valor enviado continua "Vence hoje"', async () => {
+    const { urls } = abrir("/paginas/recebimento", { "GET /paginas/recebimento": (url: string) => paginaDe(lotes, url) });
+    const u = userEvent.setup();
+    await screen.findByText(/2 registros/);
+    expect(within(screen.getAllByRole("row")[2]).getByText("De hoje")).toBeInTheDocument();
+    expect(screen.queryByText("Vence hoje")).not.toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Filtros" }));
+    const form = screen.getByRole("form", { name: "Filtros" });
+    const opcao = within(form).getByRole("option", { name: "De hoje" }) as HTMLOptionElement;
+    expect(opcao.value).toBe("Vence hoje");
+    await u.selectOptions(within(form).getByLabelText("Situação"), "Vence hoje");
+    await u.click(within(form).getByRole("button", { name: "Filtrar" }));
+    expect(endereco).toBe("/paginas/recebimento?situacao=Vence+hoje");
+    expect(urls.some((x) => x.includes("situacao=Vence+hoje"))).toBe(true);
+    expect(within(screen.getByRole("list", { name: "Filtros usados" })).getByText("De hoje")).toBeInTheDocument();
+  });
+
+  it("Prevista de e Prevista até são campos dd/mm/aaaa e a API recebe a data em ISO", async () => {
+    abrir("/paginas/recebimento", { "GET /paginas/recebimento": (url: string) => paginaDe(lotes, url) });
+    const u = userEvent.setup();
+    await screen.findByText(/2 registros/);
+    await u.click(screen.getByRole("button", { name: "Filtros" }));
+    const form = screen.getByRole("form", { name: "Filtros" });
+    const de = within(form).getByLabelText("Prevista de") as HTMLInputElement;
+    expect(de.type).toBe("text");
+    expect(de.placeholder).toBe("DD/MM/AAAA");
+    await u.type(de, "10/12/2026");
+    expect(de.value).toBe("10/12/2026");
+    await u.click(within(form).getByRole("button", { name: "Filtrar" }));
+    expect(endereco).toBe("/paginas/recebimento?data_de=2026-12-10");
+    expect(screen.getByText("10/12/2026", { selector: "strong" })).toBeInTheDocument();
+  });
+
+  it("Recebimento NFC, Embarque e TAB também têm a pílula, que vai à API e ao Excel", async () => {
+    for (const caminho of ["recebimento-nfc", "embarque", "tab"]) {
+      const api = caminho === "tab" ? "/paginas/testes" : `/paginas/${caminho}`;
+      const { urls } = abrir(`/paginas/${caminho}`, { [`GET ${api}`]: (url: string) => paginaDe(lotes, url) });
+      const u = userEvent.setup();
+      await screen.findByText(/2 registros/);
+      await u.click(screen.getByRole("button", { name: "Digitados hoje" }));
+      expect(endereco).toBe(`/paginas/${caminho}?digitados_hoje=true`);
+      await waitFor(() => expect(urls.some((x) => x.startsWith(`${api}?`) && x.includes("digitados_hoje=true"))).toBe(true));
+      expect(screen.getByRole("link", { name: "Exportar Excel" }).getAttribute("href")).toContain("digitados_hoje=true");
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 });

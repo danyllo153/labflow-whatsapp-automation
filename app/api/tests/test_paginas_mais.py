@@ -116,6 +116,27 @@ def test_recebimento_nfc_uma_linha_por_lote_e_amostra(cliente, logado, recebimen
     assert planilha.status_code == 200
 
 
+def test_recebimento_nfc_digitados_hoje(cliente, logado, conexao, recebimento_nfc):
+    """"Digitados hoje": só o lote (e amostra) com resultado gravado hoje, no dia de São Paulo; vale também para o Excel."""
+    logado()
+    assert cliente.get("/paginas/recebimento-nfc", params={"digitados_hoje": True}).json()["total"] == 1  # só o fresh, de C.T lido agora
+    assert cliente.get("/paginas/recebimento-nfc", params={"digitados_hoje": True, "amostra": "Pasteurizado"}).json()["total"] == 0
+    assert cliente.get("/paginas/recebimento-nfc", params={"digitados_hoje": False}).json()["total"] == 2
+    assert cliente.get("/paginas/recebimento-nfc/excel", params={"digitados_hoje": True}).status_code == 200
+    conexao.execute("UPDATE contagens_nfc SET lido_em = now() - interval '5 days'")
+    assert cliente.get("/paginas/recebimento-nfc", params={"digitados_hoje": True}).json()["total"] == 0
+
+
+@pytest.mark.parametrize("pagina", ["embarque", "testes"])
+def test_digitados_hoje_nas_outras_paginas_de_resultado(cliente, logado, conexao, pagina):
+    logado()
+    conexao.execute("UPDATE contagens SET lido_em = now() - interval '5 days'")
+    conexao.execute("UPDATE testes SET resultado_em = now() - interval '5 days' WHERE resultado_em IS NOT NULL")
+    r = cliente.get(f"/paginas/{pagina}", params={"digitados_hoje": True})
+    assert r.status_code == 200 and r.json()["total"] == 0
+    assert cliente.get(f"/paginas/{pagina}/excel", params={"digitados_hoje": True}).status_code == 200
+
+
 # ---------------------------------------------------------------- Visão geral
 def test_visao_geral_padrao_sao_30_dias_ate_hoje(cliente, logado, conexao):
     logado()

@@ -22,7 +22,7 @@ export interface Coluna {
 export interface Filtro {
   chave: string; // nome do parâmetro na API
   rotulo: string;
-  tipo: "data" | "texto" | "numero" | "opcoes" | "navio" | "oculto";
+  tipo: "data" | "texto" | "numero" | "opcoes" | "navio" | "oculto" | "alternar"; // "alternar": pílula liga/desliga (valor "true")
   opcoes?: string[];
   /** "navio": o seletor Navio + Viagem (N12) grava navio_id, viagem_id e os dois nomes (só para a etiqueta), que ficam no endereço */
   rotuloDe?: string; // chave que guarda o texto a mostrar na etiqueta (ex.: navio_nome)
@@ -68,6 +68,9 @@ export const VISUAL_DAS_PAGINAS: Record<string, { icone: string; cor: string; ti
   navios: { icone: "tanques", cor: "nfc", titulo: "Tanques navio" },
   testes: { icone: "tab", cor: "tab" },
 };
+
+/** "Vence hoje" aparece como "De hoje" nos filtros de situação (o valor enviado à API continua o mesmo). */
+const DE_HOJE = { "Vence hoje": "De hoje" };
 
 export const FABRICAS = ["AQA", "CON", "COL", "UCH", "ITA", "TMG"]; // fábricas travadas (decisão de 14/10)
 
@@ -176,9 +179,11 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "lote", rotulo: "Lote", tipo: "numero" },
       { chave: "fabrica", rotulo: "Fábrica", tipo: "opcoes", opcoes: FABRICAS },
       { chave: "analise", rotulo: "Análise", tipo: "opcoes", opcoes: ["C.T 48h", "B.L 72h", "B.L 120h"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "resultado", rotulo: "Resultado", tipo: "texto", dica: "ex.: <10 (com a análise, só nela)" },
       { chave: "quem", rotulo: "Quem leu", tipo: "texto" },
+      // só os lotes com algum resultado digitado hoje (pílula ao lado das fábricas; a etiqueta mostra "Sim")
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -216,7 +221,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "frasco", rotulo: "Frasco", tipo: "opcoes", opcoes: ["Normal", "Stress"] },
       { chave: "etapa", rotulo: "Etapa", tipo: "opcoes", opcoes: ["Pré-leitura", "Leitura final"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Pendente"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Lido", "Atrasado", "Vence hoje", "No prazo"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Lido", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem leu", tipo: "texto" },
     ],
   },
@@ -247,7 +252,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "tanque", rotulo: "Tanque", tipo: "texto" },
       { chave: "navio", rotulo: "Navio", tipo: "texto", dica: "parte do nome" },
       { chave: "drop", rotulo: "Drop", tipo: "opcoes", opcoes: ["D5", "D10", "D15"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Concluído", "Atrasado", "Vence hoje", "No prazo"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Concluído", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem concluiu", tipo: "texto" },
     ],
   },
@@ -282,7 +287,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "origem", rotulo: "Origem", tipo: "opcoes", opcoes: ["Terra", "Navio"] },
       { chave: "tanque", rotulo: "Tanque", tipo: "texto" },
       { chave: "navio", rotulo: "Navio", tipo: "texto", dica: "parte do nome" },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem abriu ou deu o resultado" },
     ],
   },
@@ -317,9 +322,10 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "load", rotulo: "Load", tipo: "texto" },
       { chave: "fabrica", rotulo: "Fábrica", tipo: "opcoes", opcoes: FABRICAS },
       { chave: "analise", rotulo: "Análise", tipo: "opcoes", opcoes: ["C.T 48h", "B.L 72h", "B.L 120h"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "resultado", rotulo: "Resultado", tipo: "texto", dica: "ex.: <10 (com a análise, só nela)" },
       { chave: "quem", rotulo: "Quem leu", tipo: "texto" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -352,8 +358,9 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
       { chave: "navio_id", rotulo: "Navio", tipo: "navio", rotuloDe: "navio_nome", junto: ["navio_nome", "viagem_id", "viagem_nome"] },
       { chave: "viagem_id", rotulo: "Viagem", tipo: "oculto", rotuloDe: "viagem_nome", junto: ["viagem_nome"] },
     ],
@@ -388,8 +395,9 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
       { chave: "navio_id", rotulo: "Navio", tipo: "navio", rotuloDe: "navio_nome", junto: ["navio_nome", "viagem_id", "viagem_nome"] },
       { chave: "viagem_id", rotulo: "Viagem", tipo: "oculto", rotuloDe: "viagem_nome", junto: ["viagem_nome"] },
     ],
@@ -423,8 +431,9 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -457,8 +466,9 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "referencia", rotulo: "Load ou tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["No caldo", "Estriado", "Incubado", "Em confirmação", "Positivo, em confirmação", "Concluído"] },
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Positivo", "Negativo"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Atrasado", "Vence hoje", "No prazo", "Concluído"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem", tipo: "texto", dica: "quem fez ou deu o resultado" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -492,8 +502,9 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "fabrica", rotulo: "Fábrica", tipo: "opcoes", opcoes: FABRICAS },
       { chave: "amostra", rotulo: "Amostra", tipo: "opcoes", opcoes: ["Fresh", "Pasteurizado"] },
       { chave: "analise", rotulo: "Análise", tipo: "opcoes", opcoes: ["C.T 48h", "B.L 72h", "B.L 120h"] },
-      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Lido", "Atrasado", "Vence hoje", "No prazo"] },
+      { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Lido", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem leu", tipo: "texto" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {

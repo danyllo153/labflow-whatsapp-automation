@@ -11,7 +11,8 @@ import { alternarFabrica, fabricasDe } from "./fabricas";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
 import { varDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
-import { classeDaSituacao, formatar } from "./formatos";
+import { classeDaSituacao, formatar, rotuloDaSituacao } from "./formatos";
+import { CampoData } from "../../componentes/CampoData";
 import Dashboard, { type Linha } from "./Dashboard";
 import { BarrasPorSituacao, type ItemDeSituacao } from "../../componentes/Graficos";
 import { ROTULO_DO_ESTADO_DROP, agruparLinhas, resumoDasLinhas, type Agrupada, type CelulaDeAnalise } from "./ladoALado";
@@ -66,7 +67,7 @@ function valorDoFiltro(filtro: Filtro, valor: string, aplicados: Record<string, 
 
 export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string, unknown> }) {
   const texto = formatar(linha[coluna.chave], coluna.formato);
-  if (coluna.formato === "situacao" && texto) return <span className={classeDaSituacao(texto)}>{texto}</span>;
+  if (coluna.formato === "situacao" && texto) return <span className={classeDaSituacao(texto)}>{rotuloDaSituacao(texto)}</span>;
   // fábrica com a cor dos gráficos; fresh e pasteurizado com cor própria (27/10), sempre com o texto
   if (coluna.formato === "fabrica" && texto)
     return (
@@ -289,6 +290,8 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   const etiquetas = def.filtros.filter((f) => aplicados[f.chave]);
   // a fábrica à vista, em pílulas (26/10): o filtro mais usado no recebimento e no embarque, sem abrir o funil
   const filtroFabrica = def.filtros.find((f) => f.chave === "fabrica" && f.tipo === "opcoes");
+  // "Digitados hoje" (pílula ligada/desligada junto das fábricas): só os lotes com resultado gravado hoje
+  const filtroHoje = def.filtros.find((f) => f.tipo === "alternar");
   const descritos = [...(termo ? [`Busca: ${termo}`] : []), ...etiquetas.map((f) => `${f.rotulo}: ${valorDoFiltro(f, aplicados[f.chave], aplicados)}`)];
   const textoDosFiltros = descritos.length ? descritos.join(" · ") : "Sem filtro (todos os registros)";
 
@@ -398,6 +401,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
             {etiquetas.length > 0 && <span className="abas-contador">{etiquetas.length}</span>}
           </button>
         </div>
+        <div className="linha-pilulas">
         {filtroFabrica && (
           <div className="seletor-de-tabela pilulas-fabrica" role="group" aria-label="Fábrica">
             {["", ...(filtroFabrica.opcoes ?? [])].map((f) => (
@@ -412,6 +416,23 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
             ))}
           </div>
         )}
+        {filtroHoje && (
+          <div className="seletor-de-tabela pilulas-fabrica" role="group" aria-label={filtroHoje.rotulo}>
+            <button
+              type="button"
+              aria-pressed={aplicados[filtroHoje.chave] === "true"}
+              onClick={() => {
+                const resto = { ...aplicados };
+                if (resto[filtroHoje.chave] === "true") delete resto[filtroHoje.chave];
+                else resto[filtroHoje.chave] = "true";
+                irPara(resto);
+              }}
+            >
+              {filtroHoje.rotulo}
+            </button>
+          </div>
+        )}
+        </div>
         {avisoImpressao && (
           <p className="mensagem-erro" role="alert">
             {avisoImpressao}
@@ -421,7 +442,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         {filtrosAbertos && (
           <form className="cartao formulario-filtros" onSubmit={aplicar} aria-label="Filtros">
             <div className="grade-filtros">
-              {def.filtros.filter((f) => f !== filtroFabrica && f.tipo !== "oculto").map((f) =>
+              {def.filtros.filter((f) => f !== filtroFabrica && f.tipo !== "oculto" && f.tipo !== "alternar").map((f) =>
                 f.tipo === "navio" ? (
                   <div key={f.chave} className="campo-navio-viagem">
                     <SeletorNavioViagem
@@ -448,13 +469,17 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
                       ))}
                     </select>
                   ) : (
+                    f.tipo === "data" ? (
+                      <CampoData aria-label={f.rotulo} value={rascunho[f.chave] ?? ""} onChange={(e) => setRascunho({ ...rascunho, [f.chave]: e.target.value })} />
+                    ) : (
                     <input
-                      type={f.tipo === "data" ? "date" : f.tipo === "numero" ? "number" : "text"}
+                      type={f.tipo === "numero" ? "number" : "text"}
                       inputMode={f.tipo === "numero" ? "numeric" : undefined}
                       placeholder={f.dica}
                       value={rascunho[f.chave] ?? ""}
                       onChange={(e) => setRascunho({ ...rascunho, [f.chave]: e.target.value })}
                     />
+                    )
                   )}
                 </label>
                 ),

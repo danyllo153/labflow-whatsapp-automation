@@ -165,6 +165,29 @@ def test_recebimento_por_lote_filtra_a_analise_e_o_resultado(cliente, logado, co
     assert achados and all(resultado in (l["ct_48"], l["bl_72"], l["bl_120"]) for l in achados)
 
 
+def test_recebimento_digitados_hoje_so_os_lotes_com_resultado_gravado_hoje(cliente, logado, conexao):
+    """"Digitados hoje": algum dos três resultados do lote (C.T 48h, B.L 72h, B.L 120h) tem lido_em hoje, no dia de São Paulo."""
+    logado()
+    # todas as leituras ficam em dias antigos; depois uma só vira "agora"
+    conexao.execute("UPDATE contagens SET lido_em = now() - interval '5 days'")
+    cid, carga, lote, fabrica = conexao.execute(
+        "SELECT c.id, l.numero, rl.lote, fb.nome FROM contagens c JOIN recebimento_lotes rl ON rl.id = c.recebimento_lote_id "
+        "JOIN loads l ON l.id = rl.load_id LEFT JOIN fabricas fb ON fb.id = l.fabrica_id WHERE c.analise = 'CT' LIMIT 1"
+    ).fetchone()
+    conexao.execute("UPDATE contagens SET lido_em = now() WHERE id = %s", (cid,))
+    sem = cliente.get("/paginas/recebimento", params={"tudo": True, "por_pagina": 2000}).json()
+    com = cliente.get("/paginas/recebimento", params={"digitados_hoje": True, "tudo": True, "por_pagina": 2000}).json()
+    assert 0 < com["total"] < sem["total"]
+    assert all(l["data_leitura"] == conexao.execute("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date").fetchone()[0].isoformat() for l in com["linhas"])
+    assert any(l["load"] == carga and l["lote"] == lote for l in com["linhas"])
+    # combina com outro filtro (fábrica) e vai junto para o Excel
+    outra = "COL" if fabrica != "COL" else "AQA"
+    assert cliente.get("/paginas/recebimento", params={"digitados_hoje": True, "fabrica": outra}).json()["total"] == 0
+    assert cliente.get("/paginas/recebimento/excel", params={"digitados_hoje": True}).status_code == 200
+    # desligado (ou "false") não filtra nada
+    assert cliente.get("/paginas/recebimento", params={"digitados_hoje": False}).json()["total"] == sem["total"]
+
+
 def test_sem_login_nao_ve_paginas(cliente):
     assert cliente.get("/paginas/coletas").status_code == 401
     assert cliente.get("/paginas/recebimento").status_code == 401
