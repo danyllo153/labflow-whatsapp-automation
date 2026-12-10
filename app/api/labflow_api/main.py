@@ -21,6 +21,7 @@ from labflow_api.rotas_instrucoes import roteador as roteador_instrucoes
 from labflow_api.rotas_arquivo import roteador as roteador_arquivo
 from labflow_api.rotas_arquivo_caixas import roteador as roteador_arquivo_caixas
 from labflow_api.rotas_atividades import roteador as roteador_atividades
+from labflow_api.rotas_atividades_extras import roteador as roteador_atividades_extras
 from labflow_api.rotas_estufas import roteador as roteador_estufas
 from labflow_api.rotas_busca import roteador as roteador_busca
 from labflow_api.rotas_coletas import roteador as roteador_coletas
@@ -159,6 +160,7 @@ app.include_router(roteador_laudo)  # antes da esterilização: /esterilizacao/l
 app.include_router(roteador_esterilizacao)
 app.include_router(roteador_relatorio_turno)  # antes do turno: /turno/relatorio
 app.include_router(roteador_atividades)  # antes do turno: /turno/atividades
+app.include_router(roteador_atividades_extras)  # Atividade extra dada a uma pessoa (154)
 app.include_router(roteador_equipe)  # antes do turno: /turno/equipe e /turno/registros
 app.include_router(roteador_turno)
 app.include_router(roteador_fcoj_micro)  # Tanquinhos de FCOJ e Swab SRK (124)

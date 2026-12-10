@@ -8,6 +8,7 @@ import BlocosDoDia from "../componentes/BlocosDoDia";
 import ResumoEstufas from "../componentes/ResumoEstufas";
 import AtividadesDoTurno from "./AtividadesDoTurno";
 import { Corrigido, CorrigirHorario } from "./CorrigirHorario";
+import AvisoAtividadesExtras from "./AtividadesExtras";
 import EquipeDoTurno from "./EquipeDoTurno";
 import { AlertasEstufas, type DadosEstufas } from "./Estufas";
 import PendenciasProximoTurno from "./PendenciasProximoTurno";
@@ -123,6 +124,7 @@ export default function Turno() {
               aoMudar={() => carregar(true)}
             />
           </div>
+          <AvisoAtividadesExtras />
           {!estado.pode_entrar ? (
             <div className="cartao">
               <p>O cargo Consultor acompanha o laboratório, mas não entra em turno.</p>
