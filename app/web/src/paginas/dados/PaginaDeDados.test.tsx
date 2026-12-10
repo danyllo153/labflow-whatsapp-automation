@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -393,5 +393,20 @@ describe("Recebimento FCOJ: Digitados hoje, De hoje e datas dd/mm/aaaa", () => {
     await u.click(within(form).getByRole("button", { name: "Filtrar" }));
     expect(endereco).toBe("/paginas/recebimento?data_de=2026-12-10");
     expect(screen.getByText("10/12/2026", { selector: "strong" })).toBeInTheDocument();
+  });
+
+  it("Recebimento NFC, Embarque e TAB também têm a pílula, que vai à API e ao Excel", async () => {
+    for (const caminho of ["recebimento-nfc", "embarque", "tab"]) {
+      const api = caminho === "tab" ? "/paginas/testes" : `/paginas/${caminho}`;
+      const { urls } = abrir(`/paginas/${caminho}`, { [`GET ${api}`]: (url: string) => paginaDe(lotes, url) });
+      const u = userEvent.setup();
+      await screen.findByText(/2 registros/);
+      await u.click(screen.getByRole("button", { name: "Digitados hoje" }));
+      expect(endereco).toBe(`/paginas/${caminho}?digitados_hoje=true`);
+      await waitFor(() => expect(urls.some((x) => x.startsWith(`${api}?`) && x.includes("digitados_hoje=true"))).toBe(true));
+      expect(screen.getByRole("link", { name: "Exportar Excel" }).getAttribute("href")).toContain("digitados_hoje=true");
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 });

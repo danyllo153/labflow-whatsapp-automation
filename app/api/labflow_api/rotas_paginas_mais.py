@@ -20,6 +20,7 @@ from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_paginas import (
     ANALISES_DA_TABELA,
+    HOJE_SAO_PAULO,
     LIMITE_TUDO,
     RESUMO_DESCRICAO,
     TUDO_DESCRICAO,
@@ -71,7 +72,9 @@ class FiltrosEmbarque:
         situacao: Literal["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"] | None = None,
         quem: str | None = Query(default=None, description="Parte do nome de quem leu"),
         resultado: str | None = Query(default=None, max_length=10, description='O resultado, ex.: "<10"'),
+        digitados_hoje: bool = Query(default=False, description="Só o que teve resultado digitado hoje (dia de São Paulo)"),
     ) -> None:
+        self.digitados_hoje = digitados_hoje
         self.data_de, self.data_ate, self.navio, self.linha, self.fase = data_de, data_ate, navio, linha, fase
         self.load, self.fabrica, self.analise, self.situacao, self.quem = load, fabrica, analise, situacao, quem
         self.resultado = resultado
@@ -80,6 +83,8 @@ class FiltrosEmbarque:
         """Uma linha por análise (o gráfico); por_lote: uma linha por amostra, com C.T, B.L 72h e B.L 120h (a tabela)."""
         f = _Filtro()
         _periodo(f, "prevista", self.data_de, self.data_ate)
+        if self.digitados_hoje:  # data_leitura: dia (São Paulo) em que o resultado foi gravado; por lote vale a mais recente
+            f.add(f"data_leitura = {HOJE_SAO_PAULO}")
         if por_lote:
             f.periodo_do_lote(self.data_de, self.data_ate)  # poda antes de agrupar (o filtro acima continua valendo)
         f.contem("navio", self.navio)
@@ -103,7 +108,8 @@ class FiltrosEmbarque:
         return [("Prevista de", self.data_de), ("Prevista até", self.data_ate), ("Navio", self.navio),
                 ("Linha", self.linha), ("Fase", self.fase), ("Load", self.load), ("Fábrica", self.fabrica),
                 ("Análise", self.analise),
-                ("Situação", self.situacao), ("Quem leu", self.quem), ("Resultado", self.resultado)]
+                ("Situação", self.situacao), ("Quem leu", self.quem), ("Resultado", self.resultado),
+                ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_EMBARQUE = [
@@ -141,7 +147,9 @@ class FiltrosTestes:
         quem: str | None = Query(default=None, description="Parte do nome de quem fez ou deu o resultado"),
         navio_id: int | None = Query(default=None, ge=1, description="Navio do cadastro (Nossos navios): todas as amostras dele"),
         viagem_id: int | None = Query(default=None, ge=1, description="Viagem do cadastro: só as amostras dessa viagem"),
+        digitados_hoje: bool = Query(default=False, description="Só o que teve resultado digitado hoje (dia de São Paulo)"),
     ) -> None:
+        self.digitados_hoje = digitados_hoje
         self.data_de, self.data_ate, self.teste, self.origem, self.referencia = data_de, data_ate, teste, origem, referencia
         self.status, self.resultado, self.situacao, self.quem = status, resultado, situacao, quem
         self.navio_id, self.viagem_id = navio_id, viagem_id
@@ -154,6 +162,8 @@ class FiltrosTestes:
     def montar(self) -> _Filtro:
         f = _Filtro()
         _periodo(f, "data_feito", self.data_de, self.data_ate)
+        if self.digitados_hoje:  # o resultado do teste foi dado hoje (data_resultado, dia de São Paulo)
+            f.add(f"data_resultado = {HOJE_SAO_PAULO}")
         f.igual("teste", self.teste)
         f.igual("origem", self.origem)
         f.contem("referencia", self.referencia)
@@ -170,7 +180,8 @@ class FiltrosTestes:
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Feito de", self.data_de), ("Feito até", self.data_ate), ("Teste", self.teste), ("Origem", self.origem),
                 ("Load ou tanque", self.referencia), ("Status", self.status), ("Resultado", self.resultado),
-                ("Situação", self.situacao), ("Quem", self.quem), ("Navio", self.navio_nome), ("Viagem", self.viagem_nome)]
+                ("Situação", self.situacao), ("Quem", self.quem), ("Navio", self.navio_nome), ("Viagem", self.viagem_nome),
+                ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_TESTES = [
@@ -216,7 +227,9 @@ class FiltrosRecebimentoNfc:
         analise: Literal["C.T 48h", "B.L 72h", "B.L 120h"] | None = None,
         situacao: Literal["Lido", "Atrasado", "Vence hoje", "No prazo"] | None = None,
         quem: str | None = Query(default=None, description="Parte do nome de quem leu"),
+        digitados_hoje: bool = Query(default=False, description="Só o que teve resultado digitado hoje (dia de São Paulo)"),
     ) -> None:
+        self.digitados_hoje = digitados_hoje
         self.data_de, self.data_ate, self.load, self.lote, self.fabrica = data_de, data_ate, load, lote, fabrica
         self.amostra, self.analise, self.situacao, self.quem = amostra, analise, situacao, quem
 
@@ -224,6 +237,8 @@ class FiltrosRecebimentoNfc:
         """Uma linha por análise (o gráfico); por_lote: uma linha por lote e amostra, com as três análises (a tabela)."""
         f = _Filtro()
         _periodo(f, "data_recebimento", self.data_de, self.data_ate)
+        if self.digitados_hoje:  # data_leitura: dia (São Paulo) em que o resultado foi gravado; por lote vale a mais recente
+            f.add(f"data_leitura = {HOJE_SAO_PAULO}")
         f.igual("load", self.load.strip() if self.load else None)
         f.igual("lote", self.lote)
         f.uma_de("fabrica", self.fabrica)
@@ -241,7 +256,8 @@ class FiltrosRecebimentoNfc:
 
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Recebido de", self.data_de), ("Recebido até", self.data_ate), ("Load", self.load), ("Lote", self.lote),
-                ("Fábrica", self.fabrica), ("Amostra", self.amostra), ("Análise", self.analise), ("Situação", self.situacao), ("Quem leu", self.quem)]
+                ("Fábrica", self.fabrica), ("Amostra", self.amostra), ("Análise", self.analise), ("Situação", self.situacao), ("Quem leu", self.quem),
+                ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_RECEBIMENTO_NFC = [
