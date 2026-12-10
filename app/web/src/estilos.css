@@ -4605,3 +4605,17 @@ h2 {
   margin: 10px 0 4px;
   font-size: 1em;
 }
+
+/* "Importar a partir de": o campo de data com o calendário colado nele, não esticado até a ponta da tela */
+.importar-data .campo-data {
+  display: inline-block;
+  width: 170px;
+  max-width: 100%;
+  vertical-align: middle;
+  margin: 0 8px 0 4px;
+}
+.importar-data .campo-data > input[type="text"] {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}

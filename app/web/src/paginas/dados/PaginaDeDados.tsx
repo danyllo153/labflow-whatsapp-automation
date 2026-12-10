@@ -401,6 +401,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
             {etiquetas.length > 0 && <span className="abas-contador">{etiquetas.length}</span>}
           </button>
         </div>
+        <div className="linha-pilulas">
         {filtroFabrica && (
           <div className="seletor-de-tabela pilulas-fabrica" role="group" aria-label="Fábrica">
             {["", ...(filtroFabrica.opcoes ?? [])].map((f) => (
@@ -431,6 +432,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
             </button>
           </div>
         )}
+        </div>
         {avisoImpressao && (
           <p className="mensagem-erro" role="alert">
             {avisoImpressao}
