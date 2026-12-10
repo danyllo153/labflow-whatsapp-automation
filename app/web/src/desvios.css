@@ -43,7 +43,7 @@
 :root .conteudo table.tabela-dados.tabela-desvios { table-layout: auto; width: 100%; }
 :root .conteudo table.tabela-dados.tabela-desvios th,
 :root .conteudo table.tabela-dados.tabela-desvios td,
-:root .conteudo table.tabela-dados.tabela-desvios td:first-child { white-space: normal; overflow-wrap: anywhere; word-break: normal; vertical-align: top; }
+:root .conteudo table.tabela-dados.tabela-desvios td:first-child { white-space: normal; overflow-wrap: break-word; word-break: normal; vertical-align: top; }
 :root .conteudo table.tabela-dados.tabela-desvios td.celula-laudo,
 :root .conteudo table.tabela-dados.tabela-desvios th.celula-laudo { white-space: nowrap; overflow-wrap: normal; min-width: 76px; }
 :root .conteudo table.tabela-dados.tabela-desvios td.celula-laudo .botao { min-width: 64px; white-space: nowrap; }
@@ -59,3 +59,7 @@
 :root .conteudo .filtros-desvio { align-items: start; }
 :root .conteudo .filtros-desvio > .campo > label { display: block; line-height: 16px; height: 16px; }
 :root .conteudo .filtros-desvio .filtros-desvio-botao { align-self: end; align-items: flex-end; }
+
+/* Excluir de linha de tabela (coluna Ações do Resultados e Laudo/Excluir do Histórico): o link fica na linha do texto, sem esticar a linha. */
+:root .conteudo table.tabela-dados td[data-rotulo="Ações"] .link-botao.link-excluir { min-height: 0; padding: 0; display: inline; }
+:root .conteudo table.tabela-dados td.celula-laudo .link-botao.link-excluir { margin-left: 8px; vertical-align: middle; }

@@ -1,5 +1,5 @@
 import Dica from "../../componentes/Dica";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { lerJson } from "../../api";
@@ -9,6 +9,7 @@ import { useImportarResultados } from "./ImportarResultados";
 import { useSessao } from "../../sessao";
 import { alternarFabrica, fabricasDe } from "./fabricas";
 import SeletorNavioViagem from "../../componentes/SeletorNavioViagem";
+import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import { varDaFabrica, VISUAL_DAS_PAGINAS, type Coluna, type DefinicaoDePagina, type Filtro } from "./definicoes";
 import { CabecalhoDaPagina } from "../../componentes/CabecalhoDaPagina";
 import { classeDaSituacao, formatar, rotuloDaSituacao } from "./formatos";
@@ -585,7 +586,13 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
                 <p>Nenhum registro com esses filtros.</p>
               </div>
             ) : (
-              <Tabela colunas={colunas} linhas={dados.linhas} link={def.linkDaLinha} />
+              <Tabela
+                colunas={colunas}
+                linhas={dados.linhas}
+                link={def.linkDaLinha}
+                excluir={pessoa?.pode.includes("usar_lixeira") ? def.excluirLinha : undefined}
+                aoExcluir={() => void carregar()}
+              />
             )}
             {totalPaginas > 1 && (
               <nav className="paginacao" aria-label="Páginas da lista">
@@ -677,21 +684,40 @@ function ehPrimeiraDoGrupo(colunas: Coluna[], c: Coluna): boolean {
   return !!c.grupo && (i === 0 || colunas[i - 1].grupo !== c.grupo);
 }
 
-function Tabela({ colunas, linhas, link }: { colunas: Coluna[]; linhas: Record<string, unknown>[]; link?: (l: Record<string, unknown>) => string }) {
+function Tabela({
+  colunas: colunasDaPagina,
+  linhas,
+  link,
+  excluir,
+  aoExcluir,
+}: {
+  colunas: Coluna[];
+  linhas: Record<string, unknown>[];
+  link?: (l: Record<string, unknown>) => string;
+  excluir?: DefinicaoDePagina["excluirLinha"];
+  aoExcluir?: () => void;
+}) {
+  const exclusao = useExclusaoEmLinha();
+  const colunas = excluir ? [...colunasDaPagina, { chave: "__acoes", rotulo: "Ações" }] : colunasDaPagina;
   const agrupada = colunas.some((c) => c.grupo);
   const tabela = (
     <table className={agrupada ? "tabela-dados tabela-normal-stress" : "tabela-dados"}>
       <CabecalhoDaTabela colunas={colunas} />
       <tbody>
-        {linhas.map((linha, n) => (
-          <tr key={n}>
+        {linhas.map((linha, n) => {
+          const alvo = excluir?.(linha) ?? null;
+          return (
+            <Fragment key={n}>
+          <tr>
             {colunas.map((c) => (
               <td
                 key={c.chave}
                 data-rotulo={c.grupo ? `${c.grupo} · ${c.rotulo}` : c.rotulo}
                 className={[c.principal ? "principal" : "", ehPrimeiraDoGrupo(colunas, c) ? "inicio-de-grupo" : ""].filter(Boolean).join(" ") || undefined}
               >
-                {c.principal && link ? (
+                {c.chave === "__acoes" ? (
+                  alvo && <BotaoDaLinha oQue={alvo.oQue} aoClicar={() => exclusao.abrir(n)} />
+                ) : c.principal && link ? (
                   <Link to={link(linha)}>
                     <Celula coluna={c} linha={linha} />
                   </Link>
@@ -701,7 +727,22 @@ function Tabela({ colunas, linhas, link }: { colunas: Coluna[]; linhas: Record<s
               </td>
             ))}
           </tr>
-        ))}
+          {alvo && exclusao.aberta(n) && (
+            <LinhaDeConfirmacao
+              colunas={colunas.length}
+              tipo={alvo.tipo}
+              id={alvo.id}
+              oQue={alvo.oQue}
+              aoExcluir={() => {
+                exclusao.fechar();
+                aoExcluir?.();
+              }}
+              aoCancelar={exclusao.fechar}
+            />
+          )}
+            </Fragment>
+          );
+        })}
       </tbody>
     </table>
   );

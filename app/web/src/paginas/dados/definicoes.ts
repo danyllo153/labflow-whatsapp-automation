@@ -45,6 +45,8 @@ export interface DefinicaoDePagina {
   grupo: "Geral" | "NFC" | "FCOJ" | "Testes"; // como a lista de páginas agrupa (pedidos de 23 e 24/10)
   oculta?: boolean; // não aparece na lista, mas o endereço continua abrindo (links antigos)
   linkDaLinha?: (linha: Record<string, unknown>) => string; // tocar na linha abre a página do item
+  /** Excluir pela Lixeira (T-excluir-desvio): o tipo da lista da API, o id do registro e o que vai no aviso; null = a linha não se exclui */
+  excluirLinha?: (linha: Record<string, unknown>) => { tipo: string; id: number; oQue: string } | null;
   importar?: "tab" | "coliformes" | "nfc"; // botões Baixar modelo e Importar resultados (29/11): só quem registra resultado
   fixos?: Record<string, string>; // filtro sempre aplicado na API (ex.: uma página por teste, 24/10)
   semResumo?: boolean; // sem o cartão "Por situação" (barras) em cima da tabela (Tanques, 28/11)
@@ -264,6 +266,15 @@ export const PAGINAS: DefinicaoDePagina[] = [
     api: "/paginas/desvios",
     impressao: "deitado",
     semColetor: true,
+    // o id do desvio de tanque vem somado de 1.000.000 (bi.desvios) para não repetir o do drop
+    excluirLinha: (l) => {
+      const id = Number(l.desvio_id);
+      if (!Number.isFinite(id)) return null;
+      const quem = `${l.tanque ?? ""}${l.navio ? ` do ${l.navio}` : ""}`.trim();
+      return id > 1_000_000
+        ? { tipo: "desvios_tanque", id: id - 1_000_000, oQue: `o desvio de tanque ${quem}` }
+        : { tipo: "desvios_drop", id, oQue: `o desvio de drop ${quem}` };
+    },
     colunas: [
       { chave: "tipo", rotulo: "Tipo" },
       { chave: "tanque", rotulo: "Tanque", principal: true },

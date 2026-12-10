@@ -1,5 +1,6 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { Fragment, useEffect, useState, type ChangeEvent } from "react";
 
+import { BotaoDaLinha, LinhaDeConfirmacao, useExclusaoEmLinha } from "../../componentes/BotaoExcluir";
 import { enviarArquivo, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import { Busca, useLista } from "./comum";
@@ -29,6 +30,8 @@ interface Item {
   ocorrencia: string;
   acao_corretiva: string | null;
   situacao: string | null;
+  origem_tipo?: "drop" | "tanque" | null; // desvio concluído no app: dá para excluir (vai para a Lixeira)
+  origem_id?: number | null;
 }
 interface Dados {
   total: number;
@@ -60,6 +63,7 @@ export default function HistoricoDeDesvios() {
   const [busca, setBusca] = useState("");
   const [filtros, setFiltros] = useState<Filtros>(SEM_FILTROS);
   const lista = useLista<Dados>(`${BASE}${consultaDosFiltros(filtros, ["navio", "de", "ate"])}`, busca);
+  const exclusao = useExclusaoEmLinha(); // a pergunta abre numa linha inteira, sem espremer as colunas
   const d = lista.dados;
   return (
     <>
@@ -81,37 +85,57 @@ export default function HistoricoDeDesvios() {
             <table className="tabela-dados tabela-desvios">
               <thead>
                 <tr>
-                  <th>Data</th>
+                  <th className="celula-data">Data</th>
                   <th>Navio / local</th>
-                  <th>Load</th>
-                  <th>Tanque</th>
+                  <th className="celula-data">Load</th>
+                  <th className="celula-data">Tanque</th>
                   <th>Produto</th>
-                  <th>Fábrica</th>
+                  <th className="celula-data">Fábrica</th>
                   <th>Ocorrência</th>
                   <th>Ação corretiva</th>
-                  <th>Situação</th>
+                  <th className="celula-data">Situação</th>
                   {pode && <th className="celula-laudo">Laudo</th>}
                 </tr>
               </thead>
               <tbody>
-                {d.itens.map((i) => (
-                  <tr key={i.id}>
-                    <td className="celula-data">{dia(i.data_ocorrencia)}</td>
-                    <td>{juntar(i.navio, i.viagem) || "—"}</td>
-                    <td>{i.load ?? "—"}</td>
-                    <td>{juntar(i.tanque_terra, i.tanque_navio) || "—"}</td>
-                    <td>{i.produto ?? "—"}</td>
-                    <td>{i.fabrica ?? "—"}</td>
-                    <td>{i.ocorrencia}</td>
-                    <td>{i.acao_corretiva ?? "—"}</td>
-                    <td>{i.situacao ?? "—"}</td>
-                    {pode && (
-                      <td className="celula-laudo">
-                        <LinkDoLaudo tipo="historico" id={i.id} nome={`de ${dia(i.data_ocorrencia)}`} />
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                {d.itens.map((i) => {
+                  const podeExcluir = !!i.origem_tipo && i.origem_id != null;
+                  const oQue = `o desvio de ${dia(i.data_ocorrencia)} (${i.navio ?? "sem local"})`;
+                  return (
+                    <Fragment key={i.id}>
+                      <tr>
+                        <td className="celula-data">{dia(i.data_ocorrencia)}</td>
+                        <td>{juntar(i.navio, i.viagem) || "—"}</td>
+                        <td className="celula-data">{i.load ?? "—"}</td>
+                        <td className="celula-data">{juntar(i.tanque_terra, i.tanque_navio) || "—"}</td>
+                        <td>{i.produto ?? "—"}</td>
+                        <td className="celula-data">{i.fabrica ?? "—"}</td>
+                        <td>{i.ocorrencia}</td>
+                        <td>{i.acao_corretiva ?? "—"}</td>
+                        <td className="celula-data">{i.situacao ?? "—"}</td>
+                        {pode && (
+                          <td className="celula-laudo">
+                            <LinkDoLaudo tipo="historico" id={i.id} nome={`de ${dia(i.data_ocorrencia)}`} />
+                            {podeExcluir && <BotaoDaLinha oQue={oQue} aoClicar={() => exclusao.abrir(i.id)} />}
+                          </td>
+                        )}
+                      </tr>
+                      {podeExcluir && exclusao.aberta(i.id) && (
+                        <LinhaDeConfirmacao
+                          colunas={pode ? 10 : 9}
+                          tipo={i.origem_tipo === "drop" ? "desvios_drop" : "desvios_tanque"}
+                          id={i.origem_id as number}
+                          oQue={oQue}
+                          aoExcluir={() => {
+                            exclusao.fechar();
+                            lista.recarregar();
+                          }}
+                          aoCancelar={exclusao.fechar}
+                        />
+                      )}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
