@@ -196,7 +196,7 @@ def test_o_que_cada_composta_pede_recebimento_pela_regra_e_navio_pelo_que_foi_ma
     assert len(a_fazer("TAB", "Load 98730")) == 2 and len(a_fazer("TAB", "Load 98731")) == 2
     assert len(a_fazer("COLIFORMES", "Load 98730")) == 1  # só a primeira composta do load
     assert len(a_fazer("COLIFORMES", "Load 98731")) == 2  # COL: toda composta
-    assert [c["pede"] for c in a_fazer("COLIFORMES", "Load 98730", todas=True)] == [False, True]
+    assert [c["pede"] for c in a_fazer("COLIFORMES", "Load 98730", todas=True)] == [True, False]  # a mais antiga primeiro (mesmo instante: pelo número)
 
     embarque = {"navio": "NAVIO TESTE 903", "linha": 1, "fase": 1, "load": "98732", "item": "99902", "amostras": "1-4", "data": str(hoje)}
     _confirmar(cliente, "/analises/embarque/registrar", embarque)
