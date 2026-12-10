@@ -312,6 +312,8 @@ class CompostaSemTeste(BaseModel):
     alvo: str
     criada_em: date
     pede: bool = True  # a composta pede esse teste (a regra abaixo); com todas=true vêm também as que não pedem
+    editavel: bool = False  # composta do recebimento (tem load): dá para corrigir os lotes (POST /analises/recebimento-fcoj/compostas/{id}/lotes)
+    lotes: str = ""  # "17-21": o que vai pré-preenchido na edição
 
 
 # O que cada composta pede (27/10): o recebimento segue a regra do banco (104: TAB em toda composta; Coliformes na primeira
@@ -328,12 +330,12 @@ PEDE_O_TESTE = {
 }
 
 COMPOSTAS_SEM_TESTE_SQL = """
-SELECT c.id, coalesce('Load ' || l.numero, n.nome || ' ' || n.viagem || ' L' || e.linha || ' F' || e.fase),
+SELECT * FROM (SELECT c.id, coalesce('Load ' || l.numero, n.nome || ' ' || n.viagem || ' L' || e.linha || ' F' || e.fase),
        (c.criada_em AT TIME ZONE 'America/Sao_Paulo')::date,
        (SELECT array_agg(coalesce(r.lote, a.numero) ORDER BY coalesce(r.lote, a.numero)) FROM composta_lotes cl
         LEFT JOIN recebimento_lotes r ON r.id = cl.recebimento_lote_id
         LEFT JOIN embarque_amostras a ON a.id = cl.embarque_amostra_id WHERE cl.composta_id = c.id),
-       {pede}
+       {pede}, c.load_id IS NOT NULL AND c.embarque_id IS NULL
 FROM compostas c LEFT JOIN loads l ON l.id = c.load_id LEFT JOIN fabricas fb ON fb.id = l.fabrica_id
 LEFT JOIN embarques e ON e.id = c.embarque_id LEFT JOIN navios n ON n.id = e.navio_id
 LEFT JOIN app.compostas_testes p ON p.composta_id = c.id
@@ -341,15 +343,17 @@ WHERE c.criada_em >= now() - interval '60 days' AND (%(tipo)s <> 'HOWARD' OR c.e
   AND NOT EXISTS (SELECT 1 FROM testes t WHERE t.composta_id = c.id AND t.tipo = %(tipo)s)
   AND NOT EXISTS (SELECT 1 FROM public.compostas_ocultas o WHERE o.composta_id = c.id AND o.tipo = %(tipo)s)  -- 146: folha e análises apagadas
   AND (%(todas)s OR {pede})
-ORDER BY c.id DESC LIMIT 200
+ORDER BY c.id DESC LIMIT 200) ultimas
+ORDER BY 3, 2, 1  -- criação (a mais antiga primeiro), depois o load e o número da composta; o LIMIT pega as 200 mais novas
 """
 
 
 def compostas_a_fazer(con: psycopg.Connection, tipo: str, todas: bool = False) -> list[CompostaSemTeste]:
     pede = PEDE_O_TESTE[tipo]
     linhas = con.execute(COMPOSTAS_SEM_TESTE_SQL.format(pede=pede), {"tipo": tipo, "todas": todas}).fetchall()
-    return [CompostaSemTeste(composta_id=i, alvo=f"{alvo} · #{i}" + (f" ({_faixas(lotes)})" if lotes else ""), criada_em=d, pede=pd)
-            for i, alvo, d, lotes, pd in linhas]
+    return [CompostaSemTeste(composta_id=i, alvo=f"{alvo} · #{i}" + (f" ({_faixas(lotes)})" if lotes else ""), criada_em=d, pede=pd,
+                           editavel=ed, lotes=_faixas(lotes) if lotes and ed else "")
+            for i, alvo, d, lotes, pd, ed in linhas]
 
 
 @roteador.get("/testes/compostas", response_model=list[CompostaSemTeste])

@@ -559,6 +559,52 @@ def criar_compostas(
     return RespostaCompostas(ok=r["ok"], previa=r["previa"], texto=r["texto"], criadas=r.get("criadas", 0))
 
 
+class EdicaoDeComposta(BaseModel):
+    lotes: str = Field(max_length=300)  # "17-21" ou "1, 3-5, 7"
+    confirmar: bool = False  # false: se algum lote já está em outra composta, avisa e NÃO grava; true: grava mesmo assim (o lote muda de composta)
+    motivo: str = Field(default="", max_length=200)
+
+
+class ConflitoDeComposta(BaseModel):
+    composta_id: int
+    lotes_tomados: str  # os lotes que ela perde
+    lotes_antes: str
+    lotes_restantes: str
+    aviso: str  # "O lote 18 já está na composta #30 (12-16)."
+
+
+class RespostaEdicao(BaseModel):
+    ok: bool
+    gravado: bool
+    composta_id: int
+    antes: str
+    depois: str
+    conflitos: list[ConflitoDeComposta] = []
+
+
+@roteador.post("/compostas/{composta_id}/lotes", response_model=RespostaEdicao)
+def editar_lotes_da_composta(
+    composta_id: int,
+    pedido: EdicaoDeComposta,
+    pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> RespostaEdicao:
+    """Corrige os lotes de uma composta do recebimento (função editar_composta, 152). Quem e quando ficam no histórico. Lote que já
+    está em outra composta não é recusado: sem `confirmar` volta o aviso e nada é gravado; com `confirmar` o lote muda de composta e a
+    resposta lista as compostas que o perderam (a tela manda editar). O laudo lê composta_lotes ao vivo: sai com os lotes novos."""
+    lotes = sorted(set(_lotes(pedido.lotes)))
+    r = _chamar(con, "SELECT editar_composta(%s, %s, %s, %s, %s)", (pessoa.usuario_id, composta_id, lotes, pedido.motivo, pedido.confirmar))
+    conflitos = []
+    for c in r.get("conflitos", []):
+        tomados = _faixas(c["lotes_tomados"])
+        conflitos.append(ConflitoDeComposta(
+            composta_id=c["composta_id"], lotes_tomados=tomados, lotes_antes=_faixas(c["lotes_antes"]), lotes_restantes=_faixas(c["lotes_restantes"]),
+            aviso=f"{'Os lotes' if len(c['lotes_tomados']) > 1 else 'O lote'} {tomados} já {'estão' if len(c['lotes_tomados']) > 1 else 'está'} na composta #{c['composta_id']} ({_faixas(c['lotes_antes'])}).",
+        ))
+    return RespostaEdicao(ok=r["ok"], gravado=r["gravado"], composta_id=composta_id, antes=_faixas(r.get("antes") or []),
+                          depois=_faixas(r["depois"]), conflitos=conflitos)
+
+
 # --- laudo (APP-059): "Laudo de Análises Microbiológicas – Recebimento", A4 deitado, uma linha por lote --------------
 # Como no papel (fotos de 24/10): Load, Fábrica e Item só na primeira linha do load na folha; a data muda quando o lote
 # chegou em outro dia; na Observação, "* 33, 34, 37, 38" = os lotes que faltam na sequência do load (saem quando chegam).

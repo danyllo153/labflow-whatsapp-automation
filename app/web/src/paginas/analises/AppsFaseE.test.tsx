@@ -569,6 +569,86 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(within(estufa).getByText(/Load 43669 · #87/)).toBeInTheDocument();
   });
 
+  it("Iniciar análise: Editar abre os lotes, Enter salva e a linha se atualiza; Esc cancela", async () => {
+    let lotes = "17-21";
+    const { posts } = abrir("/analises/coliformes?aba=iniciar", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=COLIFORMES": () => ({
+        status: 200, corpo: [{ composta_id: 31, alvo: `Load 43982 · #31 (${lotes})`, criada_em: "2026-12-10", pede: true, editavel: true, lotes }],
+      }),
+      "POST /analises/recebimento-fcoj/compostas/31/lotes": (c: { lotes: string }) => {
+        lotes = c.lotes;
+        return { status: 200, corpo: { ok: true, gravado: true, composta_id: 31, antes: "17-21", depois: c.lotes, conflitos: [] } };
+      },
+    });
+    expect(await screen.findByText(/Load 43982 · #31 \(17-21\)/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Editar os lotes da composta 31" }));
+    const campo = screen.getByRole("textbox", { name: /Lotes da composta #31/ });
+    expect(campo).toHaveValue("17-21");
+    await userEvent.keyboard("{Escape}"); // Esc cancela
+    expect(screen.queryByRole("textbox", { name: /Lotes da composta #31/ })).not.toBeInTheDocument();
+    expect(posts("POST /analises/recebimento-fcoj/compostas/31/lotes")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Editar os lotes da composta 31" }));
+    const novo = screen.getByRole("textbox", { name: /Lotes da composta #31/ });
+    await userEvent.clear(novo);
+    await userEvent.type(novo, "22-26{Enter}"); // Enter salva
+    expect(await screen.findByText(/Load 43982 · #31 \(22-26\)/)).toBeInTheDocument();
+    expect(posts("POST /analises/recebimento-fcoj/compostas/31/lotes")).toEqual([{ lotes: "22-26", confirmar: false }]);
+    expect(screen.queryByRole("textbox", { name: /Lotes da composta #31/ })).not.toBeInTheDocument();
+  });
+
+  it("Iniciar análise: lote que já está em outra composta avisa, grava só no 'mesmo assim' e oferece editar a outra", async () => {
+    const conflito = { composta_id: 30, lotes_tomados: "18", lotes_antes: "12-18", lotes_restantes: "12-17", aviso: "O lote 18 já está na composta #30 (12-18)." };
+    const compostas = [
+      { composta_id: 30, alvo: "Load 43982 · #30 (12-18)", criada_em: "2026-12-10", pede: true, editavel: true, lotes: "12-18" },
+      { composta_id: 31, alvo: "Load 43982 · #31 (19-21)", criada_em: "2026-12-10", pede: true, editavel: true, lotes: "19-21" },
+    ];
+    const { posts } = abrir("/analises/coliformes?aba=iniciar", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=COLIFORMES": () => ({ status: 200, corpo: compostas }),
+      "POST /analises/recebimento-fcoj/compostas/31/lotes": (c: { confirmar: boolean }) => ({
+        status: 200, corpo: { ok: true, gravado: c.confirmar, composta_id: 31, antes: "19-21", depois: "18-21", conflitos: [conflito] },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar os lotes da composta 31" }));
+    const campo = screen.getByRole("textbox", { name: /Lotes da composta #31/ });
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "18-21{Enter}");
+    expect(await screen.findByText("O lote 18 já está na composta #30 (12-18).")).toBeInTheDocument(); // avisa antes de gravar
+    expect(posts("POST /analises/recebimento-fcoj/compostas/31/lotes")).toEqual([{ lotes: "18-21", confirmar: false }]);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar mesmo assim" }));
+    expect(posts("POST /analises/recebimento-fcoj/compostas/31/lotes")[1]).toEqual({ lotes: "18-21", confirmar: true });
+    const destaque = await screen.findByRole("status");
+    expect(destaque).toHaveTextContent("Confira a composta #30");
+    await userEvent.click(within(destaque).getByRole("button", { name: "Editar #30 agora" })); // já abre a edição da outra
+    expect(screen.getByRole("textbox", { name: /Lotes da composta #30/ })).toHaveValue("12-18");
+  });
+
+  it("Iniciar análise: a lista vem da composta mais antiga para a mais nova (empate: load e número) e 'Todas' fica no topo", async () => {
+    const c = (id: number, load: string, dia: string) => ({ composta_id: id, alvo: `Load ${load} · #${id} (1-5)`, criada_em: dia, pede: true, editavel: true, lotes: "1-5" });
+    abrir("/analises/tab?aba=iniciar", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=TAB": () => ({
+        status: 200, corpo: [c(40, "43990", "2026-12-10"), c(12, "43500", "2026-12-08"), c(31, "43982", "2026-12-09"), c(30, "43982", "2026-12-09")],
+      }),
+    });
+    await screen.findByRole("checkbox", { name: /#12/ });
+    const caixas = screen.getAllByRole("checkbox").map((x) => x.closest("label")?.textContent ?? "");
+    expect(caixas[1]).toContain("Todas"); // a 1ª é o "mostrar também as que não pedem"
+    expect(caixas.slice(2).map((t) => /#(\d+)/.exec(t)?.[1])).toEqual(["12", "30", "31", "40"]);
+  });
+
+  it("Iniciar análise: composta de navio não tem o botão Editar", async () => {
+    abrir("/analises/coliformes?aba=iniciar", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=COLIFORMES": () => ({
+        status: 200, corpo: [{ composta_id: 12, alvo: "NAVIO TESTE 1 L1 F1 · #12 (1-3)", criada_em: "2026-12-10", pede: true, editavel: false, lotes: "" }],
+      }),
+    });
+    expect(await screen.findByText(/NAVIO TESTE 1 L1 F1 · #12/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar os lotes/ })).not.toBeInTheDocument();
+  });
+
   it("Embarque: as compostas novas levam o que foi marcado e as recentes se marcam ali mesmo (27/10)", async () => {
     const recente = { composta_id: 12, alvo: "NAVIO TESTE 1 L1 F2 · #12 (1-3)", criada_em: "2026-10-26", tab: false, coliformes: true, howard: false, feitos: [] };
     const { posts, api } = abrir("/analises/embarque-fcoj?aba=compostas", {

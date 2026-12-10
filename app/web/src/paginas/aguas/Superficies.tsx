@@ -244,7 +244,7 @@ function NovaColeta({ tipo, aoGravar }: { tipo: Tipo; aoGravar: (d: Superficies)
             <button
               key={n}
               type="button"
-              className="botao botao-secundario"
+              className="botao botao-secundario botao-tipo"
               aria-pressed={pontos.includes(n)}
               aria-label={`${tipo} ${n}`}
               onClick={() => setPontos((atual) => (atual.includes(n) ? atual.filter((x) => x !== n) : [...atual, n].sort((a, b) => a - b)))}
