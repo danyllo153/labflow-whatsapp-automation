@@ -1,5 +1,6 @@
 import { CampoData } from "../../componentes/CampoData";
 import { useEffect, useMemo, useState } from "react";
+import { enviarJson } from "../../api";
 import { useSearchParams } from "react-router-dom";
 import { loadDoEndereco } from "../../atalhos";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
@@ -48,6 +49,95 @@ interface Composta {
   alvo: string;
   criada_em: string;
   pede?: boolean; // a composta pede esse teste (recebimento pela regra do banco; navio pelo que foi marcado)
+  editavel?: boolean; // composta do recebimento: dá para corrigir os lotes
+  lotes?: string; // "17-21"
+}
+
+interface ConflitoDeComposta {
+  composta_id: number;
+  lotes_tomados: string;
+  lotes_restantes: string;
+  aviso: string;
+}
+
+interface RespostaEdicao {
+  gravado: boolean;
+  conflitos: ConflitoDeComposta[];
+}
+
+/** A mais antiga primeiro (data de criação); empate: o load (do alvo) e o número da composta. A lista corre descendo a coluna (CSS). */
+export function ordenarCompostas(lista: Composta[]): Composta[] {
+  return [...lista].sort(
+    (a, b) => a.criada_em.localeCompare(b.criada_em) || a.alvo.localeCompare(b.alvo, "pt-BR", { numeric: true }) || a.composta_id - b.composta_id,
+  );
+}
+
+const CAMINHO_EDITAR = (id: number) => `/analises/recebimento-fcoj/compostas/${id}/lotes`;
+
+/** Edição inline dos lotes de uma composta (152). Enter salva, Esc cancela. Lote que já está em outra composta: avisa e só grava
+ * com "Salvar mesmo assim"; depois de gravar, destaca a composta que perdeu o lote com o botão "Editar #N agora". */
+function EdicaoDaComposta({ composta, aoFechar, aoSalvar }: { composta: Composta; aoFechar: () => void; aoSalvar: (r: RespostaEdicao) => void }) {
+  const [texto, setTexto] = useState(composta.lotes ?? "");
+  const [erro, setErro] = useState("");
+  const [conflitos, setConflitos] = useState<ConflitoDeComposta[]>([]);
+  const [enviando, setEnviando] = useState(false);
+
+  async function salvar(confirmar: boolean) {
+    if (enviando || texto.trim() === "") return;
+    setEnviando(true);
+    setErro("");
+    try {
+      const r = await enviarJson<RespostaEdicao>(CAMINHO_EDITAR(composta.composta_id), { lotes: texto.trim(), confirmar });
+      if (r.gravado) aoSalvar(r);
+      else setConflitos(r.conflitos);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível salvar os lotes.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="edicao-composta" role="group" aria-label={`Editar os lotes da composta ${composta.composta_id}`}>
+      <label className="campo">
+        Lotes da composta #{composta.composta_id}
+        <input
+          autoFocus
+          maxLength={300}
+          value={texto}
+          placeholder="1-5, 7"
+          onChange={(e) => (setTexto(e.target.value), setConflitos([]), setErro(""))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.preventDefault(), void salvar(false));
+            if (e.key === "Escape") (e.preventDefault(), aoFechar());
+          }}
+        />
+      </label>
+      {conflitos.length > 0 && (
+        <div role="alert" className="texto-secundario">
+          {conflitos.map((c) => (
+            <p key={c.composta_id}>{c.aviso}</p>
+          ))}
+          <p>Se salvar mesmo assim, o lote sai da outra composta e você precisa corrigir a lista dela.</p>
+        </div>
+      )}
+      {erro && <p role="alert" className="erro">{erro}</p>}
+      <div className="botoes-lado">
+        {conflitos.length > 0 ? (
+          <button type="button" className="botao botao-principal" disabled={enviando} onClick={() => void salvar(true)}>
+            Salvar mesmo assim
+          </button>
+        ) : (
+          <button type="button" className="botao botao-principal" disabled={enviando || texto.trim() === ""} onClick={() => void salvar(false)}>
+            Salvar
+          </button>
+        )}
+        <button type="button" className="botao botao-simples" onClick={aoFechar}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export type QualTeste = "TAB" | "COLIFORMES" | "HOWARD";
@@ -347,6 +437,9 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
   const m = useMarcados<number>();
   const g = useGravacao("/analises/testes/feito", () => (m.limpar(), lista.recarregar(), aoGravar()));
   const marcadas = (lista.dados ?? []).filter((c) => m.tem(c.composta_id));
+  const [editando, setEditando] = useState<number | null>(null);
+  const [perdeu, setPerdeu] = useState<ConflitoDeComposta[]>([]);
+  const salvouEdicao = (r: RespostaEdicao) => (setEditando(null), setPerdeu(r.conflitos), lista.recarregar());
   return (
     <div className="cartao">
       <h2>Compostas que vão para o caldo</h2>
@@ -367,21 +460,49 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
           <CampoData max={hojeEmSaoPaulo()} value={data} onChange={(e) => (setData(e.target.value), g.voltar())} />
         </label>
       </div>
+      {perdeu.length > 0 && (
+        <div role="status" className="aviso-composta">
+          {perdeu.map((c) => (
+            <p key={c.composta_id}>
+              <strong>Confira a composta #{c.composta_id}:</strong> {c.lotes_tomados} passou para a composta que você editou. Sobrou: {c.lotes_restantes || "nada"}.{" "}
+              {lista.dados?.some((x) => x.composta_id === c.composta_id && x.editavel) && (
+                <button
+                  type="button"
+                  className="botao botao-principal"
+                  onClick={() => (setEditando(c.composta_id), setPerdeu((p) => p.filter((x) => x.composta_id !== c.composta_id)))}
+                >
+                  Editar #{c.composta_id} agora
+                </button>
+              )}
+            </p>
+          ))}
+        </div>
+      )}
       {lista.dados && lista.dados.length === 0 && <p className="texto-secundario">Nenhuma composta esperando o caldo (últimos 60 dias).</p>}
       {lista.dados && lista.dados.length > 0 && (
-        <ul className="lista-marcavel">
+        <ul className="lista-marcavel lista-por-coluna">
           <li>
             <label>
               <input type="checkbox" onChange={() => m.todos(lista.dados!.map((c) => c.composta_id))} /> <strong>Todas</strong>
             </label>
           </li>
-          {lista.dados.map((c) => (
+          {ordenarCompostas(lista.dados).map((c) => (
             <li key={c.composta_id}>
               <label>
                 <input type="checkbox" checked={m.tem(c.composta_id)} onChange={() => (m.alternar(c.composta_id), g.voltar())} /> {c.alvo}
                 <span className="texto-secundario"> · criada {dm(c.criada_em)}</span>
                 {c.pede === false && <span className="etiqueta etiqueta-pendente">não pede</span>}
               </label>
+              {c.editavel && editando !== c.composta_id && (
+                <button type="button" className="botao botao-simples" aria-label={`Editar os lotes da composta ${c.composta_id}`} onClick={() => (setEditando(c.composta_id), setPerdeu([]))}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>{" "}
+                  Editar
+                </button>
+              )}
+              {editando === c.composta_id && <EdicaoDaComposta composta={c} aoFechar={() => setEditando(null)} aoSalvar={salvouEdicao} />}
             </li>
           ))}
         </ul>

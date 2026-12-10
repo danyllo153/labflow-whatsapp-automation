@@ -920,3 +920,21 @@ button.numero-app {
 .barra-lote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
 .barra-lote-confirma { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--nao-ok, #dc2626); border-radius: 10px; background: var(--nao-ok-fundo, #fee2e2); color: var(--texto); }
 .barra-lote-confirma p { margin: 0; font-weight: 600; }
+
+/* Editar os lotes de uma composta (aba Iniciar análise): a edição abre embaixo da linha, na largura toda */
+:root .conteudo .lista-marcavel li:has(.edicao-composta) { flex-wrap: wrap; }
+.edicao-composta { flex: 1 1 100%; display: grid; gap: var(--e2, 8px); padding: 4px 0 8px; }
+.edicao-composta .campo input { max-width: 320px; }
+.edicao-composta p { margin: 0; }
+.aviso-composta { border-left: 4px solid var(--cor-atencao, #d97706); padding: 6px 10px; margin: 8px 0; }
+.aviso-composta p { margin: 4px 0; }
+
+/* Compostas que vão para o caldo: a ordem corre DESCENDO a coluna (esquerda, depois meio, depois direita) */
+@media (min-width: 900px) {
+  :root .conteudo ul.lista-marcavel.lista-por-coluna {
+    display: block;
+    column-width: 440px;
+    column-gap: 24px;
+  }
+  :root .conteudo ul.lista-marcavel.lista-por-coluna > li { break-inside: avoid; }
+}
