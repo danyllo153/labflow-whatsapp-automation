@@ -12,15 +12,23 @@ SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE app.desvios_importados
     ADD COLUMN IF NOT EXISTS origem_tipo text CHECK (origem_tipo IS NULL OR origem_tipo IN ('drop', 'tanque')),
-    ADD COLUMN IF NOT EXISTS origem_id   bigint,
-    ADD CONSTRAINT desvios_importados_origem_junta CHECK ((origem_tipo IS NULL) = (origem_id IS NULL));
+    ADD COLUMN IF NOT EXISTS origem_id   bigint;
 CREATE UNIQUE INDEX IF NOT EXISTS desvios_importados_origem ON app.desvios_importados (origem_tipo, origem_id) WHERE origem_tipo IS NOT NULL;
 
 ALTER TABLE app.desvios_em_analise
     ADD COLUMN IF NOT EXISTS origem_tipo text CHECK (origem_tipo IS NULL OR origem_tipo IN ('drop', 'tanque')),
-    ADD COLUMN IF NOT EXISTS origem_id   bigint,
-    ADD CONSTRAINT desvios_em_analise_origem_junta CHECK ((origem_tipo IS NULL) = (origem_id IS NULL));
+    ADD COLUMN IF NOT EXISTS origem_id   bigint;
 CREATE UNIQUE INDEX IF NOT EXISTS desvios_em_analise_origem ON app.desvios_em_analise (origem_tipo, origem_id) WHERE origem_tipo IS NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'desvios_importados_origem_junta' AND conrelid = 'app.desvios_importados'::regclass) THEN
+        ALTER TABLE app.desvios_importados ADD CONSTRAINT desvios_importados_origem_junta CHECK ((origem_tipo IS NULL) = (origem_id IS NULL));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'desvios_em_analise_origem_junta' AND conrelid = 'app.desvios_em_analise'::regclass) THEN
+        ALTER TABLE app.desvios_em_analise ADD CONSTRAINT desvios_em_analise_origem_junta CHECK ((origem_tipo IS NULL) = (origem_id IS NULL));
+    END IF;
+END $$;
 
 DO $$
 DECLARE nome text;

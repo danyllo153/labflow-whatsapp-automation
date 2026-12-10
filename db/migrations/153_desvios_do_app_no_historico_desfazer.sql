@@ -1,3 +1,5 @@
+-- ATENCAO: este desfazer APAGA os laudos e as linhas do Historico gerados pelo app (desvios de drop/tanque concluidos).
+-- Faca backup antes (scripts/backup-db.sh). Ao reaplicar a 153 eles voltam sozinhos, mas o laudo novo tem data/numero novos.
 -- Desfaz a 153: tira o que o app gerou sozinho (linhas do Histórico e laudos ligados a desvio de drop ou de tanque) e as colunas.
 -- Os desvios de origem não são tocados.
 

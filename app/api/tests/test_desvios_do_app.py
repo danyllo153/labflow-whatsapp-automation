@@ -121,3 +121,27 @@ def test_excluir_desvio_concluido_tira_do_historico_do_laudo_e_dos_resultados(cl
     [item] = [i for i in cliente.get("/lixeira").json()["itens"] if i["tipo"] == "desvios_drop"]
     assert cliente.post(f"/lixeira/{item['id']}/restaurar").status_code == 200
     assert len(_no_historico(cliente, "9954")) == 1 and len(_laudos(cliente, "9954")) == 1  # voltou, sem laudo em dobro
+
+
+def test_trava_ocupada_pula_a_geracao_sem_esperar(cliente, logado, conexao, hoje):
+    import os
+
+    import psycopg
+
+    from labflow_api import desvios_do_app
+
+    logado()
+    id_ = _desvio_de_drop_aberto(cliente, hoje, "9955")
+    conexao.execute("RESET ROLE")
+    quem = conexao.execute("SELECT usuario_id FROM app.credenciais ORDER BY usuario_id DESC LIMIT 1").fetchone()[0]
+    conexao.execute("SELECT fechar_desvio_drop(%s, %s, %s)", (quem, id_, [7]))
+    conexao.execute("SET ROLE labflow_app_web")
+    with psycopg.connect(os.environ["LABFLOW_DB_URL"]) as outra:  # outro pedido segurando a trava
+        outra.execute("SELECT pg_advisory_lock(%s)", (desvios_do_app.TRAVA,))
+        try:
+            assert desvios_do_app.sincronizar(conexao) == 0  # não espera e não gera
+            assert conexao.execute("SELECT count(*) FROM app.desvios_importados WHERE origem_tipo = 'drop' AND origem_id = %s", (id_,)).fetchone()[0] == 0
+        finally:
+            outra.execute("SELECT pg_advisory_unlock(%s)", (desvios_do_app.TRAVA,))
+    assert desvios_do_app.sincronizar(conexao) >= 1  # solta a trava, gera
+    assert len(_no_historico(cliente, "9955")) == 1

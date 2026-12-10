@@ -4,7 +4,7 @@ Antes só o "Desvio em análise" digitado à mão virava laudo e linha do Histó
 status Concluído que ainda não tem linha, a API cria (numa transação só) a linha do Histórico (app.desvios_importados) e o laudo
 finalizado (app.desvios_em_analise), ligados ao desvio por origem_tipo + origem_id. Roda ao fechar o desvio de drop e, para o que
 fechou por outro caminho (repetição de tanque, bot) e para o que já estava concluído, ao abrir o Histórico e a aba Laudo. É idempotente:
-o índice único da origem e a trava de conselho (advisory lock) impedem duplicar. Excluir o desvio na Lixeira esconde as duas linhas
+o índice único da origem e a trava de aviso (advisory lock, sem esperar) impedem duplicar. Excluir o desvio na Lixeira esconde as duas linhas
 (ORIGEM_VIVA); restaurar traz de volta. Quem fica como analista e autor é quem deu o resultado (ou quem abriu), nunca quem abriu a tela.
 """
 
@@ -115,7 +115,8 @@ def sincronizar(con: psycopg.Connection) -> int:
     """Gera o laudo e a linha do Histórico dos desvios concluídos que ainda não têm. Devolve quantos gerou; nunca derruba a tela."""
     try:
         with con.transaction():
-            con.execute("SELECT pg_advisory_xact_lock(%s)", (TRAVA,))
+            if not con.execute("SELECT pg_try_advisory_xact_lock(%s)", (TRAVA,)).fetchone()[0]:
+                return 0  # outro pedido já está gerando: a tela não fica em fila (a próxima abertura completa)
             pendentes = con.execute(PENDENTES, (POR_VEZ,)).fetchall()
             for r in pendentes:
                 _gerar(con, r)
