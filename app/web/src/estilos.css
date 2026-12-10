@@ -4619,3 +4619,37 @@ h2 {
   min-height: 44px;
   box-sizing: border-box;
 }
+
+/* Folha impressa (pedido do lab, 10/12): só cabeçalho com os filtros e a tabela, em folha branca, legível em preto e branco */
+@media print {
+  html,
+  body,
+  #root,
+  .conteudo,
+  .area-conteudo,
+  main {
+    background: #fff !important;
+    color: #000;
+  }
+  .barra-voltar,
+  .so-impressao .grafico-impressao {
+    display: none !important;
+  }
+  .so-impressao .tabela-dados {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  .so-impressao .tabela-dados th {
+    color: #000;
+    border-top: 1px solid #000;
+    border-bottom: 1.5px solid #000;
+  }
+  .so-impressao .tabela-dados tbody tr:nth-child(even) td {
+    background: #f0f0f0 !important;
+  }
+  .so-impressao .etiqueta {
+    background: transparent !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+}
