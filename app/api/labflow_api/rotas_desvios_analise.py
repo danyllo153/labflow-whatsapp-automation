@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from labflow_api import importar_resultados as base
-from labflow_api import laudo_desvio
+from labflow_api import desvios_do_app, laudo_desvio
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import disposicao, metadados_pdf
 from labflow_api.permissoes import exigir
@@ -160,8 +160,9 @@ def listar(
     Filtros (só dos finalizados, para a aba Laudo; tudo por parâmetro, juntos valem "e"):
     navio = TQ Navio ou Local da ocorrência; analise = campo Análises; recebimento = Local da ocorrência (a folha não tem campo
     próprio de recebimento x embarque: o tipo vem escrito no Local); de/ate = Início da análise (sem Início, o dia em que finalizou)."""
+    desvios_do_app.sincronizar(con)  # laudo do desvio concluído no app (drop, tanque), gerado sozinho (153)
     filtro: dict = {}
-    onde = ["d.situacao = 'finalizado'"]
+    onde = ["d.situacao = 'finalizado'", desvios_do_app.ORIGEM_VIVA]
     if navio.strip():
         onde.append("(d.tq_navio ILIKE %(navio)s OR d.local_ocorrencia ILIKE %(navio)s)")
         filtro["navio"] = _parecido(navio)
@@ -182,7 +183,7 @@ def listar(
     prontos = con.execute(  # noqa: S608
         f"SELECT {COLUNAS} {DE} WHERE {' AND '.join(onde)} ORDER BY d.finalizado_em DESC, d.id DESC LIMIT 200", filtro
     ).fetchall()
-    total = con.execute("SELECT count(*) FROM app.desvios_em_analise WHERE situacao = 'finalizado'").fetchone()[0]
+    total = con.execute(f"SELECT count(*) FROM app.desvios_em_analise WHERE situacao = 'finalizado' AND {desvios_do_app.ORIGEM_VIVA}").fetchone()[0]
     return Lista(em_analise=[_desvio(r) for r in abertos], finalizados=[_desvio(r) for r in prontos], total_finalizados=total)
 
 

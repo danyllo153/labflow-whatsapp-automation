@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 
+import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { enviarArquivo, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import { Busca, useLista } from "./comum";
@@ -29,6 +30,8 @@ interface Item {
   ocorrencia: string;
   acao_corretiva: string | null;
   situacao: string | null;
+  origem_tipo?: "drop" | "tanque" | null; // desvio concluído no app: dá para excluir (vai para a Lixeira)
+  origem_id?: number | null;
 }
 interface Dados {
   total: number;
@@ -108,6 +111,14 @@ export default function HistoricoDeDesvios() {
                     {pode && (
                       <td className="celula-laudo">
                         <LinkDoLaudo tipo="historico" id={i.id} nome={`de ${dia(i.data_ocorrencia)}`} />
+                        {i.origem_tipo && i.origem_id != null && (
+                          <BotaoExcluir
+                            tipo={i.origem_tipo === "drop" ? "desvios_drop" : "desvios_tanque"}
+                            id={i.origem_id}
+                            oQue={`o desvio de ${dia(i.data_ocorrencia)} (${i.navio ?? "sem local"})`}
+                            aoExcluir={lista.recarregar}
+                          />
+                        )}
                       </td>
                     )}
                   </tr>

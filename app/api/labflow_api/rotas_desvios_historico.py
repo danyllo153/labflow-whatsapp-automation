@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from labflow_api import banco
 from labflow_api import importar_desvios as imp
 from labflow_api import importar_resultados as base
-from labflow_api import laudo_desvio, laudo_esterilizacao
+from labflow_api import desvios_do_app, laudo_desvio, laudo_esterilizacao
 from labflow_api import rotas_fabrica_apelidos as apelidos
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.nome_exportacao import disposicao, metadados_pdf
@@ -116,6 +116,8 @@ class DesvioHistorico(BaseModel):
     ocorrencia: str
     acao_corretiva: str | None
     situacao: str | None
+    origem_tipo: str | None = None  # "drop" ou "tanque": o desvio concluído no app que gerou esta linha (153); nulo = importada
+    origem_id: int | None = None
 
 
 class Historico(BaseModel):
@@ -332,7 +334,7 @@ def importacoes(
 
 
 COLUNAS = ("id, fonte, data_ocorrencia, navio, viagem, load, tanque_terra, produto, fabrica, tanque_navio, tanque_armazenado, destino, item, "
-           "informado, ocorrencia, acao_corretiva, situacao")
+           "informado, ocorrencia, acao_corretiva, situacao, origem_tipo, origem_id")
 
 
 @roteador.get("", response_model=Historico)
@@ -345,10 +347,11 @@ def historico(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Historico:
     """O histórico importado, do mais novo para o mais antigo (até 300 linhas; o filtro procura no texto)."""
+    desvios_do_app.sincronizar(con)  # o desvio concluído no app entra aqui sozinho (153)
     termo = busca.strip()
     escapado = termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # % e _ do que a pessoa digitou valem como letra
     filtro: dict = {"termo": termo, "parecido": f"%{escapado}%"}
-    onde = """(%(termo)s = '' OR ocorrencia ILIKE %(parecido)s OR coalesce(navio, '') ILIKE %(parecido)s OR coalesce(produto, '') ILIKE %(parecido)s
+    onde = f"""{desvios_do_app.ORIGEM_VIVA} AND (%(termo)s = '' OR ocorrencia ILIKE %(parecido)s OR coalesce(navio, '') ILIKE %(parecido)s OR coalesce(produto, '') ILIKE %(parecido)s
               OR coalesce(load, '') ILIKE %(parecido)s OR coalesce(tanque_terra, '') ILIKE %(parecido)s OR coalesce(tanque_navio, '') ILIKE %(parecido)s
               OR coalesce(fabrica, '') ILIKE %(parecido)s OR coalesce(acao_corretiva, '') ILIKE %(parecido)s)"""
     if navio.strip():  # filtro do navio: coluna navio ou tanque do navio

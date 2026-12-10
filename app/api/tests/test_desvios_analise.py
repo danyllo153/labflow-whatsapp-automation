@@ -21,6 +21,15 @@ FOLHA = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _sem_laudo_automatico_do_app(monkeypatch):
+    """Estes testes contam linhas do Histórico e dos laudos: a geração automática dos desvios da demonstração (153) fica para
+    tests/test_desvios_do_app.py."""
+    from labflow_api import desvios_do_app
+
+    monkeypatch.setattr(desvios_do_app, "sincronizar", lambda con: 0)
+
+
 @pytest.fixture
 def logado(cliente, criar_pessoa):
     def _logar(cargo="Analista", usuario=None):

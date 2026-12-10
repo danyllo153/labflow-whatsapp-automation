@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from labflow_api import desvios_do_app
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.destinos_analises import HOWARD, TAB_INDIVIDUAL, RegraDestino, analises_extras
 from labflow_api.montagem_navio import TanqueRevisao, quantidade_nao_nfc, sugerir_compostas
@@ -505,6 +506,8 @@ def fechar_desvio_drop(
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> Gravacao:
     r = _chamar(con, "SELECT fechar_desvio_drop(%s, %s, %s)", (pessoa.usuario_id, desvio_id, sorted(set(pedido.temperaturas))))
+    if isinstance(r, dict) and r.get("ok"):
+        desvios_do_app.sincronizar(con)  # laudo e linha do Histórico de desvios, na hora (153)
     return _resposta(r, False)
 
 

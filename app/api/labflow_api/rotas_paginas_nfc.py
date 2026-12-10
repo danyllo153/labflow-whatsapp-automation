@@ -144,7 +144,7 @@ COLUNAS_DROPS = [
 
 # ---------------------------------------------------------------- Desvios (bi.desvios: de drop e de tanque)
 DESVIOS_BASE = """
-    SELECT tipo, origem, tanque, navio, data_coleta, analise, frasco, data_abertura, prazo, status, resultado,
+    SELECT desvio_id, tipo, origem, tanque, navio, data_coleta, analise, frasco, data_abertura, prazo, status, resultado,
            contagem, temperaturas, aberto_por, resultado_por, data_resultado, situacao
     FROM bi.desvios
 """
