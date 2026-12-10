@@ -938,3 +938,20 @@ button.numero-app {
   }
   :root .conteudo ul.lista-marcavel.lista-por-coluna > li { break-inside: avoid; }
 }
+
+/* O botão "Editar" da linha é compacto: sem a largura mínima de 140 px dos botões do cartão, para não empurrar nem cortar o texto "Load … · #N (lotes) · criada …" */
+:root .conteudo .lista-por-coluna li > .botao { min-width: 0; padding: 0 10px; }
+/* a edição inline alinha tudo à esquerda (o rótulo e o campo não ficam centralizados enquanto os botões ficam à esquerda) */
+.edicao-composta { justify-items: start; text-align: left; }
+:root .conteudo .lista-marcavel .edicao-composta label.campo { display: grid; flex: none; justify-items: start; align-items: start; text-align: left; white-space: normal; overflow: visible; gap: 4px; width: 100%; margin: 0; }
+.edicao-composta .campo input { width: 100%; text-align: left; }
+.edicao-composta .botoes-lado { justify-content: flex-start; }
+
+/* CIP (baias e linhas): o ponto marcado fica azul também no tema claro (fundo azul-claro, borda e ✓ no azul do app), como na água de consumo */
+:root .conteudo .botoes-pontos .botao-tipo[aria-pressed="true"] {
+  background: var(--acao-fundo);
+  border-color: var(--kit-acao, var(--acao));
+  color: var(--texto);
+  font-weight: 700;
+}
+:root .conteudo .botoes-pontos .botao-tipo[aria-pressed="true"]::before { color: var(--kit-acao, var(--acao)); }
