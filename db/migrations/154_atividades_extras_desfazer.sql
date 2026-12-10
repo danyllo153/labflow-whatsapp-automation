@@ -9,6 +9,7 @@ DROP FUNCTION IF EXISTS app.atividade_extra_excluir(bigint, bigint);
 DROP FUNCTION IF EXISTS app.atividade_extra_editar(bigint, bigint, text, date, date);
 DROP FUNCTION IF EXISTS app.atividade_extra_criar(bigint, bigint, text, date, date);
 DROP FUNCTION IF EXISTS app.atividade_extra_hoje();
+DROP POLICY IF EXISTS app_web ON app.atividades_extras;
 DROP TABLE IF EXISTS app.atividades_extras;
 DELETE FROM historico_alteracoes WHERE tabela = 'atividades_extras';
 

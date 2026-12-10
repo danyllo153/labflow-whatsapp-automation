@@ -40,6 +40,11 @@ CREATE INDEX atividades_extras_por_pessoa ON app.atividades_extras (usuario_id) 
 
 GRANT SELECT ON app.atividades_extras TO labflow_app_web;
 
+-- RLS no mesmo padrão da 143/146: o papel do app só enxerga (SELECT); quem grava são as funções SECURITY DEFINER (dono da tabela)
+ALTER TABLE app.atividades_extras ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS app_web ON app.atividades_extras;
+CREATE POLICY app_web ON app.atividades_extras FOR SELECT TO labflow_app_web USING (true);
+
 -- "Hoje" no fuso do laboratório
 CREATE OR REPLACE FUNCTION app.atividade_extra_hoje() RETURNS date AS $$
     SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date
