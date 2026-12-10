@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { enviarArquivo, enviarJson, lerJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import { formatarData } from "../../datas";
+import { CampoData } from "../../componentes/CampoData";
 
 /**
  * Importar resultados antigos de TAB e Coliformes (29/11): "Baixar modelo" (o app gera o .xlsx na hora) e "Importar resultados".
@@ -388,7 +389,7 @@ export function useImportarResultados(teste: TesteImportavel, aoMudar: () => voi
             {(!previa || previa.a_partir_de) && (
               <label className="importar-data">
                 Importar a partir de{" "}
-                <input type="date" value={aPartirDe} min="2000-01-01" disabled={ocupado} onChange={(e) => mudarData(e.target.value)} />
+                <CampoData value={aPartirDe} min="2000-01-01" aria-label="Importar a partir de" disabled={ocupado} onChange={(e) => mudarData(e.target.value)} />
                 <button type="button" className="link-botao" disabled={ocupado} onClick={() => mudarData("2018-01-01")}>
                   Desde 2018
                 </button>

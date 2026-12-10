@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { rotuloDaSituacao } from "../paginas/dados/formatos";
 
 import { formatarData, formatarDiaMes } from "../datas";
 
@@ -29,11 +30,11 @@ export function BarrasPorSituacao(props: { itens: ItemDeSituacao[]; aoEscolher?:
   const maximo = Math.max(1, ...props.itens.map((i) => i.total));
   const soma = props.itens.reduce((n, i) => n + i.total, 0);
   return (
-    <ul className="barras-situacao" aria-label={`Por situação: ${props.itens.map((i) => `${i.rotulo} ${i.total}`).join(", ")}`}>
+    <ul className="barras-situacao" aria-label={`Por situação: ${props.itens.map((i) => `${rotuloDaSituacao(i.rotulo)} ${i.total}`).join(", ")}`}>
       {props.itens.map((i) => {
         const conteudo = (
           <>
-            <span className="barra-rotulo">{i.rotulo}</span>
+            <span className="barra-rotulo">{rotuloDaSituacao(i.rotulo)}</span>
             <span className="barra-trilho" aria-hidden="true">
               <span className="barra-preenchida" style={{ width: `${Math.max(2, (i.total / maximo) * 100)}%`, background: corDaSituacao(i.rotulo) }} />
             </span>
@@ -50,7 +51,7 @@ export function BarrasPorSituacao(props: { itens: ItemDeSituacao[]; aoEscolher?:
                 type="button"
                 className={`barra-linha${props.escolhido === i.rotulo ? " escolhida" : ""}`}
                 aria-pressed={props.escolhido === i.rotulo}
-                title={`Filtrar por ${i.rotulo}`}
+                title={`Filtrar por ${rotuloDaSituacao(i.rotulo)}`}
                 onClick={() => props.aoEscolher?.(i.rotulo)}
               >
                 {conteudo}

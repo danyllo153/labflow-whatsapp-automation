@@ -296,6 +296,9 @@ RECEBIMENTO_BASE = """
 
 
 
+HOJE_SAO_PAULO = "(now() AT TIME ZONE 'America/Sao_Paulo')::date"
+
+
 def filtro_recebimento(
     data_de: date | None,
     data_ate: date | None,
@@ -307,12 +310,18 @@ def filtro_recebimento(
     quem: str | None,
     por_lote: bool = False,
     resultado: str | None = None,
+    digitados_hoje: bool = False,
 ) -> _Filtro:
     f = _Filtro()
     if data_de:
         f.add("prevista >= %s", data_de)
     if data_ate:
         f.add("prevista <= %s", data_ate)
+    if digitados_hoje:
+        # "Digitados hoje": algum resultado do lote foi gravado hoje. data_leitura (das views) é o dia, no fuso de São Paulo,
+        # em que a leitura foi registrada (lido_em); na tabela por lote vale a mais recente (max), que é hoje se qualquer
+        # uma das três análises foi digitada hoje. O dia de "hoje" também é o de São Paulo, no servidor, e não o do navegador.
+        f.add(f"data_leitura = {HOJE_SAO_PAULO}")
     if por_lote:
         f.periodo_do_lote(data_de, data_ate)  # poda antes de agrupar; o filtro acima continua valendo (resultado igual)
     f.igual("load", load.strip() if load else None)
@@ -342,28 +351,31 @@ class FiltrosRecebimento:
         situacao: Literal["Ok", "Não ok", "Atrasado", "Vence hoje", "No prazo"] | None = None,
         quem: str | None = Query(default=None, description="Parte do nome de quem leu"),
         resultado: str | None = Query(default=None, max_length=10, description='O resultado, ex.: "<10"'),
+        digitados_hoje: bool = Query(default=False, description="Só os lotes com algum resultado digitado hoje (dia de São Paulo)"),
     ) -> None:
         self.data_de, self.data_ate, self.load, self.lote = data_de, data_ate, load, lote
         self.fabrica, self.analise, self.situacao, self.quem, self.resultado = fabrica, analise, situacao, quem, resultado
+        self.digitados_hoje = digitados_hoje
 
     def montar(self) -> _Filtro:
         """Uma linha por análise (o gráfico)."""
         return filtro_recebimento(
             self.data_de, self.data_ate, self.load, self.lote, self.fabrica, self.analise, self.situacao, self.quem,
-            resultado=self.resultado,
+            resultado=self.resultado, digitados_hoje=self.digitados_hoje,
         )
 
     def montar_tabela(self) -> _Filtro:
         """Uma linha por lote (a tabela e o Excel)."""
         return filtro_recebimento(
             self.data_de, self.data_ate, self.load, self.lote, self.fabrica, self.analise, self.situacao, self.quem,
-            por_lote=True, resultado=self.resultado,
+            por_lote=True, resultado=self.resultado, digitados_hoje=self.digitados_hoje,
         )
 
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Data prevista de", self.data_de), ("Data prevista até", self.data_ate), ("Load", self.load),
                 ("Lote", self.lote), ("Fábrica", self.fabrica), ("Análise", self.analise),
-                ("Situação", self.situacao), ("Quem leu", self.quem), ("Resultado", self.resultado)]
+                ("Situação", self.situacao), ("Quem leu", self.quem), ("Resultado", self.resultado),
+                ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 RECEBIMENTO_POR_LOTE = por_lote(RECEBIMENTO_BASE, "load, item, fabrica, lote")

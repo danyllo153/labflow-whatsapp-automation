@@ -20,3 +20,8 @@ export function classeDaSituacao(situacao: string): string {
   if (situacao === "Vence hoje" || situacao === "Em andamento") return "etiqueta etiqueta-pendente";
   return "etiqueta etiqueta-neutra";
 }
+
+/** Só o texto mostrado: "Vence hoje" aparece como "De hoje"; o valor que vai para a API e para o filtro continua o mesmo. */
+export function rotuloDaSituacao(situacao: string): string {
+  return situacao === "Vence hoje" ? "De hoje" : situacao;
+}

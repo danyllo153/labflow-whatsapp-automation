@@ -194,11 +194,13 @@ describe("Importar resultados antigos de TAB e Coliformes", () => {
     const campo = within(painel).getByLabelText(/Importar a partir de/) as HTMLInputElement;
     const umAno = new Date();
     umAno.setFullYear(umAno.getFullYear() - 1);
-    expect(campo.value).toBe(`${umAno.getFullYear()}-${String(umAno.getMonth() + 1).padStart(2, "0")}-${String(umAno.getDate()).padStart(2, "0")}`);
-    expect(chamadas.find((c) => c.url.startsWith("/paginas/importar-resultados/tab/previa?a_partir_de=" + campo.value))).toBeTruthy();
+    const iso = `${umAno.getFullYear()}-${String(umAno.getMonth() + 1).padStart(2, "0")}-${String(umAno.getDate()).padStart(2, "0")}`;
+    // na tela é DD/MM/AAAA (datas-br); na consulta, o ISO que a API espera
+    expect(campo.value).toBe(`${String(umAno.getDate()).padStart(2, "0")}/${String(umAno.getMonth() + 1).padStart(2, "0")}/${umAno.getFullYear()}`);
+    expect(chamadas.find((c) => c.url.startsWith("/paginas/importar-resultados/tab/previa?a_partir_de=" + iso))).toBeTruthy();
     // mudar a data lê de novo, sem gravar
     await u.clear(campo);
-    await u.type(campo, "2020-01-01");
+    await u.type(campo, "01/01/2020");
     await waitFor(() => expect(chamadas.some((c) => c.url === "/paginas/importar-resultados/tab/previa?a_partir_de=2020-01-01")).toBe(true));
     expect(chamadas.some((c) => c.url.includes("/gravar"))).toBe(false);
     await u.click(await within(painel).findByRole("button", { name: "Importar 3 resultados" }));
