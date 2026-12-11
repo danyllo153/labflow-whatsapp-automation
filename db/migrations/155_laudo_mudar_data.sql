@@ -7,7 +7,9 @@
 -- com search_path fixo, que confere o cargo lá dentro (Admin e Analista) e guarda quem, quando e o valor antigo em
 -- historico_alteracoes. Tipos aceitos (lista fechada, a mesma da Lixeira): recebimento_lotes e recebimento_nfc (data do
 -- recebimento = data da análise), lotes_meio (recebido_em), coletas_superficie e coletas_agua_processo (a data da coleta; a
--- hora fica). Data no futuro: recusada. Os prazos de leitura (C.T 48h, B.L 72h/120h) saem da data, então mudam junto.
+-- hora fica). Folha finalizada: recusada AQUI (a linha e a folha dela ficam travadas até o fim da transação), não só na API.
+-- Data no futuro: recusada. C.T/B.L já lido NÃO impede (decisão do Danyllo, 11/12); TAB e Coliformes não dependem da data do lote
+-- (testes.data_feito é própria), então nada a recusar por eles. Os prazos de leitura (C.T 48h, B.L 72h/120h) saem da data, então mudam junto.
 
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -22,6 +24,7 @@ DECLARE
     v_antes  date;
     v_hoje   date := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
     v_ts_ant timestamptz;
+    v_aberta boolean;
 BEGIN
     SELECT cargo INTO v_cargo FROM usuarios WHERE id = p_quem;
     IF v_cargo IS NULL THEN
@@ -55,6 +58,17 @@ BEGIN
     END IF;
     IF v_antes IS NULL THEN
         RAISE EXCEPTION 'Linha não encontrada (talvez outra pessoa a tenha excluído).';
+    END IF;
+    -- a folha da linha tem de estar em preenchimento (trava a folha, para ninguém finalizar no meio)
+    IF p_tipo IN ('recebimento_lotes', 'recebimento_nfc') THEN
+        EXECUTE format('SELECT p.impresso_em IS NULL FROM %s x JOIN app.paginas_laudo p ON p.id = x.pagina_id WHERE x.%I = $1 FOR UPDATE OF p',
+                       CASE p_tipo WHEN 'recebimento_lotes' THEN 'app.recebimento_laudo' ELSE 'app.recebimento_nfc_laudo' END,
+                       CASE p_tipo WHEN 'recebimento_lotes' THEN 'recebimento_lote_id' ELSE 'recebimento_nfc_id' END) INTO v_aberta USING p_id;
+    ELSE
+        EXECUTE format('SELECT p.impresso_em IS NULL FROM %s t JOIN app.paginas_laudo p ON p.id = t.pagina_id WHERE t.id = $1 FOR UPDATE OF p', v_tab) INTO v_aberta USING p_id;
+    END IF;
+    IF v_aberta IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'A folha deste laudo está finalizada (ou a linha não está numa folha). Reabra a folha antes de mudar a data.';
     END IF;
     IF v_antes = p_data THEN
         RAISE EXCEPTION 'Nada mudou: a data nova é igual à atual.';

@@ -198,3 +198,39 @@ def test_meios_editar_data_muda_o_lote(cliente, logado, hoje, conexao):
     assert r.status_code == 200, r.text
     assert [l["textos"][2] for l in r.json()["linhas"]] == ["L1", "L0"]
     assert conexao.execute("SELECT recebido_em FROM app.lotes_meio WHERE id = %s", (ids[0],)).fetchone()[0] == hoje - timedelta(days=1)
+
+
+def test_consultor_nao_muda_data_nem_lista_linhas(cliente, logado, hoje):
+    logado()
+    _nfc(cliente, "98770", hoje - timedelta(days=2), [1])
+    pagina = _pagina_com(cliente, "98770")
+    linha = _linhas(cliente, pagina)["linhas"][-1]
+    logado("Consultor")
+    assert cliente.put(f"/laudos/recebimento-nfc/{pagina}/linhas/{linha['id']}/data", json={"data": str(hoje - timedelta(days=1))}).status_code == 403
+    assert cliente.get(f"/laudos/recebimento-nfc/{pagina}/linhas").status_code == 403
+
+
+def test_linha_de_outra_folha_ou_outro_laudo_da_404(cliente, logado, hoje):
+    logado()
+    _nfc(cliente, "98780", hoje - timedelta(days=2), [1])
+    pagina = _pagina_com(cliente, "98780")
+    linha = _linhas(cliente, pagina)["linhas"][-1]
+    nova = str(hoje - timedelta(days=1))
+    assert cliente.put(f"/laudos/recebimento-nfc/{pagina}/linhas/999999/data", json={"data": nova}).status_code == 404  # id que não é da folha
+    assert cliente.put(f"/laudos/recebimento-nfc/{pagina + 999}/linhas/{linha['id']}/data", json={"data": nova}).status_code == 404  # folha que não existe
+    # a mesma linha pedida pelo laudo errado (FCOJ): a folha não é daquele laudo
+    assert cliente.put(f"/laudos/recebimento-fcoj/{pagina}/linhas/{linha['id']}/data", json={"data": nova}).status_code == 404
+
+
+def test_o_banco_recusa_a_data_de_folha_finalizada_mesmo_sem_a_api(cliente, logado, hoje, conexao):
+    logado()
+    _nfc(cliente, "98790", hoje - timedelta(days=2), [1])
+    pagina = _pagina_com(cliente, "98790")
+    linha = _linhas(cliente, pagina)["linhas"][-1]
+    assert cliente.post(f"/laudos/recebimento-nfc/{pagina}/finalizar").status_code == 200
+    uid = conexao.execute("SELECT id FROM usuarios WHERE cargo = 'Analista' ORDER BY id DESC LIMIT 1").fetchone()[0]
+    import psycopg
+
+    with pytest.raises(psycopg.errors.RaiseException, match="finalizada"):
+        with conexao.transaction():
+            conexao.execute("SELECT app.laudo_mudar_data(%s, 'recebimento_nfc', %s, %s)", (uid, linha["id"], hoje - timedelta(days=1)))
