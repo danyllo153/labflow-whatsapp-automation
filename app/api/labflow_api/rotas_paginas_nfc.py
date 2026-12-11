@@ -45,10 +45,29 @@ def _periodo(f: _Filtro, coluna: str, de: date | None, ate: date | None) -> None
 
 
 # ---------------------------------------------------------------- Tanques (bi.leituras_nfc)
+# metodo (Profundidade/Superficie) e data_analise: a tela de Tanques terra separa o Psicrotróficos em profundidade e superfície.
+# destino_*: para onde vai o tanque terra (coleta -> viagem cadastrada, ou navio + viagem digitada ainda sem revisão); o tanque do
+# navio vem da ligação mais nova (app.navio_tt_ligacoes -> navio_revisao_tanques) da viagem da coleta. Sem destino (prévia): tudo nulo.
 TANQUES_BASE = """
-    SELECT origem, tanque, navio, data_coleta, frasco, analise, etapa, prevista, contagem, resultado,
-           situacao, lida_por, lida_em, repeticao
-    FROM bi.leituras_nfc
+    SELECT t.coleta_id, t.origem, t.tanque, t.navio, t.data_coleta, t.frasco, t.analise, t.metodo, t.etapa, t.prevista,
+           t.data_analise, t.contagem, t.resultado, t.situacao, t.lida_por, t.lida_em, t.repeticao,
+           d.destino_navio, d.destino_tanque, COALESCE(d.destino_sem_revisao, false) AS destino_sem_revisao
+    FROM bi.leituras_nfc t
+    LEFT JOIN LATERAL (
+        SELECT COALESCE(nv.nome, nd.nome) AS destino_navio,
+               (SELECT rt.tq_navio
+                  FROM app.navio_tt_ligacoes l
+                  JOIN app.navio_revisao_tanques rt ON rt.id = l.revisao_tanque_id
+                  JOIN app.navio_revisoes r ON r.id = rt.revisao_id
+                 WHERE l.coleta_id = c.id AND r.viagem_id = c.navio_viagem_id
+                 ORDER BY r.id DESC LIMIT 1) AS destino_tanque,
+               (c.navio_viagem_id IS NULL AND c.destino_navio_id IS NOT NULL) AS destino_sem_revisao
+          FROM public.coletas c
+          LEFT JOIN app.navio_viagens v ON v.id = c.navio_viagem_id
+          LEFT JOIN app.navios_nossos nv ON nv.id = v.navio_id
+          LEFT JOIN app.navios_nossos nd ON nd.id = c.destino_navio_id
+         WHERE c.id = t.coleta_id
+    ) d ON t.origem = 'Terra'
 """
 ORDEM_TANQUES = "data_coleta DESC, origem, navio, tanque, analise, frasco, etapa DESC"
 
@@ -96,7 +115,7 @@ class FiltrosTanques:
 
 COLUNAS_TANQUES = [
     ("data_coleta", "Data da coleta"), ("origem", "Origem"), ("navio", "Navio"), ("tanque", "Tanque"),
-    ("analise", "Análise"), ("frasco", "Frasco"), ("etapa", "Etapa"), ("prevista", "Leitura prevista"),
+    ("analise", "Análise"), ("metodo", "Método"), ("frasco", "Frasco"), ("etapa", "Etapa"), ("prevista", "Leitura prevista"),
     ("contagem", "Placas"), ("resultado", "Resultado"), ("situacao", "Situação"), ("lida_por", "Lido por"),
     ("lida_em", "Lido em"),
 ]

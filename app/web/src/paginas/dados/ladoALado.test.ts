@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agruparDrops, agruparTanques, resumoDasLinhas, type CelulaDeAnalise } from "./ladoALado";
+import { agruparDrops, agruparLinhas, agruparTanques, destinoDoTanque, resumoDasLinhas, type CelulaDeAnalise } from "./ladoALado";
 
 const base = { data_coleta: "2026-11-20", origem: "Terra", navio: null, tanque: "T99", frasco: "Normal", lida_por: "Ana (demo)", repeticao: false };
 
@@ -101,5 +101,29 @@ describe("Drops lado a lado", () => {
     ]);
     expect(linhas).toHaveLength(2);
     expect(resumoDasLinhas(linhas)).toEqual([{ rotulo: "No prazo", total: 1 }, { rotulo: "Concluído", total: 1 }]);
+  });
+});
+
+describe("Tanques terra: Coleta | Análise | Tanque | Navio e Normal | Stress", () => {
+  const base = { coleta_id: 7, origem: "Terra", tanque: "44", data_coleta: "2026-12-01", prevista: "2026-12-05", data_analise: "2026-12-02", situacao: "Lido", resultado: "Ok", contagem: "<1, <1, <1" };
+  const linhas = [
+    { ...base, frasco: "Normal", analise: "C.T", metodo: "Profundidade", etapa: "Leitura final", destino_navio: "Navio Teste 1", destino_tanque: "3" },
+    { ...base, frasco: "Normal", analise: "Psicrotróficos", metodo: "Superficie", etapa: "Pré-leitura", destino_navio: "Navio Teste 1", destino_tanque: "3" },
+    { ...base, frasco: "Stress", analise: "B.L", metodo: "Superficie", etapa: "Leitura final", destino_navio: "Navio Teste 1", destino_tanque: "3" },
+  ];
+
+  it("uma linha por coleta, sem B.L de superfície, com o navio e o tanque", () => {
+    const { colunas, linhas: r } = agruparLinhas("tanques-terra", linhas);
+    expect(r).toHaveLength(1);
+    expect(r[0].destino).toBe("Navio Teste 1 · tanque 3");
+    expect((r[0].n_ct as { texto: string }).texto).toBe("F: <1, <1, <1");
+    expect(r[0].n_ps).toBeDefined();
+    expect(r[0].s_bl).toBeUndefined(); // B.L de superfície não entra
+    expect(colunas.map((c) => c.rotulo)).toEqual(["Coleta", "Análise", "Tanque", "Navio", "C.T 48h", "B.L Prof. 120h", "Psicro Prof. 240h", "Psicro Sup. 240h", "Data de análise", "C.T 48h", "B.L Prof. 120h", "Psicro Prof. 240h", "Psicro Sup. 240h"]);
+  });
+
+  it("o destino sem revisão e sem vínculo", () => {
+    expect(destinoDoTanque({ destino_navio: "Navio Teste 2", destino_sem_revisao: true })).toBe("Navio Teste 2 · sem revisão ainda");
+    expect(destinoDoTanque({})).toBe("");
   });
 });

@@ -4434,6 +4434,53 @@ h2 {
   border: 1px solid currentColor;
 }
 
+/* Tanques terra (11/12): P (pré-leitura) e F (leitura final) um embaixo do outro, com a legenda acima da tabela */
+.celula-pf {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.linha-pf {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.letra-pf {
+  display: inline-block;
+  min-width: 14px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--texto-secundario);
+  background: var(--linha-suave);
+  border-radius: 4px;
+}
+
+.legenda-pf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.legenda-pf .texto-secundario {
+  font-size: inherit;
+}
+
+.legenda-pf li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 /* Normal | Stress mais compacto e com o tanque fixo na rolagem horizontal (28/11) */
 .tabela-normal-stress {
   font-size: 0.85rem;

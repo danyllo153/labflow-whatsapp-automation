@@ -1,8 +1,9 @@
 /** Páginas do laboratório (07 §5): o que cada uma mostra e filtra. A API já filtra pelas views do Power BI. */
 
 // "analise": célula das tabelas lado a lado (ladoALado.ts: Tanques e Drops, 27/11)
+// "destino": o navio e o tanque para onde vai o tanque terra, ou "—" (Tanques terra, 11/12)
 // "contagem": o resultado de uma análise na linha do lote (27/10), em vermelho quando a situação dela é Não ok
-export type Formato = "texto" | "data" | "dataHora" | "situacao" | "fabrica" | "amostra" | "contagem" | "analise";
+export type Formato = "texto" | "data" | "dataHora" | "situacao" | "fabrica" | "amostra" | "contagem" | "analise" | "destino";
 
 /** O C.T 48h, o B.L 72h e o B.L 120h na mesma linha do lote (Recebimento FCOJ e Embarque, 27/10). */
 const COLUNAS_DAS_CONTAGENS: Coluna[] = [

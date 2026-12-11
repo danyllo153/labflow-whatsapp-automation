@@ -16,7 +16,7 @@ import { classeDaSituacao, formatar, rotuloDaSituacao } from "./formatos";
 import { CampoData } from "../../componentes/CampoData";
 import Dashboard, { type Linha } from "./Dashboard";
 import { BarrasPorSituacao, type ItemDeSituacao } from "../../componentes/Graficos";
-import { ROTULO_DO_ESTADO_DROP, agruparLinhas, resumoDasLinhas, type Agrupada, type CelulaDeAnalise } from "./ladoALado";
+import { ROTULO_DO_ESTADO, ROTULO_DO_ESTADO_DROP, agruparLinhas, resumoDasLinhas, type Agrupada, type CelulaDeAnalise, type TipoDeAgrupamento } from "./ladoALado";
 
 /**
  * Página do laboratório em leitura (07 §5; APP-015): filtros com etiquetas removíveis, tabela (cartões no celular),
@@ -100,6 +100,19 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
           <span className={`estado-celula estado-${c.estado}`}>{ROTULO_DO_ESTADO_DROP[c.estado]}</span> <span className="texto-secundario">{c.texto}</span>
         </>
       );
+    if (c.partes && c.compacta)
+      return (
+        <span className="celula-pf">
+          {c.partes.map((p, i) => (
+            <span key={i} className="linha-pf" title={p.dica} aria-label={`${p.prefixo === "P" ? "Pré-leitura" : "Leitura final"}: ${p.dica ?? p.texto}`}>
+              <b className="letra-pf" aria-hidden="true">{p.prefixo}</b>
+              <span aria-hidden="true" className={p.estado === "resultado" ? (p.nao_ok ? "contagem-nao-ok" : undefined) : `estado-celula estado-${p.estado}`}>
+                {p.texto}
+              </span>
+            </span>
+          ))}
+        </span>
+      );
     if (c.partes)
       return (
         <>
@@ -114,6 +127,9 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
       );
     return <span className={c.nao_ok ? "contagem-nao-ok" : undefined}>{c.texto}</span>;
   }
+  // Tanques terra: para onde vai o tanque; sem revisão ainda em cinza, sem destino (prévia) "—"
+  if (coluna.formato === "destino")
+    return !texto ? <span className="texto-secundario">—</span> : texto.endsWith("sem revisão ainda") ? <span className="texto-secundario">{texto}</span> : <>{texto}</>;
   if (coluna.formato === "amostra" && texto) return <span className={`etiqueta ${texto === "Fresh" ? "etiqueta-fresh" : "etiqueta-past"}`}>{texto}</span>;
   return <>{texto}</>;
 }
@@ -169,12 +185,14 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   const buscarTodas = lerTodas;
 
   const resumoGuardado = useRef<{ chave: string; em: number; resumo?: ItemDeSituacao[] | null; resumo_coluna?: string | null } | null>(null);
+  // Tanques terra tem a sua própria tabela (Coleta | Análise | Tanque | Navio e Normal | Stress); Tanques navio segue a de sempre
+  const tipoAgrupar: TipoDeAgrupamento | undefined = def.agrupar === "tanques" && def.fixos?.origem === "Terra" ? "tanques-terra" : def.agrupar;
   const paginaDoServidor = def.agrupar ? 1 : pagina; // agrupado: a página é fatiada aqui, sem buscar de novo
   const carregar = useCallback(async () => {
     try {
       if (def.agrupar) {
         const { linhas, total } = await lerTodas();
-        setAgrupado({ ...agruparLinhas(def.agrupar, linhas), cortado: total > linhas.length });
+        setAgrupado({ ...agruparLinhas(tipoAgrupar as TipoDeAgrupamento, linhas), cortado: total > linhas.length });
         setErro("");
         return;
       }
@@ -197,7 +215,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar a página.");
     }
-  }, [def.api, def.agrupar, def.fixos, comBusca, paginaDoServidor, lerTodas, versaoImportacao]);
+  }, [def.api, def.agrupar, tipoAgrupar, def.fixos, comBusca, paginaDoServidor, lerTodas, versaoImportacao]);
 
   useAtualizacaoAutomatica(carregar, ATUALIZAR_A_CADA_MS);
 
@@ -247,7 +265,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         setAvisoImpressao(`São ${totalDoFiltro} linhas: para imprimir, filtre até ${LIMITE_IMPRESSAO} ou use o Excel.`);
         return;
       }
-      const todas = def.agrupar ? agruparLinhas(def.agrupar, bruto).linhas : bruto;
+      const todas = def.agrupar ? agruparLinhas(tipoAgrupar as TipoDeAgrupamento, bruto).linhas : bruto;
       let imagem: string | null = null;
       try {
         imagem = dashboardAberto && canvasDoGrafico.current ? canvasDoGrafico.current.toDataURL("image/png") : null;
@@ -581,6 +599,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
                 Mostrando os {LIMITE_IMPRESSAO} registros mais recentes do filtro: filtre por período para ver o resto.
               </p>
             )}
+            {tipoAgrupar === "tanques-terra" && dados.linhas.length > 0 && <LegendaPF />}
             {dados.linhas.length === 0 ? (
               <div className="cartao">
                 <p>Nenhum registro com esses filtros.</p>
@@ -627,6 +646,23 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
         </div>
       )}
     </section>
+  );
+}
+
+/** A legenda da tabela de Tanques terra: o que é P e F, o que a data sozinha quer dizer e as siglas das colunas. */
+function LegendaPF() {
+  return (
+    <ul className="legenda-pf" aria-label="Legenda da tabela">
+      <li><b className="letra-pf">P</b> pré-leitura</li>
+      <li><b className="letra-pf">F</b> leitura final</li>
+      <li>Só a data, ainda sem leitura:</li>
+      {(["para_ler", "em_analise", "atrasado"] as const).map((e) => (
+        <li key={e}>
+          <span className={`estado-celula estado-${e}`}>dd/mm</span> {ROTULO_DO_ESTADO[e].toLowerCase()}
+        </li>
+      ))}
+      <li className="texto-secundario">Prof. = profundidade · Sup. = superfície</li>
+    </ul>
   );
 }
 
