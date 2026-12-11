@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { enviarJson, lerJson } from "../../api";
 import { useSessao } from "../../sessao";
 import { nomeDoCargo } from "../../cargos";
+import type { ListaDeAtividadesExtras } from "../AtividadesExtras";
+import PainelAtividadeExtra from "./PainelAtividadeExtra";
 
 /**
  * Admin → Pessoas (07 §10; APP-016). Tudo o que grava pede confirmação, dizendo o que vai acontecer.
@@ -432,6 +434,17 @@ export default function Pessoas() {
   const [aberta, setAberta] = useState<number | null>(null);
   const [cadastrando, setCadastrando] = useState(false);
   const [provisoria, setProvisoria] = useState<Provisoria | null>(null);
+  const [extras, setExtras] = useState<ListaDeAtividadesExtras | null>(null);
+  const [comExtra, setComExtra] = useState<number | null>(null); // a pessoa cujo painel de atividade extra está aberto
+
+  // atividade extra é um extra da tela: se não carregar, Pessoas segue sem ela
+  const carregarExtras = useCallback(async () => {
+    try {
+      setExtras(await lerJson<ListaDeAtividadesExtras>("/atividades-extras"));
+    } catch {
+      setExtras(null);
+    }
+  }, []);
 
   const carregar = useCallback(async () => {
     try {
@@ -444,7 +457,8 @@ export default function Pessoas() {
 
   useEffect(() => {
     void carregar();
-  }, [carregar]);
+    void carregarExtras();
+  }, [carregar, carregarExtras]);
 
   if (!eu?.pode.includes("gerenciar_pessoas")) {
     return (
@@ -493,14 +507,14 @@ export default function Pessoas() {
       {!pessoas && !erro && <p className="carregando">Carregando...</p>}
       <ul className="lista-pessoas">
         {!!pessoas?.length && (
-          <li className="cabeca-tabela" aria-hidden="true">
+          <li className="cabeca-tabela pessoa-linha" aria-hidden="true">
             <span>Nome{lite ? "" : " e acesso"}</span>
             <span>Situação</span>
             <span />
           </li>
         )}
         {pessoas?.map((p) => (
-          <li key={p.id} className="cartao">
+          <li key={p.id} className="cartao pessoa-linha">
             <div className="pessoa-cabeca">
               <div>
                 <strong>{p.nome || "(sem nome)"}</strong>
@@ -512,15 +526,42 @@ export default function Pessoas() {
               </div>
               <span className={classeDaSituacao(p.situacao)}>{p.situacao}</span>
             </div>
-            <button
-              type="button"
-              className="botao-secundario botao-da-linha"
-              aria-expanded={aberta === p.id}
-              aria-label={aberta === p.id ? "Fechar" : `Editar ${p.nome || ""}`.trim()}
-              onClick={() => setAberta(aberta === p.id ? null : p.id)}
-            >
-              {aberta === p.id ? "Fechar" : "Editar"}
-            </button>
+            <div className="pessoa-acoes">
+              {extras && (
+                <button
+                  type="button"
+                  className="botao-secundario botao-da-linha"
+                  aria-expanded={comExtra === p.id}
+                  aria-label={`Atividade extra de ${p.nome || "pessoa"}`}
+                  onClick={() => setComExtra(comExtra === p.id ? null : p.id)}
+                >
+                  Atividade extra
+                  {extras.itens.some((a) => a.usuario_id === p.id && a.estado === "aberta") && (
+                    <span className="contador" aria-label="em aberto">
+                      {extras.itens.filter((a) => a.usuario_id === p.id && a.estado === "aberta").length}
+                    </span>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                className="botao-secundario botao-da-linha"
+                aria-expanded={aberta === p.id}
+                aria-label={aberta === p.id ? "Fechar" : `Editar ${p.nome || ""}`.trim()}
+                onClick={() => setAberta(aberta === p.id ? null : p.id)}
+              >
+                {aberta === p.id ? "Fechar" : "Editar"}
+              </button>
+            </div>
+            {extras && comExtra === p.id && (
+              <PainelAtividadeExtra
+                nome={p.nome || p.usuario || `Pessoa ${p.id}`}
+                usuarioId={p.id}
+                itens={extras.itens.filter((a) => a.usuario_id === p.id)}
+                hoje={extras.hoje}
+                aoMudar={carregarExtras}
+              />
+            )}
             {aberta === p.id && (
               <Gerenciar
                 key={`${p.id}-${p.cargo}-${p.usuario}-${p.situacao}`}

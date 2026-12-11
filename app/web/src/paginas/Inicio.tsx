@@ -11,6 +11,7 @@ import MediaPorTurno from "../componentes/MediaPorTurno";
 import TabelaDePendencias, { tipoDa } from "../componentes/TabelaDePendencias";
 import { useSessao } from "../sessao";
 import { useAtividades } from "./AtividadesDoTurno";
+import AvisoAtividadesExtras from "./AtividadesExtras";
 import { IconeAcao } from "./LaudoEsterilizacao";
 import type { EstadoDoTurno } from "./Turno";
 import { formatarData } from "../datas";
@@ -84,6 +85,8 @@ export default function Inicio() {
           Você ainda não entrou no turno. <Link to="/turno">Entrar no turno</Link>
         </div>
       )}
+
+      <AvisoAtividadesExtras />
 
       <div className="abas-com-acoes">
         <AbasDaPagina titulo="Início" abas={ABAS} aba={aba} irPara={irPara} />

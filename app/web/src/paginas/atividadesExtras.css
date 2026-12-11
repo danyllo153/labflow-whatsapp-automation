@@ -1,0 +1,169 @@
+/* Atividade extra: o aviso vermelho do Turno/Início e o painel em Pessoas. Só as cores e variáveis do kit (claro e escuro). */
+
+:root .aviso-atividades-extras {
+  background: var(--kit-perigo-fundo);
+  color: var(--texto);
+  border: 1px solid var(--kit-perigo-borda);
+  border-left: 5px solid var(--kit-perigo);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0 0 var(--e3, 12px);
+}
+
+:root .aviso-atividades-extras h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  color: var(--kit-perigo);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .aviso-atividades-extras ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+:root .atividade-extra-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--kit-perigo-borda);
+}
+
+:root .atividade-extra-linha:first-child {
+  border-top: 0;
+}
+
+:root .atividade-extra-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 320px;
+  overflow-wrap: anywhere;
+}
+
+:root .atividade-extra-prazo {
+  font-size: var(--fs-rotulo, 0.85rem);
+  color: var(--texto-secundario);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .atividade-extra-vencida .atividade-extra-prazo {
+  color: var(--kit-perigo);
+  font-weight: 700;
+}
+
+:root .atividade-extra-feita .atividade-extra-texto {
+  color: var(--texto-secundario);
+}
+
+:root .atividade-extra-confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 100%;
+}
+
+:root .atividade-extra-confirmar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .atividade-extra-erro {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* Pessoas: dois botões na linha e o painel da pessoa */
+:root .conteudo .pessoa-acoes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (min-width: 900px) {
+  :root .conteudo .lista-pessoas > li.cartao.pessoa-linha,
+  :root .conteudo .lista-pessoas > li.cabeca-tabela.pessoa-linha {
+    grid-template-columns: minmax(0, 1fr) 190px 262px;
+  }
+}
+
+:root .conteudo .painel-atividades-extras {
+  display: grid;
+  gap: var(--e3, 12px);
+  padding: 8px 0 4px;
+}
+
+:root .conteudo .painel-atividades-extras h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+:root .conteudo .atividades-extras-da-pessoa {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+:root .conteudo .atividades-extras-da-pessoa > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+:root .conteudo .form-atividade-extra {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+}
+
+:root .conteudo .form-atividade-extra .grade-datas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-end;
+}
+
+:root .conteudo .form-atividade-extra .atalhos-prazo {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* ajustes da auditoria visual (escuro e folgas) */
+/* contador dentro do botão: legível no claro e no escuro (usa a cor do texto do botão, com alfa) */
+:root .conteudo .pessoa-acoes .contador {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  margin-left: 6px;
+}
+
+/* OK e Cancelar do "Feito" do tamanho do texto, sem esticar */
+:root .atividade-extra-confirmar .botao {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding-inline: 18px;
+}
+
+/* o contador de letras fica colado no campo */
+:root .conteudo .form-atividade-extra > p {
+  margin: -4px 0 0;
+}
