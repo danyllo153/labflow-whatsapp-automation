@@ -4653,3 +4653,26 @@ h2 {
     border: 1px solid #000;
   }
 }
+
+/* Editar linhas do laudo (11/12/2026): a lista abre logo abaixo do cartão da folha, rola de lado em tela estreita */
+.editar-linhas {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--linha-suave);
+  border-radius: 8px;
+}
+.tabela-editar-linhas {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.tabela-editar-linhas th,
+.tabela-editar-linhas td {
+  border-bottom: 1px solid var(--linha-suave);
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+.tabela-editar-linhas td:last-child {
+  white-space: normal;
+}

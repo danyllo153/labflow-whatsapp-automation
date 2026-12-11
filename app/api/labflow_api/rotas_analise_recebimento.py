@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
-from labflow_api import laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
@@ -753,18 +753,25 @@ def distribuir_lotes(con: psycopg.Connection) -> None:
         da_load[(load_id, dia)] = destinos[0]
 
 
-def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
+def _ordem_fcoj(aberta: bool) -> str:
+    """Folha em preenchimento: pela data da análise e, no empate, pela ordem de registro (11/12). Finalizada: a de antes."""
+    return "r.data_recebimento, x.incluido_em, l.numero, r.lote, r.id" if aberta else "x.incluido_em, r.data_recebimento, l.numero, r.lote"
+
+
+def _linhas_fcoj(con: psycopg.Connection, pagina_id: int) -> list[dict]:
+    """As linhas da folha do FCOJ, na ordem do PDF (a mesma da tela "Editar linhas"). `primeira` = primeira linha do load na folha:
+    só nela o PDF escreve Load, Fábrica, Item, as caixas e o aviso de lote faltante."""
     linhas = con.execute(
         """
         SELECT l.id, l.numero, f.nome, i.codigo, r.lote, r.data_recebimento,
                (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', c.valor))
                 FROM contagens c WHERE c.recebimento_lote_id = r.id),
                (SELECT array_agg(r2.lote) FROM recebimento_lotes r2 WHERE r2.load_id = l.id),
-               coalesce(u.nome, cr.usuario)
+               coalesce(u.nome, cr.usuario), r.id
         FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
         JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
         LEFT JOIN usuarios u ON u.id = r.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = r.registrado_por
-        WHERE x.pagina_id = %s ORDER BY x.incluido_em, r.data_recebimento, l.numero, r.lote
+        WHERE x.pagina_id = %s ORDER BY """ + _ordem_fcoj(laudos.folha_aberta(con, pagina_id)) + """
         """,
         (pagina_id,),
     ).fetchall()
@@ -774,25 +781,34 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
         ([l[0] for l in linhas],),
     ):
         caixas.setdefault(load_id, []).append(caixa)
-    celulas, anterior, analistas = [], (None, None), []
-    for n, (load_id, load, fab, item, lote, recebido, leituras, todos, quem) in enumerate(linhas):
-        primeira = load_id != anterior[0]
-        leituras = leituras or {}
+    saida, anterior = [], None
+    for load_id, load, fab, item, lote, recebido, leituras, todos, quem, rid in linhas:
+        primeira = load_id != anterior
         faltam = lotes_que_faltam(todos or []) if primeira else []
+        obs = " · ".join(t for t in (
+            ("CX: " + ", ".join(map(str, caixas[load_id]))) if primeira and load_id in caixas else "",  # caixa: uma vez por load
+            ("* " + ", ".join(map(str, faltam))) if faltam else "",  # * = lote faltante
+        ) if t)
+        saida.append(dict(id=rid, load=load, fab=fab or "", item=item, lote=lote, recebido=recebido, leituras=leituras or {}, obs=obs, primeira=primeira, quem=quem))
+        anterior = load_id
+    return saida
+
+
+def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
+    celulas, anterior, analistas = [], None, []
+    for n, d in enumerate(_linhas_fcoj(con, pagina_id)):
+        primeira, recebido = d["primeira"], d["recebido"]
         textos = [
-            load if primeira else "", (fab or "") if primeira else "", item if primeira else "",
-            str(lote),
-            recebido.strftime("%d.%m.%y") if primeira or recebido != anterior[1] else "",
-            *(_texto(leituras.get(cod)) or "" for cod in ANALISES),
-            " · ".join(t for t in (
-                ("CX: " + ", ".join(map(str, caixas[load_id]))) if primeira and load_id in caixas else "",  # caixa: uma vez por load
-                ("* " + ", ".join(map(str, faltam))) if faltam else "",  # * = lote faltante
-            ) if t),
+            d["load"] if primeira else "", d["fab"] if primeira else "", d["item"] if primeira else "",
+            str(d["lote"]),
+            recebido.strftime("%d.%m.%y") if primeira or recebido != anterior else "",
+            *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES),
+            d["obs"],
         ]
         for i, texto in enumerate(textos):
             celulas.append(TABELA.celula(texto, n, i, centro=i != 8, tamanho=8.5))
-        anterior = (load_id, recebido)
-        nome = laudo_esterilizacao.primeiro_nome(quem) if quem else ""
+        anterior = recebido
+        nome = laudo_esterilizacao.primeiro_nome(d["quem"]) if d["quem"] else ""
         if nome and nome not in analistas:
             analistas.append(nome)
     # "Analista Responsável": quem foi escolhido para a folha (086); sem escolha, quem registrou
@@ -802,8 +818,26 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
     return laudos.preencher(modelo, _demonstracao, celulas)
 
 
+COLUNAS_DO_EDITOR = ("Load", "Fábrica", "Item", "Lote", "Data da análise", "C.T 48h", "B.L 72h", "B.L 120h", "Observação")
+
+
+def _editor_fcoj(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    return [
+        laudo_linhas.LinhaDoLaudo(
+            id=d["id"], data=d["recebido"], rotulo=f"o lote {d['lote']} do load {d['load']}",
+            textos=[d["load"], d["fab"], d["item"], str(d["lote"]), d["recebido"].strftime("%d/%m/%Y"),
+                    *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES), d["obs"]],
+        )
+        for d in _linhas_fcoj(con, pagina_id)
+    ]
+
+
 laudos.registrar(
     laudos.Laudo(
+        editor=laudo_linhas.EditorDeLinhas(
+            tipo="recebimento_lotes", colunas=COLUNAS_DO_EDITOR, listar=_editor_fcoj,
+            exclusao="tira a linha do laudo e manda o lote (com as leituras dele) para a Lixeira; some também da tela Recebimento",
+        ),
         nome=NOME_DO_LAUDO, titulo="Recebimento de FCOJ", modelo=NOME_DO_LAUDO, capacidade=TABELA.linhas,
         contar_sql="""
             SELECT count(*), min(r.data_recebimento), max(r.data_recebimento)
@@ -844,6 +878,40 @@ def distribuir_lotes_nfc(con: psycopg.Connection) -> None:
             "INSERT INTO app.recebimento_nfc_laudo (recebimento_nfc_id, pagina_id) VALUES (%s, %s)",
             (linha_id, laudos.pagina_com_vaga(con, NOME_DO_LAUDO_NFC)),
         )
+    reorganizar_folhas_nfc(con)
+
+
+def reorganizar_folhas_nfc(con: psycopg.Connection) -> None:
+    """Pedido de 11/12: as linhas saem ordenadas pela data da análise, mesmo digitadas fora de ordem. As folhas EM PREENCHIMENTO
+    se refazem: todas as linhas delas, na ordem (data, depois a ordem de registro), enchem as folhas abertas de 15 em 15. Folha
+    finalizada nunca é tocada. Só muda de folha a linha que precisa (e só quando a ordem mudou)."""
+    abertas = [
+        i for (i,) in con.execute(
+            "SELECT id FROM app.paginas_laudo WHERE laudo = %s AND impresso_em IS NULL AND excluida_em IS NULL ORDER BY id FOR UPDATE",
+            (NOME_DO_LAUDO_NFC,),
+        )
+    ]
+    if len(abertas) < 1:
+        return
+    for n, (linha_id, atual) in enumerate(
+        con.execute(
+            """
+            SELECT x.recebimento_nfc_id, x.pagina_id FROM app.recebimento_nfc_laudo x
+            JOIN recebimento_nfc r ON r.id = x.recebimento_nfc_id JOIN loads l ON l.id = r.load_id
+            WHERE x.pagina_id = ANY(%s) ORDER BY """ + _ordem_nfc(True),
+            (abertas,),
+        ).fetchall()
+    ):
+        destino = abertas[min(n // TABELA.linhas, len(abertas) - 1)]
+        if destino != atual:
+            con.execute("UPDATE app.recebimento_nfc_laudo SET pagina_id = %s WHERE recebimento_nfc_id = %s", (destino, linha_id))
+
+
+def _ordem_nfc(aberta: bool) -> str:
+    return (
+        "r.data_recebimento, x.incluido_em, l.numero, r.lote, r.amostra DESC, r.id" if aberta
+        else "x.incluido_em, r.data_recebimento, l.numero, r.lote, r.amostra DESC"
+    )
 
 
 def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
@@ -856,7 +924,7 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
         FROM app.recebimento_nfc_laudo x JOIN recebimento_nfc r ON r.id = x.recebimento_nfc_id
         JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
         LEFT JOIN usuarios u ON u.id = r.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = r.registrado_por
-        WHERE x.pagina_id = %s ORDER BY x.incluido_em, r.data_recebimento, l.numero, r.lote, r.amostra DESC
+        WHERE x.pagina_id = %s ORDER BY """ + _ordem_nfc(laudos.folha_aberta(con, pagina_id)) + """
         """,
         (pagina_id,),
     ).fetchall()
@@ -882,8 +950,33 @@ def _gerar_laudo_nfc(con: psycopg.Connection, pagina_id: int, modelo: bytes | No
     return laudos.preencher(modelo, _demonstracao, celulas)
 
 
+def _editor_nfc(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    saida = []
+    for rid, load, fab, item, lote, amostra, diluicao, recebido, leituras in con.execute(
+        """
+        SELECT r.id, l.numero, f.nome, i.codigo, r.lote, r.amostra, r.diluicao, r.data_recebimento,
+               (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', CASE WHEN c.sinal = '<' THEN c.valor ELSE c.valor_lido END))
+                FROM contagens_nfc c WHERE c.recebimento_nfc_id = r.id)
+        FROM app.recebimento_nfc_laudo x JOIN recebimento_nfc r ON r.id = x.recebimento_nfc_id
+        JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
+        WHERE x.pagina_id = %s ORDER BY """ + _ordem_nfc(laudos.folha_aberta(con, pagina_id)),
+        (pagina_id,),
+    ).fetchall():
+        leituras = leituras or {}
+        saida.append(laudo_linhas.LinhaDoLaudo(
+            id=rid, data=recebido, rotulo=f"o lote {lote} ({amostra}) do load {load}",
+            textos=[load, fab or "", item, str(lote), recebido.strftime("%d/%m/%Y"),
+                    *(_texto(leituras.get(cod)) or "" for cod in ANALISES), f"{amostra} {_diluicao(diluicao)}"],
+        ))
+    return saida
+
+
 laudos.registrar(
     laudos.Laudo(
+        editor=laudo_linhas.EditorDeLinhas(
+            tipo="recebimento_nfc", colunas=COLUNAS_DO_EDITOR, listar=_editor_nfc,
+            exclusao="tira a linha do laudo e manda o lote NFC (com as leituras dele) para a Lixeira; some também da tela Recebimento NFC",
+        ),
         nome=NOME_DO_LAUDO_NFC, titulo="Recebimento NFC", modelo=NOME_DO_LAUDO, capacidade=TABELA.linhas,
         contar_sql="""
             SELECT count(*), min(r.data_recebimento), max(r.data_recebimento)

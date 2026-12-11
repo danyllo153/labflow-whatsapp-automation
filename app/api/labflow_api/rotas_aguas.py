@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from labflow_api import laudo_esterilizacao, laudos, rotas_turno
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
@@ -621,6 +621,19 @@ def _gerar_agua(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -
     return laudos.preencher(modelo, _demo_agua, celulas, deitada={"escala": ESCALA_AGUA, "altura": ALTURA_AGUA})
 
 
+def _editor_agua(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    saida = []
+    for linha in con.execute(AGUA_SQL + " AND c.pagina_id = %s ORDER BY c.coletada_em, c.id", (pagina_id,)).fetchall()[:CAPACIDADE_AGUA]:
+        col = _coleta_agua(linha, date.max)
+        textos = [col.dia.strftime("%d/%m/%Y"), col.hora]
+        for p in PONTOS:
+            l = col.pontos[p]
+            textos += [(l.ct or "") if l.coletado else "-", (l.bl or "") if l.coletado else "-"]
+        textos += [col.observacao or "-", laudo_esterilizacao.primeiro_nome(col.quem)]
+        saida.append(laudo_linhas.LinhaDoLaudo(id=col.id, data=col.dia, rotulo=f"a coleta de {col.dia:%d/%m/%Y} {col.hora}", textos=textos))
+    return saida
+
+
 def _riscos_agua(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> list[tuple[float, float, float, float]]:
     """A folha encerrada: o traço que fecha as linhas vazias, do canto de baixo à esquerda ao de cima à direita do bloco vazio
     (em pontos da folha; a tabela está deitada, então as linhas vão da direita para a esquerda)."""
@@ -640,6 +653,12 @@ def _aceitar_agua(pdf: bytes) -> None:
 
 laudos.registrar(
     laudos.Laudo(
+        editor=laudo_linhas.EditorDeLinhas(
+            tipo="coletas_agua_processo",
+            colunas=("Data", "Hora", "Manifold C.T.", "Manifold B.L.", "Câm. 4 C.T.", "Câm. 4 B.L.", "Câm. 5 C.T.", "Câm. 5 B.L.", "Câm. 6 C.T.", "Câm. 6 B.L.", "Observação", "Analista"),
+            listar=_editor_agua,
+            exclusao="tira a coleta do laudo e manda o registro dela para a Lixeira; some também da tela Água do processo",
+        ),
         nome="agua-processo", titulo="Análise microbiológica da água do processo", modelo="agua-processo",
         capacidade=CAPACIDADE_AGUA,
         contar_sql="SELECT count(*), min(coletada_em), max(coletada_em) FROM app.coletas_agua_processo WHERE pagina_id = %s AND excluida_em IS NULL",
@@ -666,9 +685,26 @@ def _gerar_superficie(con: psycopg.Connection, pagina_id: int, modelo: bytes | N
     return laudos.preencher(modelo, DEMO_SUPERFICIE, celulas)
 
 
+def _editor_superficie(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    saida = []
+    for linha in con.execute(SUPERFICIE_SQL + " AND c.pagina_id = %s ORDER BY c.coletada_em, c.id", (pagina_id,)).fetchall()[: TABELA_SUPERFICIE.linhas]:
+        col = _coleta_superficie(linha, date.max)
+        obs = f"Análise {col.analisada_em:%d.%m.%y}" + (f" · {col.observacao}" if col.observacao else "")
+        saida.append(laudo_linhas.LinhaDoLaudo(
+            id=col.id, data=col.dia, rotulo=f"a coleta {col.tipo} {col.ponto} de {col.dia:%d/%m/%Y}",
+            textos=[col.dia.strftime("%d/%m/%Y"), col.hora, f"{col.tipo} {col.ponto}", col.ct_48 or "", col.bl_72 or "", col.bl_120 or "", obs],
+        ))
+    return saida
+
+
 for _tipo in ("Baia", "Linha"):
     laudos.registrar(
         laudos.Laudo(
+            editor=laudo_linhas.EditorDeLinhas(
+                tipo="coletas_superficie", colunas=("Data coleta", "Hora", "Ponto da coleta", "C.T. 48h", "B.L. 72h", "B.L. 120h", "Observação"),
+                listar=_editor_superficie,
+                exclusao="tira a coleta do laudo e manda o registro dela para a Lixeira; some também da tela Superfícies",
+            ),
             nome=f"superficies-{_tipo}", titulo=f"Limpeza de superfícies · {'baias' if _tipo == 'Baia' else 'linhas'}",
             modelo="limpeza-superficies", capacidade=TABELA_SUPERFICIE.linhas,
             contar_sql="SELECT count(*), min(coletada_em), max(coletada_em) FROM app.coletas_superficie WHERE pagina_id = %s AND excluida_em IS NULL",

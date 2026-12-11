@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 
 import { enviarArquivo, enviarJson, lerJson } from "../api";
+import EditarLinhasDoLaudo from "../componentes/EditarLinhasDoLaudo";
 import NomesNoLaudo from "../componentes/NomesNoLaudo";
 import { useSessao } from "../sessao";
 import { formatarData } from "../datas";
@@ -34,6 +35,7 @@ export interface DadosLaudos {
   paginas: PaginaDoLaudo[];
   guarda?: string | null; // o prazo de guarda do rodapé do modelo (01/11), ex.: "1 mês"
   vencidas?: number; // finalizadas que passaram do prazo: saem da lista
+  editar_linhas?: boolean; // o laudo tem "Editar linhas" (11/12): mudar a data e excluir cada linha da folha em preenchimento
 }
 
 function dm(data: string | null): string {
@@ -64,6 +66,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   const [dados, setDados] = useState<DadosLaudos | null>(null);
   const [erro, setErro] = useState("");
   const [nomesAbertos, setNomesAbertos] = useState<number | null>(null); // a folha com "Quem vai no laudo" aberto
+  const [linhasAbertas, setLinhasAbertas] = useState<number | null>(null); // a folha com "Editar linhas" aberto
   const { pessoa } = useSessao();
   const podeApagar = !!pessoa?.pode.includes("gerenciar_pessoas"); // 01/11: só o Admin apaga a folha de vez
 
@@ -182,6 +185,17 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
                     <IconeAcao nome="refazer" />
                     Refazer folha
                   </button>
+                  {dados.editar_linhas && (
+                    <button
+                      type="button"
+                      className="acao-laudo"
+                      aria-expanded={linhasAbertas === p.id}
+                      aria-label={`Editar linhas da página ${p.numero}`}
+                      onClick={() => setLinhasAbertas(linhasAbertas === p.id ? null : p.id)}
+                    >
+                      Editar linhas
+                    </button>
+                  )}
                   {config.nomes && (
                     <button
                       type="button"
@@ -197,6 +211,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
                 </span>
               </div>
               {config.nomes && nomesAbertos === p.id && <NomesNoLaudo laudo={config.nomes} paginaId={p.id} />}
+              {dados.editar_linhas && linhasAbertas === p.id && <EditarLinhasDoLaudo base={config.base} paginaId={p.id} aoMudar={() => void carregar()} />}
               {confirmar?.pagina.id === p.id && <Confirmar pedido={confirmar} base={config.base} aoConfirmar={(comAnalises) => void acao(p.id, confirmar.acao, comAnalises)} aoVoltar={() => setConfirmar(null)} />}
             </li>
           ))}

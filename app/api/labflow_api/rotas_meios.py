@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from labflow_api import banco, laudo_esterilizacao, laudos, nomes_laudo, rotas_turno
+from labflow_api import banco, laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir, pode
 from labflow_api.rotas_turno import FUSO
@@ -443,10 +443,32 @@ DEMONSTRACAO = laudos.demonstracao(
     ("Data receb.", "Meio de cultura", "Número do lote", "Estado conservação", "pH", "Observação"),
 )
 
+def _editor_meio(meio: str):
+    def listar(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+        return [
+            laudo_linhas.LinhaDoLaudo(
+                id=rid, data=recebido, rotulo=f"o lote {lote} de {meio}",
+                textos=[recebido.strftime("%d/%m/%Y"), meio.upper() if meio == "Wort" else meio, lote, conservacao, ph, obs or "-"],
+            )
+            for rid, recebido, lote, conservacao, ph, obs in con.execute(
+                """
+                SELECT id, recebido_em, lote, conservacao, ph, observacao FROM app.lotes_meio
+                WHERE pagina_id = %s AND excluido_em IS NULL ORDER BY recebido_em, id
+                """,
+                (pagina_id,),
+            )
+        ]
+
+    return laudo_linhas.EditorDeLinhas(
+        tipo="lotes_meio", colunas=("Data receb.", "Meio de cultura", "Número do lote", "Estado conservação", "pH", "Observação"), listar=listar,
+        exclusao="tira o lote do laudo e manda o registro dele para a Lixeira; some também da tela Meios e lotes",
+    )
+
+
 for _meio in MEIOS:
     laudos.registrar(
         laudos.Laudo(
-            nome=f"meios-{_meio}", titulo=f"Meios de cultura · {_meio}", modelo=MODELO, capacidade=LINHAS_POR_FOLHA,
+            editor=_editor_meio(_meio), nome=f"meios-{_meio}", titulo=f"Meios de cultura · {_meio}", modelo=MODELO, capacidade=LINHAS_POR_FOLHA,
             contar_sql="SELECT count(*), min(recebido_em), max(recebido_em) FROM app.lotes_meio WHERE pagina_id = %s AND excluido_em IS NULL",
             gerar=_gerar(_meio), traco=TABELA,
         )
