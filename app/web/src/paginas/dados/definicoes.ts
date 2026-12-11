@@ -225,6 +225,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "resultado", rotulo: "Resultado", tipo: "opcoes", opcoes: ["Ok", "Não ok", "Pendente"] },
       { chave: "situacao", rotulo: "Situação", tipo: "opcoes", opcoes: ["Lido", "Atrasado", "Vence hoje", "No prazo"], rotulos: DE_HOJE },
       { chave: "quem", rotulo: "Quem leu", tipo: "texto" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -545,6 +546,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "data_ate", rotulo: "Coleta até", tipo: "data" },
       { chave: "tanque", rotulo: "Tanque", tipo: "texto" },
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["Em andamento", "Atrasado", "Concluído"] },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
   {
@@ -575,6 +577,7 @@ export const PAGINAS: DefinicaoDePagina[] = [
       { chave: "status", rotulo: "Status", tipo: "opcoes", opcoes: ["Em andamento", "Atrasado", "Concluído"] },
       { chave: "data_de", rotulo: "Última data de", tipo: "data" },
       { chave: "data_ate", rotulo: "Última data até", tipo: "data" },
+      { chave: "digitados_hoje", rotulo: "Digitados hoje", tipo: "alternar", rotulos: { true: "Sim" } },
     ],
   },
 ];

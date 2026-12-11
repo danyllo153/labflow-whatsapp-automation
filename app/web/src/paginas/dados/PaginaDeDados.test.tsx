@@ -409,4 +409,39 @@ describe("Recebimento FCOJ: Digitados hoje, De hoje e datas dd/mm/aaaa", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("Tanques terra e Tanques navio (Navios) também têm a pílula, que vai à API e ao Excel e combina com os outros filtros", async () => {
+    for (const [caminho, filtro] of [["tanques-terra", "tanque=T1"], ["navios", "navio=TESTE"]]) {
+      const api = `/paginas/${caminho}`;
+      const { urls } = abrir(`/paginas/${caminho}?${filtro}`, { [`GET ${api}`]: (url: string) => paginaDe(lotes, url) });
+      const u = userEvent.setup();
+      await screen.findByText(/2 registros/);
+      const pilula = screen.getByRole("button", { name: "Digitados hoje" });
+      expect(pilula).toHaveAttribute("aria-pressed", "false");
+      await u.click(pilula);
+      expect(endereco).toContain("digitados_hoje=true");
+      expect(endereco).toContain(filtro);
+      await waitFor(() => expect(urls.some((x) => x.startsWith(`${api}?`) && x.includes("digitados_hoje=true") && x.includes(filtro))).toBe(true));
+      expect(screen.getByRole("button", { name: "Digitados hoje" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("link", { name: "Exportar Excel" }).getAttribute("href")).toContain("digitados_hoje=true");
+      await u.click(screen.getByRole("button", { name: "Digitados hoje" }));
+      expect(endereco).not.toContain("digitados_hoje");
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a impressão de Tanques terra com a pílula ligada traz todas as linhas (tudo=true)", async () => {
+    const muitos = Array.from({ length: 120 }, (_, i) => ({ coleta_id: i + 1, tanque: `T${i + 1}`, data_coleta: "2026-12-10", status: "Em andamento" }));
+    const { urls } = abrir("/paginas/tanques-terra?digitados_hoje=true", { "GET /paginas/tanques-terra": (url: string) => paginaDe(muitos, url) });
+    window.print = vi.fn();
+    const u = userEvent.setup();
+    await screen.findByText("120 registros · página 1 de 3");
+    await u.click(screen.getByRole("button", { name: "Imprimir" }));
+    await u.click(await screen.findByRole("button", { name: "A4 deitado" }));
+    const impressao = await screen.findByTestId("impressao");
+    expect(within(impressao).getAllByRole("row")).toHaveLength(121);
+    expect(urls.some((x) => x.includes("tudo=true") && x.includes("digitados_hoje=true"))).toBe(true);
+    expect(within(impressao).getByText(/Digitados hoje: Sim/)).toBeInTheDocument();
+  });
 });

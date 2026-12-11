@@ -21,6 +21,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'labflow_leitura') THEN CREATE ROLE labflow_leitura; END IF;
   -- Igual ao servidor (docs/postgres-migracao.md): ninguém conecta no banco sem GRANT CONNECT próprio
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
+  -- Fuso fixado no banco, como no servidor (docs/postgres-migracao.md): CURRENT_DATE é o "hoje" de Brasília. Sem isto, depois das 21h
+  -- de Brasília o banco de teste (UTC) já estaria no dia seguinte e os testes de data falhariam.
+  EXECUTE format('ALTER DATABASE %I SET timezone TO ''America/Sao_Paulo''', current_database());
 END $$;
 SQL
 

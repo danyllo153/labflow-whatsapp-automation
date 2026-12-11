@@ -145,3 +145,13 @@ def test_trava_ocupada_pula_a_geracao_sem_esperar(cliente, logado, conexao, hoje
             outra.execute("SELECT pg_advisory_unlock(%s)", (desvios_do_app.TRAVA,))
     assert desvios_do_app.sincronizar(conexao) >= 1  # solta a trava, gera
     assert len(_no_historico(cliente, "9955")) == 1
+
+
+def test_banco_de_teste_tem_o_fuso_de_sao_paulo_como_o_servidor(conexao):
+    """CURRENT_DATE nas funções do banco (abrir/fechar desvio) é o "hoje" de Brasília, mesmo às 23h50 de lá (02h50 UTC do dia seguinte)."""
+    assert conexao.execute("SHOW timezone").fetchone()[0] == "America/Sao_Paulo"
+    dia = conexao.execute(
+        "SELECT (timestamptz '2026-12-11 02:50+00' AT TIME ZONE 'America/Sao_Paulo')::date, "
+        "(SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date = CURRENT_DATE)"
+    ).fetchone()
+    assert str(dia[0]) == "2026-12-10" and dia[1] is True  # 23h50 de 10/12 em SP, não 11/12

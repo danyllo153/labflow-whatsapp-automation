@@ -224,3 +224,91 @@ def test_excel_igual_a_pagina(cliente, logado, pagina):
     total = cliente.get(f"/paginas/{pagina}").json()["total"]
     folha = load_workbook(BytesIO(cliente.get(f"/paginas/{pagina}/excel").content)).worksheets[0]
     assert folha.max_row - 1 == total > 0
+
+
+# ---------------------------------------------------------------- "Digitados hoje" (pílula das páginas de Dados)
+def _zerar_horas(conexao):
+    """Nenhuma leitura digitada: a hora de pré-leitura e de leitura final vazias (bi.leituras_nfc.lida_em)."""
+    conexao.execute("UPDATE analises SET pre_leitura_em = NULL, leitura_final_em = NULL")
+
+
+def _coleta_com_leitura(conexao, origem):
+    return _um(conexao, "SELECT coleta_id FROM bi.leituras_nfc l JOIN bi.coletas c USING (coleta_id) "
+                        "WHERE c.origem = %s ORDER BY coleta_id LIMIT 1", origem)
+
+
+def test_tanques_terra_digitados_hoje_so_o_tanque_com_leitura_gravada_hoje(cliente, logado, conexao):
+    logado()
+    _zerar_horas(conexao)
+    cid = _coleta_com_leitura(conexao, "Terra")
+    hoje = lambda **p: cliente.get("/paginas/tanques-terra", params={"digitados_hoje": True, "por_pagina": 200, **p}).json()
+    assert hoje()["total"] == 0  # ninguém digitou nada hoje
+    conexao.execute("UPDATE analises SET pre_leitura_em = now() WHERE coleta_id = %s", (cid,))
+    assert [l["coleta_id"] for l in hoje()["linhas"]] == [cid]
+    total = cliente.get("/paginas/tanques-terra", params={"por_pagina": 200}).json()["total"]
+    assert total > 1  # sem a pílula, todos os tanques
+    assert cliente.get("/paginas/tanques-terra", params={"digitados_hoje": False}).json()["total"] == total
+    # combina com os outros filtros
+    tanque = _um(conexao, "SELECT tanque FROM bi.coletas WHERE coleta_id = %s", cid)
+    assert hoje(tanque=tanque)["total"] == 1
+    assert hoje(tanque="XX-NAO-EXISTE")["total"] == 0
+    # a leitura final também vale; ontem (dia de São Paulo) não vale
+    conexao.execute("UPDATE analises SET pre_leitura_em = now() - interval '1 day' WHERE coleta_id = %s", (cid,))
+    assert hoje()["total"] == 0
+    conexao.execute("UPDATE analises SET leitura_final_em = now() WHERE coleta_id = %s", (cid,))
+    assert [l["coleta_id"] for l in hoje()["linhas"]] == [cid]
+    # Excel com o mesmo filtro, descrito na planilha
+    r = cliente.get("/paginas/tanques-terra/excel", params={"digitados_hoje": True})
+    assert r.status_code == 200 and len(r.content) > 0
+
+
+def test_tanques_terra_digitados_hoje_usa_o_dia_de_sao_paulo(cliente, logado, conexao):
+    """00h10 de São Paulo de hoje já é "hoje", e 23h50 de ontem em São Paulo não é, seja qual for o fuso do servidor."""
+    logado()
+    _zerar_horas(conexao)
+    cid = _coleta_com_leitura(conexao, "Terra")
+    dia = "(now() AT TIME ZONE 'America/Sao_Paulo')::date"
+    conexao.execute(f"UPDATE analises SET pre_leitura_em = (({dia} + time '00:10') AT TIME ZONE 'America/Sao_Paulo') WHERE coleta_id = %s", (cid,))
+    assert cliente.get("/paginas/tanques-terra", params={"digitados_hoje": True}).json()["total"] == 1
+    conexao.execute(f"UPDATE analises SET pre_leitura_em = (({dia} - 1 + time '23:50') AT TIME ZONE 'America/Sao_Paulo') WHERE coleta_id = %s", (cid,))
+    assert cliente.get("/paginas/tanques-terra", params={"digitados_hoje": True}).json()["total"] == 0
+
+
+def test_navios_digitados_hoje_tanque_nfc_ou_embarque_fcoj(cliente, logado, conexao):
+    logado()
+    _zerar_horas(conexao)
+    conexao.execute("UPDATE contagens SET lido_em = now() - interval '5 days'")
+    hoje = lambda **p: cliente.get("/paginas/navios", params={"digitados_hoje": True, "por_pagina": 200, **p}).json()
+    assert hoje()["total"] == 0
+    # leitura gravada hoje num tanque NFC de navio: só aquele navio
+    cid = _coleta_com_leitura(conexao, "Navio")
+    navio_nfc = _um(conexao, "SELECT navio FROM bi.coletas WHERE coleta_id = %s", cid)
+    conexao.execute("UPDATE analises SET pre_leitura_em = now() WHERE coleta_id = %s", (cid,))
+    assert [l["navio"] for l in hoje()["linhas"]] == [navio_nfc]
+    total = cliente.get("/paginas/navios", params={"por_pagina": 200}).json()["total"]
+    assert total > 1
+    assert cliente.get("/paginas/navios", params={"digitados_hoje": False}).json()["total"] == total
+    # combina com os outros filtros
+    assert hoje(navio=navio_nfc)["total"] == 1
+    assert hoje(navio="XX-NAO-EXISTE")["total"] == 0
+    # C.T/B.L do embarque FCOJ digitado hoje também faz o navio aparecer
+    _zerar_horas(conexao)
+    nome = _um(conexao, "SELECT navio FROM bi.contagens WHERE origem = 'Embarque' AND lido ORDER BY navio LIMIT 1")
+    conexao.execute(
+        "UPDATE contagens SET lido_em = now() WHERE id IN (SELECT id FROM vw_contagens WHERE embarque_amostra_id IN "
+        "(SELECT ea.id FROM embarque_amostras ea JOIN embarques e ON e.id = ea.embarque_id JOIN navios n ON n.id = e.navio_id "
+        "WHERE trim(n.nome || ' ' || n.viagem) = %s))", (nome,))
+    assert nome in [l["navio"] for l in hoje()["linhas"]]
+    assert cliente.get("/paginas/navios/excel", params={"digitados_hoje": True}).status_code == 200
+
+
+def test_tanques_digitados_hoje_na_pagina_antiga_de_tanques(cliente, logado, conexao):
+    logado()
+    _zerar_horas(conexao)
+    cid = _coleta_com_leitura(conexao, "Terra")
+    hoje = lambda: cliente.get("/paginas/tanques", params={"digitados_hoje": True, "por_pagina": 200}).json()
+    assert hoje()["total"] == 0
+    conexao.execute("UPDATE analises SET pre_leitura_em = now() WHERE coleta_id = %s", (cid,))
+    linhas = hoje()["linhas"]
+    assert linhas and all(l["lida_em"] is not None for l in linhas)
+    assert cliente.get("/paginas/tanques/excel", params={"digitados_hoje": True}).status_code == 200

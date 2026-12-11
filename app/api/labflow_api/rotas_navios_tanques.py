@@ -20,11 +20,16 @@ from pydantic import BaseModel
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
-from labflow_api.rotas_paginas import LIMITE_TUDO, RESUMO_DESCRICAO, TUDO_DESCRICAO, Pagina, _barrar_coletor, _Filtro, _linhas_para_excel, _paginar
+from labflow_api.rotas_paginas import HOJE_SAO_PAULO, LIMITE_TUDO, RESUMO_DESCRICAO, TUDO_DESCRICAO, Pagina, _barrar_coletor, _Filtro, _linhas_para_excel, _paginar
 
 roteador = APIRouter(prefix="/paginas", tags=["páginas"])
 
 Status = Literal["Concluído", "Atrasado", "Em andamento"]
+
+# "Digitados hoje" (pílula das páginas de Dados): a leitura (pré-leitura ou leitura final) foi gravada hoje. A coluna é
+# bi.leituras_nfc.lida_em (hora em que a leitura foi registrada, gatilho da 030); o dia é o de São Paulo, no servidor.
+LEITURA_DIGITADA_HOJE = f"(lida_em AT TIME ZONE 'America/Sao_Paulo')::date = {HOJE_SAO_PAULO}"
+DIGITADOS_HOJE_DESCRICAO = "Só o que teve leitura digitada hoje (dia de São Paulo)"
 
 
 def _status(atrasados: str, pendentes: str) -> str:
@@ -78,8 +83,10 @@ class FiltrosTanquesTerra:
         data_ate: date | None = None,
         tanque: str | None = None,
         status: Status | None = None,
+        digitados_hoje: bool = Query(default=False, description=DIGITADOS_HOJE_DESCRICAO),
     ) -> None:
         self.data_de, self.data_ate, self.tanque, self.status = data_de, data_ate, tanque, status
+        self.digitados_hoje = digitados_hoje
 
     def montar(self) -> _Filtro:
         f = _Filtro()
@@ -89,10 +96,13 @@ class FiltrosTanquesTerra:
             f.add("data_coleta <= %s", self.data_ate)
         f.igual("tanque", self.tanque.strip().upper() if self.tanque else None)
         f.igual("status", self.status)
+        if self.digitados_hoje:  # o tanque (coleta) teve alguma leitura gravada hoje
+            f.add(f"coleta_id IN (SELECT coleta_id FROM bi.leituras_nfc WHERE {LEITURA_DIGITADA_HOJE})")
         return f
 
     def descricao(self) -> list[tuple[str, Any]]:
-        return [("Coleta de", self.data_de), ("Coleta até", self.data_ate), ("Tanque", self.tanque), ("Status", self.status)]
+        return [("Coleta de", self.data_de), ("Coleta até", self.data_ate), ("Tanque", self.tanque), ("Status", self.status),
+                ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_TANQUES_TERRA = [
@@ -258,8 +268,10 @@ class FiltrosNavios:
         navio: str | None = Query(default=None, description="Parte do nome"),
         produto: Literal["NFC", "FCOJ"] | None = Query(default=None, description="Só navios com NFC ou só com FCOJ"),
         status: Status | None = None,
+        digitados_hoje: bool = Query(default=False, description=DIGITADOS_HOJE_DESCRICAO),
     ) -> None:
         self.data_de, self.data_ate, self.navio, self.produto, self.status = data_de, data_ate, navio, produto, status
+        self.digitados_hoje = digitados_hoje
 
     def montar(self) -> _Filtro:
         f = _Filtro()
@@ -271,11 +283,16 @@ class FiltrosNavios:
         if self.produto:
             f.add("produto LIKE %s", f"%{self.produto}%")
         f.igual("status", self.status)
+        if self.digitados_hoje:  # o navio teve leitura gravada hoje: em algum tanque NFC ou em C.T/B.L do embarque FCOJ
+            f.add(
+                "navio IN (SELECT navio FROM bi.leituras_nfc WHERE origem = 'Navio' AND " + LEITURA_DIGITADA_HOJE
+                + f" UNION SELECT navio FROM bi.contagens WHERE origem = 'Embarque' AND data_leitura = {HOJE_SAO_PAULO})"
+            )
         return f
 
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Última data de", self.data_de), ("Última data até", self.data_ate), ("Navio", self.navio),
-                ("Produto", self.produto), ("Status", self.status)]
+                ("Produto", self.produto), ("Status", self.status), ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_NAVIOS = [

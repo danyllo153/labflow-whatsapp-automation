@@ -15,6 +15,7 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.excel import MIME_XLSX, planilha, resposta_xlsx
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_paginas import (
+    HOJE_SAO_PAULO,
     LIMITE_TUDO,
     RESUMO_DESCRICAO,
     TUDO_DESCRICAO,
@@ -66,10 +67,11 @@ class FiltrosTanques:
         resultado: Literal["Ok", "Não ok", "Pendente"] | None = None,
         situacao: Literal["Lido", "Atrasado", "Vence hoje", "No prazo"] | None = None,
         quem: str | None = Query(default=None, description="Parte do nome de quem leu"),
+        digitados_hoje: bool = Query(default=False, description="Só as leituras digitadas hoje (dia de São Paulo)"),
     ) -> None:
         self.data_de, self.data_ate, self.origem, self.tanque, self.navio = data_de, data_ate, origem, tanque, navio
         self.analise, self.frasco, self.etapa, self.resultado = analise, frasco, etapa, resultado
-        self.situacao, self.quem = situacao, quem
+        self.situacao, self.quem, self.digitados_hoje = situacao, quem, digitados_hoje
 
     def montar(self) -> _Filtro:
         f = _Filtro()
@@ -81,13 +83,15 @@ class FiltrosTanques:
         f.igual("resultado", self.resultado)
         f.igual("situacao", self.situacao)
         f.contem("lida_por", self.quem)
+        if self.digitados_hoje:  # lida_em: quando a leitura foi gravada; o dia é o de São Paulo
+            f.add(f"(lida_em AT TIME ZONE 'America/Sao_Paulo')::date = {HOJE_SAO_PAULO}")
         return f
 
     def descricao(self) -> list[tuple[str, Any]]:
         return [("Coleta de", self.data_de), ("Coleta até", self.data_ate), ("Origem", self.origem),
                 ("Tanque", self.tanque), ("Navio", self.navio), ("Análise", self.analise), ("Frasco", self.frasco),
                 ("Etapa", self.etapa), ("Resultado", self.resultado), ("Situação", self.situacao),
-                ("Quem leu", self.quem)]
+                ("Quem leu", self.quem), ("Digitados hoje", "Sim" if self.digitados_hoje else None)]
 
 
 COLUNAS_TANQUES = [
