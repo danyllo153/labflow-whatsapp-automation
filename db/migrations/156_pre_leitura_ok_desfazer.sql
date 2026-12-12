@@ -1,4 +1,6 @@
--- Desfaz a 156: volta a concluir_leitura da 042, a view bi.leituras_nfc da 030 (pré lida sem placas volta a aparecer como "Sem placas"). Não apaga dado.
+-- ATENÇÃO: apaga as marcações Não OK (pre_nao_ok); faça backup antes:
+--   psql -d labflow -c "COPY (SELECT id FROM analises WHERE pre_nao_ok) TO STDOUT" > pre_nao_ok_backup.txt
+-- Desfaz a 156: volta a concluir_leitura da 042, a view bi.leituras_nfc da 030 (pré lida sem placas volta a aparecer como "Sem placas").
 
 BEGIN;
 SET LOCAL lock_timeout = '5s';
