@@ -130,6 +130,14 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
   // Tanques terra: para onde vai o tanque; sem revisão ainda em cinza, sem destino (prévia) "—"
   if (coluna.formato === "destino")
     return !texto ? <span className="texto-secundario">—</span> : texto.endsWith("sem revisão ainda") ? <span className="texto-secundario">{texto}</span> : <>{texto}</>;
+  if (coluna.formato === "origem_terra") return !texto ? <span className="texto-secundario">—</span> : <>{texto}</>;
+  if (coluna.formato === "tanque_navio")
+    return (
+      <>
+        {texto}
+        {linha.navio ? <span className="texto-secundario" style={{ display: "block" }}>{String(linha.navio)}</span> : null}
+      </>
+    );
   if (coluna.formato === "amostra" && texto) return <span className={`etiqueta ${texto === "Fresh" ? "etiqueta-fresh" : "etiqueta-past"}`}>{texto}</span>;
   return <>{texto}</>;
 }
@@ -186,7 +194,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
 
   const resumoGuardado = useRef<{ chave: string; em: number; resumo?: ItemDeSituacao[] | null; resumo_coluna?: string | null } | null>(null);
   // Tanques terra tem a sua própria tabela (Coleta | Análise | Tanque | Navio e Normal | Stress); Tanques navio segue a de sempre
-  const tipoAgrupar: TipoDeAgrupamento | undefined = def.agrupar === "tanques" && def.fixos?.origem === "Terra" ? "tanques-terra" : def.agrupar;
+  const tipoAgrupar: TipoDeAgrupamento | undefined = def.agrupar === "tanques" && def.fixos?.origem === "Terra" ? "tanques-terra" : def.agrupar === "tanques" && def.fixos?.origem === "Navio" ? "tanques-navio" : def.agrupar;
   const paginaDoServidor = def.agrupar ? 1 : pagina; // agrupado: a página é fatiada aqui, sem buscar de novo
   const carregar = useCallback(async () => {
     try {
@@ -599,7 +607,7 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
                 Mostrando os {LIMITE_IMPRESSAO} registros mais recentes do filtro: filtre por período para ver o resto.
               </p>
             )}
-            {tipoAgrupar === "tanques-terra" && dados.linhas.length > 0 && <LegendaPF />}
+            {(tipoAgrupar === "tanques-terra" || tipoAgrupar === "tanques-navio") && dados.linhas.length > 0 && <LegendaPF />}
             {dados.linhas.length === 0 ? (
               <div className="cartao">
                 <p>Nenhum registro com esses filtros.</p>

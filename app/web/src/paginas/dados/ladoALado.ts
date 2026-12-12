@@ -43,7 +43,7 @@ export interface Agrupada {
   linhas: LinhaDaTabela[];
 }
 
-export type TipoDeAgrupamento = "tanques" | "tanques-terra" | "drops";
+export type TipoDeAgrupamento = "tanques" | "tanques-terra" | "tanques-navio" | "drops";
 
 const texto = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
 
@@ -207,13 +207,15 @@ export function celulaCompacta(itens: LinhaDaTabela[]): CelulaDeAnalise {
 }
 
 /** Uma linha por coleta de tanque terra: Coleta | Análise | Tanque | Navio, e depois o Normal (4 análises) e o Stress (data + 4). */
-export function agruparTanquesTerra(linhas: LinhaDaTabela[]): Agrupada {
+export function agruparTanquesTerra(linhas: LinhaDaTabela[], modo: "terra" | "navio" = "terra"): Agrupada {
   type Grupo = { linha: LinhaDaTabela; itens: Record<"Normal" | "Stress", Map<string, LinhaDaTabela[]>> };
   const grupos = agrupar<Grupo>(
     linhas,
     (l) => (l.coleta_id !== undefined && l.coleta_id !== null ? texto(l.coleta_id) : [l.data_coleta, l.tanque].map(texto).join("|")),
     (l) => ({
-      linha: { data_coleta: l.data_coleta, tanque: l.tanque, destino: destinoDoTanque(l), n_data_analise: null, s_data_analise: null },
+      linha: modo === "navio"
+        ? { data_coleta: l.data_coleta, tanque: l.tanque, navio: l.navio, origem_terra: texto(l.origem_terra), n_data_analise: null, s_data_analise: null }
+        : { data_coleta: l.data_coleta, tanque: l.tanque, destino: destinoDoTanque(l), n_data_analise: null, s_data_analise: null },
       itens: { Normal: new Map(), Stress: new Map() },
     }),
     (g, l) => {
@@ -240,8 +242,10 @@ export function agruparTanquesTerra(linhas: LinhaDaTabela[]): Agrupada {
   const colunas: Coluna[] = [
     { chave: "data_coleta", rotulo: "Coleta", formato: "data" },
     { chave: "n_data_analise", rotulo: "Análise", formato: "data" },
-    { chave: "tanque", rotulo: "Tanque", principal: true },
-    { chave: "destino", rotulo: "Navio", formato: "destino" },
+    modo === "navio"
+      ? { chave: "tanque", rotulo: "Tanque", principal: true, formato: "tanque_navio" }
+      : { chave: "tanque", rotulo: "Tanque", principal: true },
+    modo === "navio" ? { chave: "origem_terra", rotulo: "Terra", formato: "origem_terra" } : { chave: "destino", rotulo: "Navio", formato: "destino" },
     ...metade("n", "Normal"),
     { chave: "s_data_analise", rotulo: "Data de análise", formato: "data", grupo: "Stress" },
     ...metade("s", "Stress"),
@@ -285,7 +289,7 @@ export function agruparDrops(linhas: LinhaDaTabela[]): Agrupada {
 }
 
 export function agruparLinhas(tipo: TipoDeAgrupamento, linhas: LinhaDaTabela[]): Agrupada {
-  return tipo === "tanques" ? agruparTanques(linhas) : tipo === "tanques-terra" ? agruparTanquesTerra(linhas) : agruparDrops(linhas);
+  return tipo === "tanques" ? agruparTanques(linhas) : tipo === "tanques-terra" ? agruparTanquesTerra(linhas) : tipo === "tanques-navio" ? agruparTanquesTerra(linhas, "navio") : agruparDrops(linhas);
 }
 
 /** O gráfico "Por situação" acima da tabela, contado nas linhas já agrupadas. */

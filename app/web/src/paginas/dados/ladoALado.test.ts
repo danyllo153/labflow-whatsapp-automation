@@ -127,3 +127,23 @@ describe("Tanques terra: Coleta | Análise | Tanque | Navio e Normal | Stress", 
     expect(destinoDoTanque({})).toBe("");
   });
 });
+
+describe("Tanques navio: a mesma tabela, com a coluna Terra", () => {
+  const base = { coleta_id: 9, origem: "Navio", tanque: "1C", navio: "Navio Teste 1 501", data_coleta: "2026-12-01", prevista: "2026-12-05", data_analise: "2026-12-02", situacao: "Lido", resultado: "Ok", contagem: "<1, <1, <1" };
+
+  it("troca Navio por Terra e lista os tanques terra separados por vírgula", () => {
+    const { colunas, linhas: r } = agruparLinhas("tanques-navio", [
+      { ...base, frasco: "Normal", analise: "C.T", metodo: "Profundidade", etapa: "Leitura final", origem_terra: "TA1, TB1" },
+    ]);
+    expect(r).toHaveLength(1);
+    expect(r[0].origem_terra).toBe("TA1, TB1");
+    expect(r[0].navio).toBe("Navio Teste 1 501");
+    expect(colunas.map((c) => c.rotulo).slice(0, 4)).toEqual(["Coleta", "Análise", "Tanque", "Terra"]);
+    expect(colunas[3].formato).toBe("origem_terra");
+  });
+
+  it("sem ligação, o texto fica vazio (a tela mostra o traço)", () => {
+    const { linhas: r } = agruparLinhas("tanques-navio", [{ ...base, frasco: "Normal", analise: "C.T", metodo: "Profundidade", etapa: "Leitura final" }]);
+    expect(r[0].origem_terra).toBe("");
+  });
+});
