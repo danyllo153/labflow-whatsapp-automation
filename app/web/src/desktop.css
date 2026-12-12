@@ -505,7 +505,7 @@
      para os campos ficarem alinhados mesmo com rótulos de tamanhos diferentes */
   :root .conteudo .lista-marcavel.lista-leituras li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 110px 50px;
+    grid-template-columns: minmax(0, 1fr) 110px 44px 50px;
     align-items: center;
   }
 
@@ -519,6 +519,13 @@
     min-width: 0;
     padding: 0 6px;
     font-size: 10px;
+  }
+
+  /* OK da pré-leitura: cabe na coluna de 44px, ao lado do campo das placas */
+  :root .conteudo .lista-marcavel.lista-leituras li > .botao-ok-pre {
+    min-width: 0;
+    width: 100%;
+    padding: 0;
   }
 
   :root .conteudo .lista-marcavel.lista-leituras li > .confirmar-exclusao {

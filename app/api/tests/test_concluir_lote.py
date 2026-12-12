@@ -122,7 +122,7 @@ def test_lote_de_leituras_transacao_e_conferencia(cliente, conexao, logado, hoje
     assert len([l for l in cliente.get("/analises/tanques/leituras", params={"busca": "9913"}).json() if l["tanque"] == "9913"]) == len(leituras)
     if finais:  # leitura final antes da pré: fora de ordem, o lote inteiro é recusado
         fora = cliente.post(URL, json={"tipo": "leituras", "itens": [*itens, *finais], "previa": False})
-        assert fora.status_code == 409
+        assert fora.status_code in (409, 422)  # 422: a final de B.L/Psicrotróficos sem resultado (156); 409: fora de ordem. Nada é gravado
     assert cliente.post(URL, json={"tipo": "leituras", "itens": itens, "previa": True}).json()["previa"] is True
     feito = cliente.post(URL, json={"tipo": "leituras", "itens": itens, "previa": False})
     assert feito.status_code == 200, feito.text

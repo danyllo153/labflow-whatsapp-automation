@@ -66,6 +66,50 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/tanques/placas")).toEqual([{ itens, previa: true }, { itens, previa: false }]);
   });
 
+  it("Tanques: a pré-leitura de B.L e de Psicrotróficos grava só com OK, sem digitar número (11/12)", async () => {
+    const pre = { ...LEITURA, etapa: "pre", analise: "B.L 72h", analise_id: 21, tanque: "52" };
+    let pendentes = [pre, { ...LEITURA, analise_id: 22, etapa: "final", analise: "B.L 120h", tanque: "52" }];
+    const { posts } = abrir("/leituras?aba=tanques-terra", {
+      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: pendentes }),
+      "POST /analises/tanques/leituras/concluir": () => {
+        pendentes = pendentes.filter((l) => l.etapa !== "pre");
+        return gravacao("1 leitura marcada como feita.", false, { concluidas: 1 });
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "OK da pré-leitura de 52 Normal B.L 72h" }));
+    await waitFor(() => expect(posts("POST /analises/tanques/leituras/concluir")).toEqual([{ itens: [{ analise_id: 21, etapa: "pre" }] }]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /OK da pré-leitura/ })).not.toBeInTheDocument());
+    // a leitura final continua pedindo o resultado: não tem botão OK, só o campo das placas
+    expect(screen.getByRole("textbox", { name: "Placas de 52 Normal B.L 120h" })).toBeInTheDocument();
+    expect(posts("POST /analises/tanques/placas")).toEqual([]);
+  });
+
+  it("Tanques: o Wort da pré manda as duas análises juntas no OK e a recusa do servidor aparece na tela", async () => {
+    const wortPre = { ...LEITURA, etapa: "pre", analise: "Psicrotróficos 120h", tanque: "53" };
+    const { posts } = abrir("/leituras?aba=tanques-terra", {
+      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [{ ...wortPre, analise_id: 31 }, { ...wortPre, analise_id: 32 }, { ...LEITURA, analise: "B.L 120h", analise_id: 33 }] }),
+      "POST /analises/tanques/leituras/concluir": () => ({ status: 422, corpo: { detail: "Leitura recusada pelo servidor." } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "OK da pré-leitura de 53 Normal Wort 120h" }));
+    await waitFor(() => expect(posts("POST /analises/tanques/leituras/concluir")).toEqual([
+      { itens: [{ analise_id: 31, etapa: "pre" }, { analise_id: 32, etapa: "pre" }] },
+    ]));
+    expect(await screen.findByRole("alert")).toHaveTextContent("recusada");
+    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(1); // só a pré tem OK; a final (B.L 120h) não
+  });
+
+  it("Tanques navio: a pré-leitura também grava só com OK, e a final continua com o campo das placas", async () => {
+    const base = { ...LEITURA, origem: "navio", navio: "NAVIO TESTE 1", tanque: "3C" };
+    const { posts } = abrir("/leituras?aba=tanques-navio", {
+      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [{ ...base, etapa: "pre", analise: "B.L 72h", analise_id: 41 }, { ...base, analise_id: 42, analise: "B.L 120h" }] }),
+      "POST /analises/tanques/leituras/concluir": () => gravacao("1 leitura marcada como feita.", false, { concluidas: 1 }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "OK da pré-leitura de 3C Normal B.L 72h" }));
+    await waitFor(() => expect(posts("POST /analises/tanques/leituras/concluir")).toEqual([{ itens: [{ analise_id: 41, etapa: "pre" }] }]));
+    expect(screen.getByRole("textbox", { name: "Placas de 3C Normal B.L 120h" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(1);
+  });
+
   it("Embarque: as amostras sem composta aparecem e preenchem o formulário (01/11)", async () => {
     const am = (id: number, n: number, composta: number | null) => ({
       id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta,

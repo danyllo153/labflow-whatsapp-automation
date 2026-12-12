@@ -207,11 +207,34 @@ def coletas_dos_tanques(
     return [ColetasDoDia(data=d, pessoa=p, alvo=a, n=n) for d, p, a, n in linhas]
 
 
+RECUSA_FINAL_SEM_RESULTADO = "A leitura final de B.L e de Psicrotróficos pede o resultado: digite as placas (ex.: <1, <1, 2)."
+
+
+def exigir_resultado_na_final(con: psycopg.Connection, itens: list[dict]) -> None:
+    """Pré-leitura de B.L e de Psicrotróficos aceita só o OK; a leitura final dos dois pede o resultado (placas). Recusa o OK da
+    final de B.L/Psicrotróficos que ainda não tem as 3 placas gravadas. C.T não muda (a final dele é a única leitura)."""
+    ids = sorted({int(i["analise_id"]) for i in itens if i.get("etapa") == "final"})
+    if not ids:
+        return
+    sem = con.execute(
+        """
+        SELECT 1 FROM analises a
+        WHERE a.id = ANY(%s) AND a.sub_analise IN ('BL', 'WORT')
+          AND (SELECT count(*) FROM leituras_placas p WHERE p.analise_id = a.id AND p.etapa = 'final') < 3
+        LIMIT 1
+        """,
+        (ids,),
+    ).fetchone()
+    if sem:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, RECUSA_FINAL_SEM_RESULTADO)
+
+
 @roteador.post("/tanques/leituras/concluir", response_model=Gravacao)
 def concluir_leituras(
     pedido: Concluir, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     itens = [i.model_dump() for i in pedido.itens]
+    exigir_resultado_na_final(con, itens)
     return _resposta(_chamar(con, "SELECT concluir_leitura(%s, %s)", (pessoa.usuario_id, Jsonb(itens))), False)
 
 

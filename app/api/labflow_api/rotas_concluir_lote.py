@@ -17,7 +17,7 @@ from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
 from labflow_api.rotas_analise_recebimento import _hoje
-from labflow_api.rotas_apps_analise import Gravacao, ItemLeitura
+from labflow_api.rotas_apps_analise import Gravacao, ItemLeitura, exigir_resultado_na_final
 
 MAXIMO_POR_VEZ = 50
 ROTULO_DA_ETAPA = {"pre": "Pré-leitura", "final": "Leitura final"}
@@ -88,6 +88,7 @@ def concluir_em_lote(
                     if achada is None:
                         raise HTTPException(status.HTTP_409_CONFLICT, RECUSA)
                     linhas.append(achada)
+                exigir_resultado_na_final(con, [{"analise_id": a, "etapa": e} for a, e in chaves])  # B.L/Psicro final pede o resultado
                 nomes = [f"{_nome_do_navio(n)}tanque {t} {f} ({lr})" for t, n, f, lr in linhas]
                 dados = {"concluidas": len(linhas)}
                 if not pedido.previa:
