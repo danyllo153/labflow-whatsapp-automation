@@ -1,0 +1,104 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import LaudoEsterilizacao from "../paginas/LaudoEsterilizacao";
+import { ProvedorDeSessao } from "../sessao";
+import { ANA, servidorFalso } from "../testes-servidor";
+
+/** "Editar linhas" do laudo (11/12/2026): lista, mudar a data (PUT) e excluir (Lixeira). Dados fictícios. */
+const CONFIG = { base: "/laudos/recebimento-nfc", titulo: "Laudo de Recebimento NFC", rotulo: "Laudo de Recebimento NFC", explicacao: "x", unidade: "linhas" };
+
+const PAGINA = { id: 5, numero: 1, linhas: 2, capacidade: 15, cheia: false, impresso: false, impresso_por: null, impresso_em: null, de: "2026-11-26", ate: "2026-12-11" };
+const COLUNAS = ["Load", "Fábrica", "Item", "Lote", "Data da análise", "C.T 48h", "B.L 72h", "B.L 120h", "Observação"];
+
+function lista(linhas: { id: number; data: string; lote: string }[], editavel = true) {
+  return {
+    editavel, motivo: editavel ? null : 'A folha está finalizada. Use "Editar" para reabri-la.', tipo: "recebimento_nfc", colunas: COLUNAS,
+    exclusao: "tira a linha do laudo e manda o lote NFC para a Lixeira",
+    linhas: linhas.map((l) => ({
+      id: l.id, data: l.data, rotulo: `o lote ${l.lote} do load 90001`,
+      textos: ["90001", "ABC", "129", l.lote, l.data.split("-").reverse().join("/"), "12", "", "", "fresh 10^3"],
+    })),
+  };
+}
+
+function abrir(rotas: Parameters<typeof servidorFalso>[0], editar_linhas = true) {
+  const api = servidorFalso({
+    "GET /me": () => ({ status: 200, corpo: { ...ANA, pode: ["registrar_analise", "usar_lixeira"] } }),
+    "GET /laudos/recebimento-nfc": () => ({
+      status: 200, corpo: { pode_enviar_modelo: false, modelo_enviado: true, modelo_enviado_em: null, paginas: [PAGINA], editar_linhas },
+    }),
+    ...rotas,
+  });
+  render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <ProvedorDeSessao>
+        <LaudoEsterilizacao versao={0} config={CONFIG} />
+      </ProvedorDeSessao>
+    </MemoryRouter>,
+  );
+  return api;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Editar linhas do laudo", () => {
+  it("o botão só aparece quando o laudo tem edição de linhas e abre a lista logo abaixo", async () => {
+    abrir({ "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: lista([{ id: 1, data: "2026-11-26", lote: "1" }, { id: 2, data: "2026-12-07", lote: "2" }]) }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    const regiao = await screen.findByRole("region", { name: "Linhas da folha" });
+    expect(within(regiao).getByRole("columnheader", { name: "Data da análise" })).toBeInTheDocument();
+    expect(within(regiao).getAllByRole("row")).toHaveLength(3); // cabeçalho + 2 linhas
+    expect(regiao).toHaveTextContent("26/11/2026");
+  });
+
+  it("laudo sem edição de linhas não tem o botão", async () => {
+    abrir({}, false);
+    await screen.findByText("Página 1");
+    expect(screen.queryByRole("button", { name: /Editar linhas/ })).not.toBeInTheDocument();
+  });
+
+  it("mudar a data manda o PUT com a data nova e mostra a ordem que o servidor devolveu", async () => {
+    const api = abrir({
+      "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: lista([{ id: 1, data: "2026-11-26", lote: "1" }, { id: 2, data: "2026-12-07", lote: "2" }]) }),
+      "PUT /laudos/recebimento-nfc/5/linhas/1/data": () => ({ status: 200, corpo: lista([{ id: 2, data: "2026-12-07", lote: "2" }, { id: 1, data: "2026-12-11", lote: "1" }]) }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar a data da análise de o lote 1 do load 90001" }));
+    const campo = screen.getByRole("textbox", { name: /Nova data da análise/ });
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "11122026");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar data" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /laudos/recebimento-nfc/5/linhas/1/data")?.corpo).toEqual({ data: "2026-12-11" });
+    const linhas = within(await screen.findByRole("region", { name: "Linhas da folha" })).getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("07/12/2026"); // a ordem nova: 07/12 antes de 11/12
+    expect(linhas[2]).toHaveTextContent("11/12/2026");
+  });
+
+  it("excluir pergunta (com a frase da Lixeira) e só então manda o tipo e o id certos", async () => {
+    const api = abrir({
+      "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: lista([{ id: 3, data: "2026-11-26", lote: "4" }]) }),
+      "GET /lixeira/previa?tipo=recebimento_nfc&id=3": () => ({ status: 200, corpo: { rotulo: "NFC", junto: [{ o_que: "leitura NFC", quantidade: 1 }] } }),
+      "POST /lixeira/excluir": () => ({ status: 201, corpo: { lixeira_id: 9, rotulo: "NFC", itens: 3 } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir o lote 4 do load 90001" }));
+    const aviso = await screen.findByRole("group", { name: /Confirmar exclusão/ });
+    expect(aviso).toHaveTextContent("restaurar por 30 dias");
+    expect(api.vezes("POST /lixeira/excluir")).toBe(0);
+    await userEvent.click(within(aviso).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "recebimento_nfc", id: 3 });
+  });
+
+  it("texto vindo do servidor entra como texto, nunca como HTML", async () => {
+    const l = lista([{ id: 1, data: "2026-11-26", lote: "1" }]);
+    l.linhas[0].textos[8] = "<img src=x onerror=alert(1)>";
+    abrir({ "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: l }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    const regiao = await screen.findByRole("region", { name: "Linhas da folha" });
+    expect(regiao).toHaveTextContent("<img src=x onerror=alert(1)>");
+    expect(regiao.querySelector("img")).toBeNull();
+  });
+});

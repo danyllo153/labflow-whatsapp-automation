@@ -12,6 +12,9 @@ Pra detalhes de *como* cada bug foi encontrado e resolvido, ver
 
 ## [Não lançado]
 
+### Adicionado
+- **Laudo: "Editar linhas" e ordem por data da análise (11/12, migration 155):** no cartão da folha em preenchimento, o botão abre a lista das linhas; em cada uma, mudar a data da análise (muda o registro, então o app e o laudo ficam iguais; histórico guardado) e excluir (vai para a Lixeira por 30 dias, como em toda tela). Vale para Recebimento FCOJ, Recebimento NFC, Meios de cultura, Superfícies e Água do processo. As linhas das folhas em preenchimento saem ordenadas pela data (empate: ordem de registro); no Recebimento NFC as folhas abertas se refazem de 15 em 15. Folha finalizada não muda.
+
 ### Corrigido
 - **Telas do Microbiologia App (07/12, PR #478, sem migration):** Tanques navio em grade rótulo | campo | Excluir, sem corte à direita; "Vence hoje" virou "De hoje"; campo de Pendências do próximo turno com a altura dos botões Preparar/Esterilizar (pacote final30 `lite-20261207-1948-da37961`)
 - **Achados do catálogo (07/12, PR #474, sem migration):** D4, D21, V13, S14 e D25–D29 (pacote final28, `lite-20261207-1307-c92ccf6`)

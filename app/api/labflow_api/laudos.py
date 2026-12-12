@@ -454,10 +454,10 @@ def distribuir_linhas(con: psycopg.Connection, nome: str, itens: list[tuple[str,
 
 
 def linhas_da_pagina(con: psycopg.Connection, pagina_id: int) -> list[tuple[str, str]]:
-    """(ref, chave) das linhas de uma folha, na ordem em que entraram."""
-    return con.execute(
-        "SELECT ref, chave FROM app.laudo_linhas WHERE pagina_id = %s ORDER BY incluido_em, ref", (pagina_id,)
-    ).fetchall()
+    """(ref, chave) das linhas de uma folha. Folha em preenchimento: pela data (dia) da linha e, no empate, pela ordem em que
+    entraram (11/12); folha finalizada: a ordem de antes, para o PDF reimpresso sair igual."""
+    ordem = "dia NULLS LAST, incluido_em, ref" if folha_aberta(con, pagina_id) else "incluido_em, ref"
+    return con.execute(f"SELECT ref, chave FROM app.laudo_linhas WHERE pagina_id = %s ORDER BY {ordem}", (pagina_id,)).fetchall()
 
 
 def demonstracao(titulo: str, tabela: Tabela, cabecalhos: tuple[str, ...], deitada: bool = False) -> Callable[[], bytes]:
@@ -510,6 +510,8 @@ class Laudo:
     riscos: Callable[[psycopg.Connection, int, bytes | None], list[tuple[float, float, float, float]]] | None = None
     # a folha ainda tem leitura por chegar (incubação): a lista mostra o selo "Em andamento"
     parcial: Callable[[psycopg.Connection, int], bool] | None = None
+    # "Editar linhas" (11/12): quem lista as linhas da folha em preenchimento, muda a data da análise e exclui (laudo_linhas.py)
+    editor: "object | None" = None
 
 
 LAUDOS: dict[str, Laudo] = {}
@@ -536,6 +538,12 @@ def pagina_com_vaga(con: psycopg.Connection, nome: str) -> int:
         if con.execute(laudo.contar_sql, (pagina_id,)).fetchone()[0] < laudo.capacidade:
             return pagina_id
     return con.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (nome,)).fetchone()[0]
+
+
+def folha_aberta(con: psycopg.Connection, pagina_id: int) -> bool:
+    """A folha está em preenchimento (não finalizada)? Só nela a ordem por data da análise vale e as linhas se editam."""
+    linha = con.execute("SELECT impresso_em IS NULL FROM app.paginas_laudo WHERE id = %s", (pagina_id,)).fetchone()
+    return bool(linha and linha[0])
 
 
 class Pagina(BaseModel):
@@ -632,6 +640,7 @@ class Laudos(BaseModel):
     modelo_enviado: bool
     modelo_enviado_em: str | None
     paginas: list[Pagina]  # as pendentes primeiro, depois as impressas (mais nova primeiro)
+    editar_linhas: bool = False  # o laudo tem "Editar linhas" (laudo_linhas.py)
 
 
 def _listar(con: psycopg.Connection, pessoa: PessoaLogada, laudo: Laudo) -> Laudos:
@@ -670,7 +679,7 @@ def _listar(con: psycopg.Connection, pessoa: PessoaLogada, laudo: Laudo) -> Laud
     return Laudos(
         titulo=laudo.titulo, pode_enviar_modelo=pode(pessoa.cargo, "configurar_turnos"), modelo_enviado=modelo is not None,
         modelo_enviado_em=modelo[0].astimezone(FUSO).strftime("%d/%m/%Y %H:%M") if modelo else None, paginas=paginas,
-        guarda=guarda.texto if guarda else None, vencidas=len(fora),
+        guarda=guarda.texto if guarda else None, vencidas=len(fora), editar_linhas=laudo.editor is not None,
     )
 
 
