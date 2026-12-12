@@ -122,6 +122,21 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(posts("POST /analises/tanques/placas")).toEqual([]);
   });
 
+  it("Tanques: a pré-leitura não tem caixa de resultado e <1 em todas conta e preenche só as finais", async () => {
+    const pre = { ...LEITURA, etapa: "pre", analise: "B.L 72h", analise_id: 71, tanque: "55" };
+    const { posts } = abrir("/leituras?aba=tanques-terra", {
+      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [pre, { ...LEITURA, analise_id: 72, analise: "B.L 120h", tanque: "55" }, { ...LEITURA, analise_id: 73, tanque: "55" }] }),
+      "POST /analises/tanques/placas": (c) => gravacao("Placas", c.previa),
+    });
+    expect(await screen.findByRole("button", { name: "OK da pré-leitura de 55 Normal B.L 72h" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Placas de 55 Normal B.L 72h" })).not.toBeInTheDocument(); // pré: só OK / Não OK
+    expect(screen.getByRole("textbox", { name: "Placas de 55 Normal B.L 120h" })).toBeInTheDocument(); // final e C.T: com a caixa
+    expect(screen.getByRole("textbox", { name: "Placas de 55 Normal C.T 48h" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "<1 em todas as leituras (2)" })); // 3 marcadas, 1 é pré: conta 2
+    expect(await screen.findByRole("status", { name: "O que vai ser gravado" })).toBeInTheDocument();
+    expect((posts("POST /analises/tanques/placas")[0] as { itens: { analise_id: number }[] }).itens.map((i) => i.analise_id).sort()).toEqual([72, 73]);
+  });
+
   it("Embarque: as amostras sem composta aparecem e preenchem o formulário (01/11)", async () => {
     const am = (id: number, n: number, composta: number | null) => ({
       id, embarque: "NAVIO TESTE 1 L1 F1", amostra: `A${n}`, load: "22232", data: "2026-11-01", ct: null, bl72: null, bl120: null, composta,

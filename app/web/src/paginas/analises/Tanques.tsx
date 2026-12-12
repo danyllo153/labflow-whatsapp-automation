@@ -202,7 +202,8 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
   if (!leituras) return <p className="carregando">Carregando...</p>;
   if (leituras.length === 0) return <p className="texto-secundario">Nenhuma leitura atrasada nem para hoje.</p>;
 
-  const marcadas = linhas.filter((l) => m.tem(l.chave));
+  // a pré-leitura não tem campo de resultado (só OK / Não OK): "<1 em todas" e o contador valem só para as finais
+  const marcadas = linhas.filter((l) => m.tem(l.chave) && l.etapa !== "pre");
   // por navio (ou terra) e dia previsto, como o relatório do bot: o atrasado já aparece no título do grupo
   const grupos = [...linhas.reduce((g, l) => {
     const k = `${l.navio ?? "Terra"} · ${dm(l.prevista)}${l.situacao === "Atrasado" ? " · atrasado" : ""}`;
@@ -221,7 +222,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
     <div className="cartao">
       <h2>Leituras para fazer</h2>
       <p className="texto-secundario">
-        Na <strong>pré-leitura</strong> basta clicar em <strong>OK</strong> ou <strong>Não OK</strong>. Na <strong>leitura final</strong>, use{" "}
+        Na <strong>pré-leitura</strong> basta clicar em <strong>OK</strong> ou <strong>Não OK</strong> (sem número). Na <strong>leitura final</strong> e no C.T, use{" "}
         <strong>&lt;1 em todas</strong> ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em <strong>Lançar resultado</strong>.
         O resultado só é gravado depois do Confirmar.
       </p>
@@ -253,7 +254,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                   </span>
                   {l.situacao !== "Atrasado" && <span className={classeDaSituacao(l.situacao)}>{l.situacao === "Vence hoje" ? "De hoje" : l.situacao}</span>}
                 </label>
-                {pode && (
+                {pode && l.etapa !== "pre" && (
                   <input
                     className="entrada-resultado entrada-placas"
                     data-col="placas"

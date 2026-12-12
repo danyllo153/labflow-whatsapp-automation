@@ -525,6 +525,8 @@
   :root .conteudo .lista-marcavel.lista-leituras li > .botoes-ok-pre {
     display: flex;
     gap: 4px;
+    grid-column: 2 / 4; /* sem campo de placas na pré: os botões ocupam o lugar dele e ficam alinhados à direita */
+    justify-self: end;
   }
 
   :root .conteudo .lista-marcavel.lista-leituras .botoes-ok-pre > .botao {
