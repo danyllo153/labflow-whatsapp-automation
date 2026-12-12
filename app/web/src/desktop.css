@@ -995,6 +995,14 @@
   }
 }
 
+/* Tanques terra (11/12): o resultado e a data não quebram dentro da célula */
+@media (min-width: 900px) {
+  :root .conteudo .tabela-rolavel table.tabela-dados td .celula-pf,
+  :root .conteudo .tabela-rolavel table.tabela-dados td .celula-pf span {
+    white-space: nowrap;
+  }
+}
+
 /* ======================= Alinhamento (28/11): etiquetas, estufas, administração das estufas ======================= */
 
 /* etiquetas: sempre numa linha, mesma altura e padding, centradas na linha (vale para o app todo, também em tabela rolável) */

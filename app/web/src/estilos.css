@@ -4434,6 +4434,52 @@ h2 {
   border: 1px solid currentColor;
 }
 
+/* Resultados dos tanques (11/12): uma linha por célula, tudo no meio da altura; colunas de número e data centralizadas */
+.celula-pf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+
+.tabela-normal-stress th,
+.tabela-normal-stress td {
+  vertical-align: middle;
+}
+
+.tabela-normal-stress th.centro,
+.tabela-normal-stress td.centro {
+  text-align: center;
+}
+
+:root .conteudo .tabela-rolavel table.tabela-dados td .navio-do-tanque {
+  display: block;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+
+.legenda-pf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.legenda-pf .texto-secundario {
+  font-size: inherit;
+}
+
+.legenda-pf li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 /* Normal | Stress mais compacto e com o tanque fixo na rolagem horizontal (28/11) */
 .tabela-normal-stress {
   font-size: 0.85rem;

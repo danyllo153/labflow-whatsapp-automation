@@ -1,8 +1,10 @@
 /** Páginas do laboratório (07 §5): o que cada uma mostra e filtra. A API já filtra pelas views do Power BI. */
 
 // "analise": célula das tabelas lado a lado (ladoALado.ts: Tanques e Drops, 27/11)
+// "tanque_navio": tanque do navio com o navio embaixo; "origem_terra": o(s) tanque(s) terra que o encheram, ou "—" (Tanques navio)
+// "destino": o navio e o tanque para onde vai o tanque terra, ou "—" (Tanques terra, 11/12)
 // "contagem": o resultado de uma análise na linha do lote (27/10), em vermelho quando a situação dela é Não ok
-export type Formato = "texto" | "data" | "dataHora" | "situacao" | "fabrica" | "amostra" | "contagem" | "analise";
+export type Formato = "texto" | "data" | "dataHora" | "situacao" | "fabrica" | "amostra" | "contagem" | "analise" | "destino" | "tanque_navio" | "origem_terra";
 
 /** O C.T 48h, o B.L 72h e o B.L 120h na mesma linha do lote (Recebimento FCOJ e Embarque, 27/10). */
 const COLUNAS_DAS_CONTAGENS: Coluna[] = [
@@ -17,6 +19,7 @@ export interface Coluna {
   formato?: Formato;
   principal?: boolean; // no celular, vira o título do cartão
   grupo?: string; // cabeçalho em dois níveis (Normal | Stress): o grupo fica em cima, o rótulo embaixo
+  centro?: boolean; // cabeçalho e célula centralizados (colunas de número e data dos Resultados dos tanques)
 }
 
 export interface Filtro {
