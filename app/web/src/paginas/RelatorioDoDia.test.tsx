@@ -77,6 +77,15 @@ describe("Leituras do dia (relatório do dia como o do bot)", () => {
     expect(document.querySelector(".relatorio-do-dia")?.textContent ?? "").not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
+  it("na impressão só fica a planilha do lido: botões e cartões de turno saem com nao-imprime; os blocos não", async () => {
+    abrir();
+    const fcoj = await screen.findByRole("article", { name: "FCOJ — Recebimento" });
+    expect(fcoj.closest(".nao-imprime")).toBeNull();
+    const botoes = screen.getByRole("link", { name: "Exportar as leituras do dia para o Excel" });
+    expect(botoes.closest(".nao-imprime")).not.toBeNull();
+    expect(screen.getByRole("group", { name: "O que mostrar" })).toHaveClass("nao-imprime");
+  });
+
   it("na Lite o Excel do dia sai pelo modelo da empresa (rota do relatório diário), não pela planilha genérica", async () => {
     abrir(true);
     await screen.findByRole("article", { name: "FCOJ — Recebimento" });
