@@ -1,7 +1,39 @@
--- Desfaz a 156: volta a view bi.leituras_nfc da 030 (pré lida sem placas volta a aparecer como "Sem placas"). Não apaga dado.
+-- Desfaz a 156: volta a concluir_leitura da 042, a view bi.leituras_nfc da 030 (pré lida sem placas volta a aparecer como "Sem placas"). Não apaga dado.
 
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+
+CREATE OR REPLACE FUNCTION concluir_leitura(p_quem bigint, p_itens jsonb) RETURNS jsonb AS $$
+DECLARE
+    v_n int;
+    v_total int;
+BEGIN
+    PERFORM tanque_exigir_cargo(p_quem, ARRAY['Admin', 'Analista']);
+    IF p_itens IS NULL OR jsonb_typeof(p_itens) <> 'array' THEN
+        RAISE EXCEPTION 'Diga as leituras.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_itens) e WHERE COALESCE(e ->> 'etapa', '') NOT IN ('pre', 'final')) THEN
+        RAISE EXCEPTION 'Etapa inválida: pre ou final.';
+    END IF;
+    v_total := jsonb_array_length(p_itens);
+    WITH x AS (SELECT (e ->> 'analise_id')::bigint AS id, e ->> 'etapa' AS etapa FROM jsonb_array_elements(p_itens) e),
+    u AS (
+        UPDATE analises a
+        SET status = CASE WHEN x.etapa = 'pre' THEN 'Aguardando Leitura Final' ELSE 'Concluído' END,
+            pre_leitura_por = CASE WHEN x.etapa = 'pre' THEN p_quem ELSE a.pre_leitura_por END,
+            leitura_final_por = CASE WHEN x.etapa = 'final' THEN p_quem ELSE a.leitura_final_por END
+        FROM x
+        WHERE a.id = x.id
+          AND ((x.etapa = 'pre' AND a.status = 'Aguardando Pré-Leitura') OR (x.etapa = 'final' AND a.status = 'Aguardando Leitura Final'))
+        RETURNING a.id
+    )
+    SELECT count(*) INTO v_n FROM u;
+    RETURN jsonb_build_object('ok', true, 'concluidas', v_n, 'ignoradas', v_total - v_n,
+        'texto', v_n || ' leitura' || CASE WHEN v_n = 1 THEN '' ELSE 's' END || ' marcada' || CASE WHEN v_n = 1 THEN '' ELSE 's' END || ' como feita'
+              || CASE WHEN v_n = 1 THEN '' ELSE 's' END || '.'
+              || CASE WHEN v_total > v_n THEN ' ' || (v_total - v_n) || ' já estava' || CASE WHEN v_total - v_n = 1 THEN '' ELSE 'm' END || ' feita' || CASE WHEN v_total - v_n = 1 THEN '' ELSE 's' END || ' (ou fora de ordem) e ficou como estava.' ELSE '' END);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE VIEW bi.leituras_nfc AS
 WITH l AS (
@@ -67,5 +99,7 @@ LEFT JOIN LATERAL (
   FROM leituras_placas p
   WHERE p.analise_id = l.id AND p.etapa = l.etapa_placas
 ) pl ON true;
+
+ALTER TABLE analises DROP COLUMN IF EXISTS pre_nao_ok;  -- depois de voltar a view, que não a usa mais
 
 COMMIT;

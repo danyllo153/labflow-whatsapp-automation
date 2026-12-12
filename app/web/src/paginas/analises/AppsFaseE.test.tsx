@@ -95,7 +95,7 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
       { itens: [{ analise_id: 31, etapa: "pre" }, { analise_id: 32, etapa: "pre" }] },
     ]));
     expect(await screen.findByRole("alert")).toHaveTextContent("recusada");
-    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(1); // só a pré tem OK; a final (B.L 120h) não
+    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(2); // só a pré tem OK; a final (B.L 120h) não
   });
 
   it("Tanques navio: a pré-leitura também grava só com OK, e a final continua com o campo das placas", async () => {
@@ -107,7 +107,19 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "OK da pré-leitura de 3C Normal B.L 72h" }));
     await waitFor(() => expect(posts("POST /analises/tanques/leituras/concluir")).toEqual([{ itens: [{ analise_id: 41, etapa: "pre" }] }]));
     expect(screen.getByRole("textbox", { name: "Placas de 3C Normal B.L 120h" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(2);
+  });
+
+  it("Tanques: Não OK na pré-leitura manda nao_ok junto, sem número, e a final não tem os botões", async () => {
+    const pre = { ...LEITURA, etapa: "pre", analise: "B.L 72h", analise_id: 61, tanque: "54" };
+    const { posts } = abrir("/leituras?aba=tanques-terra", {
+      "GET /analises/tanques/leituras": () => ({ status: 200, corpo: [pre, { ...LEITURA, analise_id: 62, analise: "B.L 120h", tanque: "54" }] }),
+      "POST /analises/tanques/leituras/concluir": () => gravacao("1 leitura marcada como feita.", false, { concluidas: 1 }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Não OK da pré-leitura de 54 Normal B.L 72h" }));
+    await waitFor(() => expect(posts("POST /analises/tanques/leituras/concluir")).toEqual([{ itens: [{ analise_id: 61, etapa: "pre", nao_ok: true }] }]));
+    expect(screen.getAllByRole("button", { name: /OK da pré-leitura/ })).toHaveLength(2); // só a pré tem OK e Não OK; a final não
+    expect(posts("POST /analises/tanques/placas")).toEqual([]);
   });
 
   it("Embarque: as amostras sem composta aparecem e preenchem o formulário (01/11)", async () => {

@@ -105,3 +105,28 @@ def test_pre_antiga_com_numero_continua_igual(cliente, conexao, leituras):
     # marcar OK depois não apaga nem troca o número (a leitura já está feita: o banco ignora)
     cliente.post("/analises/tanques/leituras/concluir", json={"itens": [{"analise_id": pre["analise_id"], "etapa": "pre"}]})
     assert _linha(conexao, pre["analise_id"], "pre")[2] == "<1, 2, 3"
+
+
+def test_nao_ok_na_pre_conta_como_lida_e_fica_distinguivel(cliente, conexao, leituras):
+    pres = [l for l in leituras if l["etapa"] == "pre"]
+    bl = next(l for l in pres if l["analise"].startswith("B.L"))
+    outro = next(l for l in pres if l["analise"].startswith("Psicrotr"))
+    r = cliente.post("/analises/tanques/leituras/concluir", json={"itens": [{"analise_id": bl["analise_id"], "etapa": "pre", "nao_ok": True}]})
+    assert r.status_code == 200, r.text
+    r = cliente.post("/analises/tanques/leituras/concluir", json={"itens": [{"analise_id": outro["analise_id"], "etapa": "pre"}]})
+    assert r.status_code == 200, r.text
+    lida, situacao, contagem, resultado, por, em, de_hoje = _linha(conexao, bl["analise_id"], "pre")
+    assert lida and situacao == "Lido" and de_hoje  # saiu do atrasado e conta em Lidos/Digitados hoje
+    assert contagem == "Não OK" and resultado == "Não ok"
+    ok = _linha(conexao, outro["analise_id"], "pre")
+    assert ok[2] == "OK" and ok[3] == "Ok"  # o OK continua distinguível do Não OK
+    assert conexao.execute("SELECT count(*) FROM leituras_placas WHERE analise_id = %s", (bl["analise_id"],)).fetchone()[0] == 0
+    hoje = cliente.get("/paginas/tanques", params={"digitados_hoje": True, "tanque": TANQUE, "etapa": "Pré-leitura", "por_pagina": 50}).json()["linhas"]
+    assert {l["contagem"] for l in hoje} == {"Não OK", "OK"}
+
+
+def test_nao_ok_sem_numero_so_na_pre(cliente, conexao, leituras):
+    final = next(l for l in leituras if l["etapa"] == "final" and l["analise"].startswith("B.L"))
+    r = cliente.post("/analises/tanques/leituras/concluir", json={"itens": [{"analise_id": final["analise_id"], "etapa": "final", "nao_ok": True}]})
+    assert r.status_code == 422 and "pede o resultado" in r.json()["detail"]
+    assert _linha(conexao, final["analise_id"], "final")[0] is False

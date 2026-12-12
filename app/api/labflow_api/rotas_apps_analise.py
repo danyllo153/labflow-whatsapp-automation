@@ -176,8 +176,12 @@ class ItemLeitura(BaseModel):
     etapa: Literal["pre", "final"]
 
 
+class ItemOk(ItemLeitura):
+    nao_ok: bool = False  # só na pré-leitura: "Não OK" sem número (a leitura conta como feita)
+
+
 class Concluir(BaseModel):
-    itens: list[ItemLeitura] = Field(min_length=1, max_length=200)
+    itens: list[ItemOk] = Field(min_length=1, max_length=200)
 
 
 class ColetasDoDia(BaseModel):
@@ -234,6 +238,8 @@ def concluir_leituras(
     pedido: Concluir, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
     itens = [i.model_dump() for i in pedido.itens]
+    if any(i["nao_ok"] and i["etapa"] != "pre" for i in itens):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, RECUSA_FINAL_SEM_RESULTADO)  # Não OK sem número só na pré
     exigir_resultado_na_final(con, itens)
     return _resposta(_chamar(con, "SELECT concluir_leitura(%s, %s)", (pessoa.usuario_id, Jsonb(itens))), False)
 

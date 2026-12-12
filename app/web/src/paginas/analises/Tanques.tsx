@@ -181,14 +181,14 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
   // pré-leitura de B.L e de Psicrotróficos: um clique em OK grava a leitura como feita, sem digitar número (11/12)
   const [okEnviando, setOkEnviando] = useState("");
   const [okErro, setOkErro] = useState("");
-  async function marcarOk(l: Linha) {
+  async function marcarOk(l: Linha, naoOk = false) {
     setOkEnviando(l.chave);
     setOkErro("");
     try {
-      await enviarJson("/analises/tanques/leituras/concluir", { itens: l.itens.map((i) => ({ analise_id: i.analise_id, etapa: i.etapa })) });
+      await enviarJson("/analises/tanques/leituras/concluir", { itens: l.itens.map((i) => ({ analise_id: i.analise_id, etapa: i.etapa, ...(naoOk ? { nao_ok: true } : {}) })) });
       aoGravar();
     } catch (e) {
-      setOkErro(mensagem(e, "Não foi possível marcar OK."));
+      setOkErro(mensagem(e, "Não foi possível marcar a leitura."));
     } finally {
       setOkEnviando("");
     }
@@ -221,7 +221,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
     <div className="cartao">
       <h2>Leituras para fazer</h2>
       <p className="texto-secundario">
-        Na <strong>pré-leitura</strong> basta clicar em <strong>OK</strong>. Na <strong>leitura final</strong>, use{" "}
+        Na <strong>pré-leitura</strong> basta clicar em <strong>OK</strong> ou <strong>Não OK</strong>. Na <strong>leitura final</strong>, use{" "}
         <strong>&lt;1 em todas</strong> ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em <strong>Lançar resultado</strong>.
         O resultado só é gravado depois do Confirmar.
       </p>
@@ -270,15 +270,26 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                 )}
                 {pode && (
                   l.etapa === "pre" ? (
-                    <button
-                      type="button"
-                      className="botao botao-secundario botao-da-linha botao-ok-pre"
-                      aria-label={`OK da pré-leitura de ${l.tanque} ${l.frasco} ${l.rotulo}`}
-                      disabled={okEnviando !== ""}
-                      onClick={() => void marcarOk(l)}
-                    >
-                      OK
-                    </button>
+                    <span className="botoes-ok-pre">
+                      <button
+                        type="button"
+                        className="botao botao-secundario botao-da-linha botao-ok-pre"
+                        aria-label={`OK da pré-leitura de ${l.tanque} ${l.frasco} ${l.rotulo}`}
+                        disabled={okEnviando !== ""}
+                        onClick={() => void marcarOk(l)}
+                      >
+                        OK
+                      </button>
+                      <button
+                        type="button"
+                        className="botao botao-secundario botao-da-linha botao-nao-ok-pre"
+                        aria-label={`Não OK da pré-leitura de ${l.tanque} ${l.frasco} ${l.rotulo}`}
+                        disabled={okEnviando !== ""}
+                        onClick={() => void marcarOk(l, true)}
+                      >
+                        Não OK
+                      </button>
+                    </span>
                   ) : (
                     <span aria-hidden="true" />
                   )
