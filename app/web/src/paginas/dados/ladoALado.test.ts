@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agruparDrops, agruparLinhas, agruparTanques, destinoDoTanque, resumoDasLinhas, type CelulaDeAnalise } from "./ladoALado";
+import { celulaCompacta, agruparDrops, agruparLinhas, agruparTanques, destinoDoTanque, resumoDasLinhas, type CelulaDeAnalise } from "./ladoALado";
 
 const base = { data_coleta: "2026-11-20", origem: "Terra", navio: null, tanque: "T99", frasco: "Normal", lida_por: "Ana (demo)", repeticao: false };
 
@@ -116,7 +116,7 @@ describe("Tanques terra: Coleta | Análise | Tanque | Navio e Normal | Stress", 
     const { colunas, linhas: r } = agruparLinhas("tanques-terra", linhas);
     expect(r).toHaveLength(1);
     expect(r[0].destino).toBe("Navio Teste 1 · tanque 3");
-    expect((r[0].n_ct as { texto: string }).texto).toBe("F: <1, <1, <1");
+    expect((r[0].n_ct as { texto: string }).texto).toBe("<1, <1, <1");
     expect(r[0].n_ps).toBeDefined();
     expect(r[0].s_bl).toBeUndefined(); // B.L de superfície não entra
     expect(colunas.map((c) => c.rotulo)).toEqual(["Coleta", "Análise", "Tanque", "Navio", "C.T 48h", "B.L Prof. 120h", "Psicro Prof. 240h", "Psicro Sup. 240h", "Data de análise", "C.T 48h", "B.L Prof. 120h", "Psicro Prof. 240h", "Psicro Sup. 240h"]);
@@ -145,5 +145,32 @@ describe("Tanques navio: a mesma tabela, com a coluna Terra", () => {
   it("sem ligação, o texto fica vazio (a tela mostra o traço)", () => {
     const { linhas: r } = agruparLinhas("tanques-navio", [{ ...base, frasco: "Normal", analise: "C.T", metodo: "Profundidade", etapa: "Leitura final" }]);
     expect(r[0].origem_terra).toBe("");
+  });
+});
+
+describe("Resultados dos tanques: só a leitura final, em uma linha", () => {
+  const base = { analise: "B.L", metodo: "Profundidade", frasco: "Normal", prevista: "2026-12-05", resultado: "Ok", contagem: "7, 8, 9" };
+  const pre = (extra = {}) => ({ ...base, etapa: "Pré-leitura", situacao: "Lido", ...extra });
+  const final = (extra = {}) => ({ ...base, etapa: "Leitura final", situacao: "No prazo", resultado: "Pendente", contagem: "", ...extra });
+
+  it("final lida: só o número da final, nunca o da pré", () => {
+    const c = celulaCompacta([pre(), final({ situacao: "Lido", resultado: "Ok", contagem: "<1, <1, <1" })]);
+    expect(c.texto).toBe("<1, <1, <1");
+    expect(c.partes).toHaveLength(1);
+  });
+
+  it("final não lida: só o dia da final com a cor, sem nada da pré (nem número, nem 'Pré OK')", () => {
+    const c = celulaCompacta([pre(), final({ situacao: "Atrasado" })]);
+    expect(c.texto).toBe("05/12");
+    expect(c.estado).toBe("atrasado");
+    expect(c.texto).not.toMatch(/7|Pré/);
+  });
+
+  it("só a pré gravada (sem linha de final): a célula fica vazia", () => {
+    expect(celulaCompacta([pre()]).partes).toHaveLength(0);
+  });
+
+  it("C.T (sem pré): igual a antes, o resultado ou o dia da final", () => {
+    expect(celulaCompacta([final({ analise: "C.T" })]).texto).toBe("05/12");
   });
 });

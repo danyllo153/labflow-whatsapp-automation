@@ -19,6 +19,7 @@ export interface Coluna {
   formato?: Formato;
   principal?: boolean; // no celular, vira o título do cartão
   grupo?: string; // cabeçalho em dois níveis (Normal | Stress): o grupo fica em cima, o rótulo embaixo
+  centro?: boolean; // cabeçalho e célula centralizados (colunas de número e data dos Resultados dos tanques)
 }
 
 export interface Filtro {

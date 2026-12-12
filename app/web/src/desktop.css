@@ -973,10 +973,10 @@
   }
 }
 
-/* Tanques terra (11/12): "P <1, <1, <1" e "F 14/12" não quebram dentro da célula */
+/* Tanques terra (11/12): o resultado e a data não quebram dentro da célula */
 @media (min-width: 900px) {
-  :root .conteudo .tabela-rolavel table.tabela-dados td .linha-pf,
-  :root .conteudo .tabela-rolavel table.tabela-dados td .linha-pf span {
+  :root .conteudo .tabela-rolavel table.tabela-dados td .celula-pf,
+  :root .conteudo .tabela-rolavel table.tabela-dados td .celula-pf span {
     white-space: nowrap;
   }
 }

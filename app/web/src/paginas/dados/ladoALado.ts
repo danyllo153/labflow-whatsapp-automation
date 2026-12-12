@@ -28,7 +28,7 @@ export interface CelulaDeAnalise {
   pendente?: boolean;
   estado?: Estado;
   partes?: ParteDaCelula[];
-  compacta?: boolean; // P e F um embaixo do outro (Tanques terra)
+  compacta?: boolean; // uma linha só, a leitura final (Resultados dos tanques)
 }
 
 /** Ainda não chegou a hora de ler = "Para ler"; vence hoje = "Em análise"; passou do prazo = "Atrasado". */
@@ -185,25 +185,21 @@ export function destinoDoTanque(l: LinhaDaTabela): string {
   return `${navio} · tanque ${texto(l.destino_tanque)}`;
 }
 
-/** A célula compacta: P (pré-leitura) e F (leitura final) um embaixo do outro; o que ainda não foi lido mostra só o dia previsto. */
+/** A célula compacta de Resultados (11/12): UMA linha, só a leitura FINAL. A pré-leitura não aparece aqui (só na tela de leitura do dia):
+ * o resultado quando a final foi lida; senão o dia previsto da final, com a cor de para ler / em análise / atrasado. */
 export function celulaCompacta(itens: LinhaDaTabela[]): CelulaDeAnalise {
   const lido = (l: LinhaDaTabela) => l.situacao === "Lido" || l.resultado === "Ok" || l.resultado === "Não ok";
-  const partes: ParteDaCelula[] = [];
-  for (const [etapa, prefixo] of [["Pré-leitura", "P"], ["Leitura final", "F"]] as const) {
-    const dela = itens.filter((l) => texto(l.etapa) === etapa);
-    if (dela.length === 0) continue;
-    const unicos = new Map<string, ParteDaCelula>();
-    for (const l of dela) {
-      const pendente = !lido(l);
-      const estado: Estado = pendente ? estadoDaSituacao(l.situacao) : "resultado";
-      const dia = diaMes(l.prevista);
-      const base = pendente ? dia : texto(l.contagem) || texto(l.resultado);
-      const t = l.repeticao ? `${base} (rep.)` : base;
-      unicos.set(t, { prefixo, texto: t, estado, nao_ok: l.resultado === "Não ok", dica: pendente ? `${ROTULO_DO_ESTADO[estado]} · ${dia}` : undefined });
-    }
-    partes.push(...unicos.values());
+  const unicos = new Map<string, ParteDaCelula>();
+  for (const l of itens.filter((i) => texto(i.etapa) === "Leitura final")) {
+    const pendente = !lido(l);
+    const estado: Estado = pendente ? estadoDaSituacao(l.situacao) : "resultado";
+    const dia = diaMes(l.prevista);
+    const base = pendente ? dia : texto(l.contagem) || texto(l.resultado);
+    const t = l.repeticao ? `${base} (rep.)` : base;
+    unicos.set(t, { texto: t, estado, nao_ok: l.resultado === "Não ok", dica: pendente ? `Leitura final: ${ROTULO_DO_ESTADO[estado]} · ${dia}` : undefined });
   }
-  return { texto: partes.map((p) => `${p.prefixo}: ${p.texto}`).join(" · "), partes, compacta: true, estado: pior_estado(partes.map((p) => p.estado)), nao_ok: partes.some((p) => p.nao_ok) };
+  const partes = [...unicos.values()];
+  return { texto: partes.map((p) => p.texto).join(" · "), partes, compacta: true, estado: pior_estado(partes.map((p) => p.estado)), nao_ok: partes.some((p) => p.nao_ok) };
 }
 
 /** Uma linha por coleta de tanque terra: Coleta | Análise | Tanque | Navio, e depois o Normal (4 análises) e o Stress (data + 4). */
@@ -238,16 +234,16 @@ export function agruparTanquesTerra(linhas: LinhaDaTabela[], modo: "terra" | "na
     return linha;
   });
   const metade = (prefixo: string, grupo: string): Coluna[] =>
-    COLUNAS_TERRA.map((c): Coluna => ({ chave: `${prefixo}_${c.chave}`, rotulo: c.rotulo, formato: "analise", grupo }));
+    COLUNAS_TERRA.map((c): Coluna => ({ chave: `${prefixo}_${c.chave}`, rotulo: c.rotulo, formato: "analise", grupo, centro: true }));
   const colunas: Coluna[] = [
-    { chave: "data_coleta", rotulo: "Coleta", formato: "data" },
-    { chave: "n_data_analise", rotulo: "Análise", formato: "data" },
+    { chave: "data_coleta", rotulo: "Coleta", formato: "data", centro: true },
+    { chave: "n_data_analise", rotulo: "Análise", formato: "data", centro: true },
     modo === "navio"
       ? { chave: "tanque", rotulo: "Tanque", principal: true, formato: "tanque_navio" }
       : { chave: "tanque", rotulo: "Tanque", principal: true },
     modo === "navio" ? { chave: "origem_terra", rotulo: "Terra", formato: "origem_terra" } : { chave: "destino", rotulo: "Navio", formato: "destino" },
     ...metade("n", "Normal"),
-    { chave: "s_data_analise", rotulo: "Data de análise", formato: "data", grupo: "Stress" },
+    { chave: "s_data_analise", rotulo: "Data de análise", formato: "data", grupo: "Stress", centro: true },
     ...metade("s", "Stress"),
   ];
   return { colunas, linhas: resultado };

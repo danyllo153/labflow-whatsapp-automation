@@ -104,11 +104,13 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
       return (
         <span className="celula-pf">
           {c.partes.map((p, i) => (
-            <span key={i} className="linha-pf" title={p.dica} aria-label={`${p.prefixo === "P" ? "Pré-leitura" : "Leitura final"}: ${p.dica ?? p.texto}`}>
-              <b className="letra-pf" aria-hidden="true">{p.prefixo}</b>
-              <span aria-hidden="true" className={p.estado === "resultado" ? (p.nao_ok ? "contagem-nao-ok" : undefined) : `estado-celula estado-${p.estado}`}>
-                {p.texto}
-              </span>
+            <span
+              key={i}
+              title={p.dica}
+              aria-label={p.dica ?? p.texto}
+              className={p.estado === "resultado" ? (p.nao_ok ? "contagem-nao-ok" : undefined) : `estado-celula estado-${p.estado}`}
+            >
+              {p.texto}
             </span>
           ))}
         </span>
@@ -130,12 +132,12 @@ export function Celula({ coluna, linha }: { coluna: Coluna; linha: Record<string
   // Tanques terra: para onde vai o tanque; sem revisão ainda em cinza, sem destino (prévia) "—"
   if (coluna.formato === "destino")
     return !texto ? <span className="texto-secundario">—</span> : texto.endsWith("sem revisão ainda") ? <span className="texto-secundario">{texto}</span> : <>{texto}</>;
-  if (coluna.formato === "origem_terra") return !texto ? <span className="texto-secundario">—</span> : <>{texto}</>;
+  if (coluna.formato === "origem_terra") return !texto ? <span className="texto-secundario">—</span> : <span className="navio-do-tanque">{texto}</span>;
   if (coluna.formato === "tanque_navio")
     return (
       <>
         {texto}
-        {linha.navio ? <span className="texto-secundario" style={{ display: "block" }}>{String(linha.navio)}</span> : null}
+        {linha.navio ? <span className="texto-secundario navio-do-tanque">{String(linha.navio)}</span> : null}
       </>
     );
   if (coluna.formato === "amostra" && texto) return <span className={`etiqueta ${texto === "Fresh" ? "etiqueta-fresh" : "etiqueta-past"}`}>{texto}</span>;
@@ -657,13 +659,12 @@ export default function PaginaDeDados({ def, embutida = false }: { def: Definica
   );
 }
 
-/** A legenda da tabela de Tanques terra: o que é P e F, o que a data sozinha quer dizer e as siglas das colunas. */
+/** A legenda da tabela de Resultados dos tanques: o que a data sozinha quer dizer e as siglas das colunas (sem pré-leitura). */
 function LegendaPF() {
   return (
     <ul className="legenda-pf" aria-label="Legenda da tabela">
-      <li><b className="letra-pf">P</b> pré-leitura</li>
-      <li><b className="letra-pf">F</b> leitura final</li>
-      <li>Só a data, ainda sem leitura:</li>
+      <li>Número = leitura final lida</li>
+      <li>Só a data, ainda sem leitura final:</li>
       {(["para_ler", "em_analise", "atrasado"] as const).map((e) => (
         <li key={e}>
           <span className={`estado-celula estado-${e}`}>dd/mm</span> {ROTULO_DO_ESTADO[e].toLowerCase()}
@@ -681,7 +682,7 @@ function CabecalhoDaTabela({ colunas }: { colunas: Coluna[] }) {
       <thead>
         <tr>
           {colunas.map((c) => (
-            <th key={c.chave} scope="col">
+            <th key={c.chave} scope="col" className={c.centro ? "centro" : undefined}>
               {c.rotulo}
             </th>
           ))}
@@ -700,7 +701,7 @@ function CabecalhoDaTabela({ colunas }: { colunas: Coluna[] }) {
       <tr>
         {alto.map((g) =>
           g.coluna ? (
-            <th key={g.chave} scope="col" rowSpan={2}>
+            <th key={g.chave} scope="col" rowSpan={2} className={g.coluna.centro ? "centro" : undefined}>
               {g.coluna.rotulo}
             </th>
           ) : (
@@ -714,7 +715,7 @@ function CabecalhoDaTabela({ colunas }: { colunas: Coluna[] }) {
         {colunas
           .filter((c) => c.grupo)
           .map((c) => (
-            <th key={c.chave} scope="col" className={ehPrimeiraDoGrupo(colunas, c) ? "inicio-de-grupo" : undefined}>
+            <th key={c.chave} scope="col" className={[ehPrimeiraDoGrupo(colunas, c) ? "inicio-de-grupo" : "", c.centro ? "centro" : ""].filter(Boolean).join(" ") || undefined}>
               {c.rotulo}
             </th>
           ))}
@@ -757,7 +758,7 @@ function Tabela({
               <td
                 key={c.chave}
                 data-rotulo={c.grupo ? `${c.grupo} · ${c.rotulo}` : c.rotulo}
-                className={[c.principal ? "principal" : "", ehPrimeiraDoGrupo(colunas, c) ? "inicio-de-grupo" : ""].filter(Boolean).join(" ") || undefined}
+                className={[c.principal ? "principal" : "", ehPrimeiraDoGrupo(colunas, c) ? "inicio-de-grupo" : "", c.centro ? "centro" : ""].filter(Boolean).join(" ") || undefined}
               >
                 {c.chave === "__acoes" ? (
                   alvo && <BotaoDaLinha oQue={alvo.oQue} aoClicar={() => exclusao.abrir(n)} />

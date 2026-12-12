@@ -4434,30 +4434,29 @@ h2 {
   border: 1px solid currentColor;
 }
 
-/* Tanques terra (11/12): P (pré-leitura) e F (leitura final) um embaixo do outro, com a legenda acima da tabela */
+/* Resultados dos tanques (11/12): uma linha por célula, tudo no meio da altura; colunas de número e data centralizadas */
 .celula-pf {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
 }
 
-.linha-pf {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
+.tabela-normal-stress th,
+.tabela-normal-stress td {
+  vertical-align: middle;
 }
 
-.letra-pf {
-  display: inline-block;
-  min-width: 14px;
+.tabela-normal-stress th.centro,
+.tabela-normal-stress td.centro {
   text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--texto-secundario);
-  background: var(--linha-suave);
-  border-radius: 4px;
+}
+
+:root .conteudo .tabela-rolavel table.tabela-dados td .navio-do-tanque {
+  display: block;
+  white-space: nowrap;
+  font-size: 0.8rem;
 }
 
 .legenda-pf {
