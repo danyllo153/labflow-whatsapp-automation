@@ -217,32 +217,3 @@ def retirar(con: psycopg.Connection, pendencia_id: int, turno: Turno, dia: date,
         """,
         (turno.id, dia, usuario_id, pendencia_id, turno.id, dia),
     ).rowcount == 1
-
-
-def do_dia_para_excel(con: psycopg.Connection, dia: date) -> list[dict]:
-    """As pendências passadas ou resolvidas no dia (todos os turnos), para a aba do Relatório do dia (Excel)."""
-    linhas = con.execute(
-        f"""
-        SELECT t.nome, p.texto, {NOME}, p.criada_em, coalesce(ur.nome, cr.usuario), p.resolvida_em, p.criada_dia, p.resolvida_dia,
-               p.resolvida_turno_id = p.criada_turno_id AND p.resolvida_dia = p.criada_dia
-        FROM app.pendencias_turno p {JUNTAS}
-        LEFT JOIN usuarios ur ON ur.id = p.resolvida_por LEFT JOIN app.credenciais cr ON cr.usuario_id = p.resolvida_por
-        WHERE p.criada_dia = %(dia)s OR p.resolvida_dia = %(dia)s
-           OR (p.criada_dia < %(dia)s AND (p.resolvida_dia IS NULL OR p.resolvida_dia > %(dia)s))  -- herdada, ainda aberta naquele dia
-        ORDER BY p.criada_em, p.id
-        """,
-        {"dia": dia},
-    ).fetchall()
-    saida = []
-    for turno, texto, quem, criada_em, resolvida_por, resolvida_em, dia_origem, resolvida_dia, no_proprio_turno in linhas:
-        rastro = f"Passada por {quem or 'sem nome'} às {rotas_turno._hhmm(criada_em)}"
-        if resolvida_em is not None:
-            rastro += f" · resolvida por {resolvida_por or 'sem nome'} em {resolvida_em.astimezone(rotas_turno.FUSO):%d/%m às %H:%M}"
-            if no_proprio_turno:
-                rastro += " (no próprio turno, não passou ao próximo)"
-        if dia_origem < dia and resolvida_dia != dia:
-            situacao = f"Aberta (herdada de {dia_origem:%d/%m})"  # passada antes e ainda esperando alguém neste dia
-        else:
-            situacao = "Resolvida" if resolvida_dia is not None and resolvida_dia <= dia else "Aberta"
-        saida.append({"turno": f"{turno} {dia_origem:%d/%m}", "texto": texto, "situacao": situacao, "rastro": rastro})
-    return saida

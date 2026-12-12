@@ -164,7 +164,7 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
         </p>
       )}
       {rel && <SeletorDeDias hoje={rel.hoje} escolhido={rel.dia} preenchidos={[]} aoEscolher={setDia} />}
-      <div className="seletor-segmentado" role="group" aria-label="O que mostrar">
+      <div className="seletor-segmentado nao-imprime" role="group" aria-label="O que mostrar">
         <button type="button" aria-pressed={!completo} onClick={() => setCompleto(false)}>
           Tudo o que sai
         </button>
@@ -182,7 +182,7 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
               { rotulo: "Alertas", valor: rel.alertas, tom: rel.alertas ? "nao-ok" : "hoje" },
             ]}
           />
-          <div className="acoes-relatorio">
+          <div className="acoes-relatorio nao-imprime">
             <button type="button" className="botao botao-principal" onClick={copiar} disabled={!rel.total}>
               {copiado ? "Copiado" : "Copiar o relatório"}
             </button>
@@ -259,7 +259,7 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
         </>
       )}
       {ehHoje && pend && (
-        <details className="cartao" open>
+        <details className="cartao nao-imprime" open>
           <summary>
             O que falta ler: {aLer.filter((i) => i.situacao === "Vence hoje").length} para hoje, {atrasadosAler} atrasado
             {atrasadosAler === 1 ? "" : "s"}
@@ -279,7 +279,7 @@ export default function RelatorioDoDia({ embutido = false }: { embutido?: boolea
 function FinalizarODia({ finalizado, aoGravar }: { finalizado: boolean; aoGravar: () => void }) {
   const g = useGravacao("/analises/leitura-do-dia/finalizar", () => aoGravar());
   return (
-    <div className="cartao" aria-label="Finalizar o dia">
+    <div className="cartao nao-imprime" aria-label="Finalizar o dia">
       <h2>Finalizar o dia</h2>
       <p>
         Finalizar marca como lido tudo o que sai hoje: as placas que ninguém digitou nas leituras de tanque viram <code>&lt;1</code>, os
