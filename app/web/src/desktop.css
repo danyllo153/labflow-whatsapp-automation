@@ -505,7 +505,7 @@
      para os campos ficarem alinhados mesmo com rótulos de tamanhos diferentes */
   :root .conteudo .lista-marcavel.lista-leituras li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 110px 50px;
+    grid-template-columns: minmax(0, 1fr) 92px 112px 46px;
     align-items: center;
   }
 
@@ -519,6 +519,28 @@
     min-width: 0;
     padding: 0 6px;
     font-size: 10px;
+  }
+
+  /* OK e Não OK da pré-leitura: lado a lado, na coluna ao lado do campo das placas */
+  :root .conteudo .lista-marcavel.lista-leituras li > .botoes-ok-pre {
+    display: flex;
+    gap: 4px;
+    grid-column: 2 / 4; /* sem campo de placas na pré: os botões ocupam o lugar dele e ficam alinhados à direita */
+    justify-self: end;
+  }
+
+  :root .conteudo .lista-marcavel.lista-leituras .botoes-ok-pre > .botao {
+    min-width: 0;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  :root .conteudo .lista-marcavel.lista-leituras .botoes-ok-pre > .botao-ok-pre {
+    flex: 0 0 36px;
+  }
+
+  :root .conteudo .lista-marcavel.lista-leituras .botoes-ok-pre > .botao-nao-ok-pre {
+    flex: 1 1 auto;
   }
 
   :root .conteudo .lista-marcavel.lista-leituras li > .confirmar-exclusao {

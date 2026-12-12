@@ -3,6 +3,7 @@ import { enterProximaLinha } from "../../atalhos";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { enviarJson } from "../../api";
 import BotaoExcluir from "../../componentes/BotaoExcluir";
 import Dica from "../../componentes/Dica";
 import NavioQueVaiEmbarcar, { viagemSemRevisaoValida, type NavioQueVaiEmbarcarValor } from "../../componentes/NavioQueVaiEmbarcar";
@@ -14,6 +15,7 @@ import {
   Busca,
   dm,
   hojeEmSaoPaulo,
+  mensagem,
   Numeros,
   focarPrimeiro,
   PreviaDaGravacao,
@@ -176,6 +178,21 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
   const m = useMarcados<string>();
   const [placas, setPlacas] = useState<Record<string, string>>({});
   const gravacao = useGravacao("/analises/tanques/placas", () => (setPlacas({}), aoGravar()));
+  // pré-leitura de B.L e de Psicrotróficos: um clique em OK grava a leitura como feita, sem digitar número (11/12)
+  const [okEnviando, setOkEnviando] = useState("");
+  const [okErro, setOkErro] = useState("");
+  async function marcarOk(l: Linha, naoOk = false) {
+    setOkEnviando(l.chave);
+    setOkErro("");
+    try {
+      await enviarJson("/analises/tanques/leituras/concluir", { itens: l.itens.map((i) => ({ analise_id: i.analise_id, etapa: i.etapa, ...(naoOk ? { nao_ok: true } : {}) })) });
+      aoGravar();
+    } catch (e) {
+      setOkErro(mensagem(e, "Não foi possível marcar a leitura."));
+    } finally {
+      setOkEnviando("");
+    }
+  }
   const linhas = linhasDeLeitura(leituras ?? []);
   const chaves = linhas.map((l) => l.chave);
   // a lista vem toda marcada (decisão de 24/10), como no "Lançar leituras" do Início; o analista desmarca o que não fez
@@ -185,7 +202,8 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
   if (!leituras) return <p className="carregando">Carregando...</p>;
   if (leituras.length === 0) return <p className="texto-secundario">Nenhuma leitura atrasada nem para hoje.</p>;
 
-  const marcadas = linhas.filter((l) => m.tem(l.chave));
+  // a pré-leitura não tem campo de resultado (só OK / Não OK): "<1 em todas" e o contador valem só para as finais
+  const marcadas = linhas.filter((l) => m.tem(l.chave) && l.etapa !== "pre");
   // por navio (ou terra) e dia previsto, como o relatório do bot: o atrasado já aparece no título do grupo
   const grupos = [...linhas.reduce((g, l) => {
     const k = `${l.navio ?? "Terra"} · ${dm(l.prevista)}${l.situacao === "Atrasado" ? " · atrasado" : ""}`;
@@ -204,9 +222,11 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
     <div className="cartao">
       <h2>Leituras para fazer</h2>
       <p className="texto-secundario">
-        Marque as leituras e use <strong>&lt;1 em todas</strong>, ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em{" "}
-        <strong>Lançar resultado</strong>. Nada é gravado antes do Confirmar.
+        Na <strong>pré-leitura</strong> basta clicar em <strong>OK</strong> ou <strong>Não OK</strong> (sem número). Na <strong>leitura final</strong> e no C.T, use{" "}
+        <strong>&lt;1 em todas</strong> ou digite as 3 placas (ex.: <code>&lt;1, &lt;1, 2</code>) e clique em <strong>Lançar resultado</strong>.
+        O resultado só é gravado depois do Confirmar.
       </p>
+      {okErro && <p className="mensagem-erro" role="alert">{okErro}</p>}
       <div data-linhas="">
       {grupos.map(([grupo, itens]) => (
         <section key={grupo} className="grupo-leituras" aria-label={grupo}>
@@ -234,7 +254,7 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                   </span>
                   {l.situacao !== "Atrasado" && <span className={classeDaSituacao(l.situacao)}>{l.situacao === "Vence hoje" ? "De hoje" : l.situacao}</span>}
                 </label>
-                {pode && (
+                {pode && l.etapa !== "pre" && (
                   <input
                     className="entrada-resultado entrada-placas"
                     data-col="placas"
@@ -248,6 +268,32 @@ function Leituras({ leituras, erro, pode, aoGravar }: { leituras: Leitura[] | nu
                       if (e.key === "Enter" && !gravacao.previa && !gravacao.enviando && comPlacas.length > 0) (e.preventDefault(), void gravacao.ver({ itens: itensDe(comPlacas, (x) => placas[x.chave]) }));
                     }}
                   />
+                )}
+                {pode && (
+                  l.etapa === "pre" ? (
+                    <span className="botoes-ok-pre">
+                      <button
+                        type="button"
+                        className="botao botao-secundario botao-da-linha botao-ok-pre"
+                        aria-label={`OK da pré-leitura de ${l.tanque} ${l.frasco} ${l.rotulo}`}
+                        disabled={okEnviando !== ""}
+                        onClick={() => void marcarOk(l)}
+                      >
+                        OK
+                      </button>
+                      <button
+                        type="button"
+                        className="botao botao-secundario botao-da-linha botao-nao-ok-pre"
+                        aria-label={`Não OK da pré-leitura de ${l.tanque} ${l.frasco} ${l.rotulo}`}
+                        disabled={okEnviando !== ""}
+                        onClick={() => void marcarOk(l, true)}
+                      >
+                        Não OK
+                      </button>
+                    </span>
+                  ) : (
+                    <span aria-hidden="true" />
+                  )
                 )}
                 {pode && l.itens.length === 1 && (
                   <BotaoExcluir
