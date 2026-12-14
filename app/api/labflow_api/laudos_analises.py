@@ -90,11 +90,12 @@ def _em_ordem(linhas: list[tuple[str, str]], testes: dict[str, tuple]) -> list[t
     def chave(linha: tuple[str, str]) -> tuple:
         t = testes.get(linha[0])
         if not t:
-            return (2, "", 0, linha[0])
+            return (2, "", 0, 0, "", linha[0])
         if t[7] is None:  # tanque
-            return (1, str(t[15] or ""), 0, str(t[14] or ""))
+            # tanques depois das compostas: pela data da coleta e pelo número do tanque (TQ 9 antes de TQ 12)
+            return (1, str(t[15] or ""), t[16].toordinal() if t[16] else 0, len(str(t[14] or "")), str(t[14] or ""), linha[0])
         primeiro = int(str(t[13] or "0").split("-")[0].split(",")[0] or 0)
-        return (0, str(t[8] or ""), primeiro, linha[0])
+        return (0, str(t[8] or ""), primeiro, 0, "", linha[0])
     return sorted(linhas, key=chave)
 
 

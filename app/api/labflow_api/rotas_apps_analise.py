@@ -398,9 +398,34 @@ def compostas_sem_teste(
     return compostas_a_fazer(con, tipo, todas)
 
 
+class TanqueTerraSemTab(BaseModel):
+    coleta_id: int
+    tanque: str
+    data_coleta: date
+    alvo: str  # "Tanque terra · TQ 12 · coleta 14/12"
+
+
+@roteador.get("/testes/tanques-terra", response_model=list[TanqueTerraSemTab])
+def tanques_terra_sem_tab(
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.Connection = Depends(obter_conexao)
+) -> list[TanqueTerraSemTab]:
+    """Tanques de terra coletados (últimos 60 dias) que ainda não têm TAB: pendentes desde o dia em que a coleta foi registrada
+    (159). A regra é a do bot: o TAB do tanque é por coleta (tanque + data), uma linha de testes com coleta_id."""
+    linhas = con.execute(
+        """
+        SELECT c.id, c.tanque, c.data_coleta FROM coletas c
+        WHERE c.origem = 'terra' AND c.data_coleta >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - 60
+          AND NOT EXISTS (SELECT 1 FROM testes t WHERE t.tipo = 'TAB' AND t.coleta_id = c.id)
+        ORDER BY c.data_coleta, length(c.tanque), c.tanque, c.id LIMIT 200
+        """
+    ).fetchall()
+    return [TanqueTerraSemTab(coleta_id=i, tanque=t, data_coleta=d, alvo=f"Tanque terra · TQ {t} · coleta {d:%d/%m}") for i, t, d in linhas]
+
+
 class TesteFeito(BaseModel):
     tipo: Literal["TAB", "COLIFORMES"]
-    composta_ids: list[int] = Field(max_length=200)
+    composta_ids: list[int] = Field(default_factory=list, max_length=200)
+    coleta_ids: list[int] = Field(default_factory=list, max_length=200)  # tanques terra (só no TAB)
     data: date
     previa: bool = True
 
@@ -409,11 +434,30 @@ class TesteFeito(BaseModel):
 def teste_feito(
     pedido: TesteFeito, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
-    r = _chamar(
-        con, "SELECT teste_feito(%s, %s, %s, %s, %s)",
-        (pessoa.usuario_id, pedido.tipo, _ids(pedido.composta_ids), pedido.data, pedido.previa),
-    )
-    return _resposta(r, pedido.previa)
+    if pedido.coleta_ids and pedido.tipo != "TAB":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Tanque terra só tem TAB.")
+    if not pedido.coleta_ids:
+        r = _chamar(
+            con, "SELECT teste_feito(%s, %s, %s, %s, %s)",
+            (pessoa.usuario_id, pedido.tipo, _ids(pedido.composta_ids), pedido.data, pedido.previa),
+        )
+        return _resposta(r, pedido.previa)
+    # compostas e tanques terra na mesma gravação: tudo ou nada (uma transação só)
+    try:
+        with con.transaction():
+            rc = (
+                con.execute("SELECT teste_feito(%s, %s, %s, %s, %s)", (pessoa.usuario_id, pedido.tipo, _ids(pedido.composta_ids), pedido.data, pedido.previa)).fetchone()[0]
+                if pedido.composta_ids else None
+            )
+            rt = con.execute(
+                "SELECT tab_tanques_feito(%s, %s, %s, %s)", (pessoa.usuario_id, _ids(pedido.coleta_ids), pedido.data, pedido.previa)
+            ).fetchone()[0]
+    except psycopg.errors.RaiseException as erro:
+        raise _recusa_do_banco(erro) from None
+    if rc is None:
+        return _resposta(rt, pedido.previa)
+    texto = f"{rc.get('texto', '')} {rt.get('texto', '')}".strip()
+    return _resposta({**rc, "tanques": rt, "criados": [*rc.get("criados", []), *rt.get("criados", [])]}, pedido.previa, texto)
 
 
 class Howard(BaseModel):

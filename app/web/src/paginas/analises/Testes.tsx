@@ -53,6 +53,13 @@ interface Composta {
   lotes?: string; // "17-21"
 }
 
+interface TanqueTerra {
+  coleta_id: number;
+  tanque: string;
+  data_coleta: string;
+  alvo: string; // "Tanque terra · TQ 12 · coleta 14/12"
+}
+
 interface ConflitoDeComposta {
   composta_id: number;
   lotes_tomados: string;
@@ -243,9 +250,12 @@ export default function Testes({ qual }: { qual: QualTeste }) {
   const doTeste = (lista.dados ?? []).filter((t) => (qual === "TAB" ? t.teste === "Tab" : t.teste !== "Tab"));
   // as compostas que pedem o teste e ainda não foram para o caldo (o "atrasado" do laboratório)
   const esperando = useLista<Composta[]>(`/analises/testes/compostas?tipo=${qual}`);
+  // 159: o tanque terra coletado pede TAB desde o dia da coleta (só o TAB; os Coliformes não)
+  const tanques = useLista<TanqueTerra[]>(qual === "TAB" ? "/analises/testes/tanques-terra" : "");
+  const nTanques = qual === "TAB" ? (tanques.dados?.length ?? 0) : 0;
   const paraEspalhar = doTeste.filter((t) => t.proxima === "espalhar");
   const app = APP_DO_TESTE[qual];
-  const recarregar = () => (lista.recarregar(), esperando.recarregar());
+  const recarregar = () => (lista.recarregar(), esperando.recarregar(), tanques.recarregar());
 
   return (
     <AppDeAnalise
@@ -258,7 +268,7 @@ export default function Testes({ qual }: { qual: QualTeste }) {
       abas={
         howard
           ? ABAS_HOWARD
-          : ABAS_TESTES.map((a) => (a.aba === "para-fazer" ? { ...a, contador: (esperando.dados?.length ?? 0) + paraEspalhar.length || undefined } : a))
+          : ABAS_TESTES.map((a) => (a.aba === "para-fazer" ? { ...a, contador: (esperando.dados?.length ?? 0) + nTanques + paraEspalhar.length || undefined } : a))
       }
     >
       {(aba, irPara) => (
@@ -267,7 +277,7 @@ export default function Testes({ qual }: { qual: QualTeste }) {
             <>
               <Numeros
                 itens={[
-                  { rotulo: "Atrasados (esperando o caldo)", valor: esperando.dados?.length ?? 0, tom: "atrasado", aoClicar: () => irPara("iniciar") },
+                  { rotulo: "Atrasados (esperando o caldo)", valor: (esperando.dados?.length ?? 0) + nTanques, tom: "atrasado", aoClicar: () => irPara("iniciar") },
                   { rotulo: "Em andamento", valor: doTeste.length, tom: "hoje", aoClicar: () => irPara("andamento") },
                 ]}
               />
@@ -435,19 +445,34 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
   const [todas, setTodas] = useState(false);
   const lista = useLista<Composta[]>(`/analises/testes/compostas?tipo=${tipo}${todas ? "&todas=true" : ""}`);
   const m = useMarcados<number>();
-  const g = useGravacao("/analises/testes/feito", () => (m.limpar(), lista.recarregar(), aoGravar()));
+  const tanques = useLista<TanqueTerra[]>(tipo === "TAB" ? "/analises/testes/tanques-terra" : ""); // 159: os tanques terra, depois das compostas
+  const mt = useMarcados<number>();
+  const g = useGravacao("/analises/testes/feito", () => (m.limpar(), mt.limpar(), lista.recarregar(), tanques.recarregar(), aoGravar()));
   const marcadas = (lista.dados ?? []).filter((c) => m.tem(c.composta_id));
+  const tanquesMarcados = (tanques.dados ?? []).filter((t) => mt.tem(t.coleta_id));
+  const idsCompostas = (lista.dados ?? []).map((c) => c.composta_id);
+  const idsTanques = (tanques.dados ?? []).map((t) => t.coleta_id);
+  const totalMarcado = marcadas.length + tanquesMarcados.length;
+  const nada = (lista.dados?.length ?? 0) + idsTanques.length === 0;
+  const todasMarcadas = !nada && idsCompostas.every((i) => m.tem(i)) && idsTanques.every((i) => mt.tem(i));
+  // "Todas" marca (ou desmarca) as compostas e os tanques juntos
+  const marcarTodas = () => {
+    const alvo = !todasMarcadas;
+    if (idsCompostas.length > 0 && idsCompostas.every((i) => m.tem(i)) !== alvo) m.todos(idsCompostas);
+    if (idsTanques.length > 0 && idsTanques.every((i) => mt.tem(i)) !== alvo) mt.todos(idsTanques);
+    g.voltar();
+  };
   const [editando, setEditando] = useState<number | null>(null);
   const [perdeu, setPerdeu] = useState<ConflitoDeComposta[]>([]);
   const salvouEdicao = (r: RespostaEdicao) => (setEditando(null), setPerdeu(r.conflitos), lista.recarregar());
   return (
     <div className="cartao">
-      <h2>Compostas que vão para o caldo</h2>
+      <h2>{tipo === "TAB" ? "Compostas e tanques terra que vão para o caldo" : "Compostas que vão para o caldo"}</h2>
       <p className="texto-secundario">
-        Marque as compostas que entraram no caldo.{" "}
+        Marque o que entrou no caldo.{" "}
         {tipo === "TAB" ? "O TAB é espalhado em 5 dias." : "Os Coliformes são estriados no dia seguinte."}{" "}
         {tipo === "TAB"
-          ? "Pedem TAB: toda composta do recebimento e as do navio marcadas com TAB."
+          ? "Pedem TAB: toda composta do recebimento, as do navio marcadas com TAB e todo tanque terra coletado (desde o dia da coleta)."
           : "Pedem Coliformes: a primeira composta de cada load (na COL, todas) e as do navio marcadas com Coliformes."}
       </p>
       <label className="marca-ponto">
@@ -478,14 +503,18 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
           ))}
         </div>
       )}
-      {lista.dados && lista.dados.length === 0 && <p className="texto-secundario">Nenhuma composta esperando o caldo (últimos 60 dias).</p>}
+      {lista.dados && lista.dados.length === 0 && idsTanques.length === 0 && (
+        <p className="texto-secundario">
+          {tipo === "TAB" ? "Nenhuma composta ou tanque terra esperando o caldo (últimos 60 dias)." : "Nenhuma composta esperando o caldo (últimos 60 dias)."}
+        </p>
+      )}
+      {!nada && (
+        <label className="marca-ponto">
+          <input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} /> <strong>Todas</strong>
+        </label>
+      )}
       {lista.dados && lista.dados.length > 0 && (
         <ul className="lista-marcavel lista-por-coluna">
-          <li>
-            <label>
-              <input type="checkbox" onChange={() => m.todos(lista.dados!.map((c) => c.composta_id))} /> <strong>Todas</strong>
-            </label>
-          </li>
           {ordenarCompostas(lista.dados).map((c) => (
             <li key={c.composta_id}>
               <label>
@@ -507,14 +536,37 @@ function Caldo({ tipo, aoGravar }: { tipo: "TAB" | "COLIFORMES"; aoGravar: () =>
           ))}
         </ul>
       )}
+      {idsTanques.length > 0 && (
+        <section aria-label="Tanques terra">
+          <h3>
+            Tanques terra <span className="contador">{idsTanques.length}</span>
+          </h3>
+          <ul className="lista-marcavel lista-por-coluna">
+            {(tanques.dados ?? []).map((t) => (
+              <li key={t.coleta_id}>
+                <label>
+                  <input type="checkbox" checked={mt.tem(t.coleta_id)} onChange={() => (mt.alternar(t.coleta_id), g.voltar())} /> {t.alvo}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {!g.previa && (
         <button
           type="button"
           className="botao botao-principal"
-          disabled={marcadas.length === 0 || g.enviando}
-          onClick={() => void g.ver({ tipo, composta_ids: marcadas.map((c) => c.composta_id), data })}
+          disabled={totalMarcado === 0 || g.enviando}
+          onClick={() =>
+            void g.ver({
+              tipo,
+              composta_ids: marcadas.map((c) => c.composta_id),
+              ...(tipo === "TAB" ? { coleta_ids: tanquesMarcados.map((t) => t.coleta_id) } : {}),
+              data,
+            })
+          }
         >
-          Revisar ({marcadas.length})
+          Revisar ({totalMarcado})
         </button>
       )}
       <PreviaDaGravacao g={g} />

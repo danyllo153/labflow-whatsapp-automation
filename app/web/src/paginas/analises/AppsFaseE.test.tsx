@@ -709,6 +709,46 @@ describe("apps de análise da Fase E (E3 a E8)", () => {
     expect(caixas.slice(2).map((t) => /#(\d+)/.exec(t)?.[1])).toEqual(["12", "30", "31", "40"]);
   });
 
+  it("TAB › Iniciar análise: os tanques terra entram depois das compostas, 'Todas' marca os dois e um Revisar manda composta_ids e coleta_ids (159)", async () => {
+    const tanques = [
+      { coleta_id: 501, tanque: "9951", data_coleta: "2026-12-14", alvo: "Tanque terra · TQ 9951 · coleta 14/12" },
+      { coleta_id: 502, tanque: "9952", data_coleta: "2026-12-14", alvo: "Tanque terra · TQ 9952 · coleta 14/12" },
+    ];
+    const { posts } = abrir("/analises/tab?aba=iniciar", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=TAB": () => ({
+        status: 200, corpo: [{ composta_id: 12, alvo: "Load 43500 · #12 (1-5)", criada_em: "2026-12-13", pede: true }],
+      }),
+      "GET /analises/testes/tanques-terra": () => ({ status: 200, corpo: tanques }),
+      "POST /analises/testes/feito": (c: { previa: boolean }) => gravacao("TAB no caldo.", c.previa),
+    });
+    expect(await screen.findByRole("heading", { name: "Compostas e tanques terra que vão para o caldo" })).toBeInTheDocument();
+    expect(await screen.findByText(/Pedem TAB:.*tanque terra/)).toBeInTheDocument();
+    const grupo = await screen.findByRole("region", { name: "Tanques terra" });
+    expect(within(grupo).getByRole("checkbox", { name: /Tanque terra · TQ 9951 · coleta 14\/12/ })).toBeInTheDocument();
+    const composta = screen.getByRole("checkbox", { name: /Load 43500 · #12/ });
+    expect(composta.compareDocumentPosition(grupo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // as compostas primeiro
+    expect(screen.getByRole("button", { name: "Revisar (0)" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Todas" }));
+    expect(screen.getByRole("button", { name: "Revisar (3)" })).toBeEnabled();
+    await userEvent.click(within(grupo).getByRole("checkbox", { name: /TQ 9952/ })); // tira um tanque
+    expect(screen.getByRole("checkbox", { name: "Todas" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Revisar (2)" }));
+    const previa = posts("POST /analises/testes/feito")[0] as { composta_ids: number[]; coleta_ids: number[]; tipo: string; previa: boolean };
+    expect(previa).toMatchObject({ tipo: "TAB", composta_ids: [12], coleta_ids: [501], previa: true });
+  });
+
+  it("TAB: o contador de Para fazer e o cartão Atrasados contam os tanques terra; Coliformes não pede os tanques (159)", async () => {
+    abrir("/analises/tab", {
+      "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
+      "GET /analises/testes/compostas?tipo=TAB": () => ({ status: 200, corpo: [{ composta_id: 12, alvo: "Load 43500 · #12 (1-5)", criada_em: "2026-12-13", pede: true }] }),
+      "GET /analises/testes/tanques-terra": () => ({
+        status: 200, corpo: [{ coleta_id: 501, tanque: "9951", data_coleta: "2026-12-14", alvo: "Tanque terra · TQ 9951 · coleta 14/12" }],
+      }),
+    });
+    expect(await screen.findByRole("button", { name: "Atrasados (esperando o caldo): 2" })).toBeInTheDocument();
+  });
+
   it("Iniciar análise: composta de navio não tem o botão Editar", async () => {
     abrir("/analises/coliformes?aba=iniciar", {
       "GET /analises/testes/pendentes": () => ({ status: 200, corpo: [] }),
