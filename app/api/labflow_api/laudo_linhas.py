@@ -10,10 +10,12 @@ reimpresso sair igual ao que foi finalizado.
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
 
 from labflow_api import laudos
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -27,6 +29,15 @@ class LinhaDoLaudo(BaseModel):
     rotulo: str  # "load 90001 · lote 3": vai na pergunta de excluir
 
 
+class CampoEditavel(BaseModel):
+    """Um campo da linha que o "Editar" abre: `coluna` é o índice dele em `textos`/`colunas` (de onde vem o valor atual)."""
+
+    chave: str  # o que o banco entende (ex.: "numero", "CT")
+    rotulo: str
+    coluna: int
+    tipo: Literal["texto", "resultado"]
+
+
 @dataclass(frozen=True)
 class EditorDeLinhas:
     tipo: str  # o tipo da Lixeira / de app.laudo_mudar_data (ex.: "recebimento_nfc")
@@ -34,6 +45,11 @@ class EditorDeLinhas:
     listar: Callable[[psycopg.Connection, int], list[LinhaDoLaudo]]  # as linhas da folha, NA ORDEM DO PDF
     # o que o Excluir faz, em uma frase para a pessoa (a pergunta completa vem da prévia da Lixeira)
     exclusao: str = "tira a linha do laudo e manda o registro dela para a Lixeira (volta em 30 dias)"
+    # "Editar campos" (opcional, 14/12): os campos que o botão Editar abre e como cada texto vira o que o banco guarda
+    # (app.laudo_editar_linha, 158). Vazio = o laudo não tem esse botão. `converter(campo, texto)` devolve o valor do jsonb
+    # (None = limpar o campo) ou levanta HTTPException 422 com a mensagem para a pessoa.
+    campos: tuple[CampoEditavel, ...] = ()
+    converter: Callable[[CampoEditavel, str], object] | None = None
 
 
 class ListaDeLinhas(BaseModel):
@@ -42,11 +58,18 @@ class ListaDeLinhas(BaseModel):
     tipo: str
     colunas: list[str]
     exclusao: str
+    campos: list[CampoEditavel] = []
     linhas: list[LinhaDoLaudo]
 
 
 class NovaData(BaseModel):
     data: date
+
+
+class NovosCampos(BaseModel):
+    # chave -> texto digitado (só as chaves do editor); 20 cabe com folga: load 6, item 6, fábrica 3, lote 4, resultado 12
+    campos: dict[str, Annotated[str, Field(max_length=20)]] = Field(min_length=1, max_length=12)
+    motivo: str | None = Field(default=None, max_length=300)
 
 
 roteador = APIRouter(prefix="/laudos", tags=["laudos"])
@@ -64,7 +87,7 @@ def _lista(con: psycopg.Connection, editor: EditorDeLinhas, pagina_id: int) -> L
     return ListaDeLinhas(
         editavel=aberta,
         motivo=None if aberta else 'A folha está finalizada. Use "Editar" na lista de finalizadas para reabri-la.',
-        tipo=editor.tipo, colunas=list(editor.colunas), exclusao=editor.exclusao,
+        tipo=editor.tipo, colunas=list(editor.colunas), exclusao=editor.exclusao, campos=list(editor.campos),
         linhas=editor.listar(con, pagina_id) if aberta else [],
     )
 
@@ -108,4 +131,42 @@ def mudar_data(
         mensagem = erro.diag.message_primary or "O banco recusou o pedido."
         codigo = status.HTTP_404_NOT_FOUND if "não encontrada" in mensagem else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(codigo, mensagem) from None
+    return _lista(con, editor, pagina_id)
+
+
+@roteador.put("/{nome}/{pagina_id}/linhas/{linha_id}", response_model=ListaDeLinhas)
+def editar_campos(
+    nome: str,
+    pagina_id: int,
+    linha_id: int,
+    pedido: NovosCampos,
+    pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> ListaDeLinhas:
+    """Corrige os campos da linha NO REGISTRO (a fonte do app e do laudo); o laudo sai igual. Só folha em preenchimento."""
+    laudo, editor = _editor(nome)
+    if not editor.campos or editor.converter is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Este laudo não tem edição dos campos da linha.")
+    laudos._da_pagina(con, laudo, pagina_id)
+    if not laudos.folha_aberta(con, pagina_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, 'A folha está finalizada. Use "Editar" para reabri-la antes.')
+    if linha_id not in {l.id for l in editor.listar(con, pagina_id)}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Essa linha não está mais nesta folha.")
+    por_chave = {c.chave: c for c in editor.campos}
+    desconhecidos = [k for k in pedido.campos if k not in por_chave]
+    if desconhecidos:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Campo não editável: {desconhecidos[0]}.")
+    valores = {k: editor.converter(por_chave[k], t) for k, t in pedido.campos.items()}
+    motivo = (pedido.motivo or "").strip() or None
+    try:
+        with con.transaction():
+            con.execute("SELECT app.laudo_editar_linha(%s, %s, %s, %s, %s)", (pessoa.usuario_id, editor.tipo, linha_id, Jsonb(valores), motivo))
+            if laudo.preparar:
+                laudo.preparar(con)  # a ordem/lote pode ter mudado: as folhas em preenchimento se refazem
+    except psycopg.errors.RaiseException as erro:
+        mensagem = erro.diag.message_primary or "O banco recusou o pedido."
+        codigo = status.HTTP_404_NOT_FOUND if "não encontrada" in mensagem else status.HTTP_422_UNPROCESSABLE_ENTITY
+        raise HTTPException(codigo, mensagem) from None
+    except (psycopg.errors.DeadlockDetected, psycopg.errors.LockNotAvailable):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Outra pessoa está editando agora. Tente de novo.") from None
     return _lista(con, editor, pagina_id)

@@ -832,10 +832,40 @@ def _editor_fcoj(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.L
     ]
 
 
+# Campos que o botão "Editar" da linha abre (índices = COLUNAS_DO_EDITOR). Load, item e fábrica valem para o load inteiro
+# (as mesmas regras do Recebimento: corrigir_load, 036); a Data da análise segue no "Mudar data"; Observação é calculada.
+CAMPOS_DO_EDITOR_FCOJ = (
+    laudo_linhas.CampoEditavel(chave="numero", rotulo="Load", coluna=0, tipo="texto"),
+    laudo_linhas.CampoEditavel(chave="fabrica", rotulo="Fábrica", coluna=1, tipo="texto"),
+    laudo_linhas.CampoEditavel(chave="item", rotulo="Item", coluna=2, tipo="texto"),
+    laudo_linhas.CampoEditavel(chave="lote", rotulo="Lote", coluna=3, tipo="texto"),
+    laudo_linhas.CampoEditavel(chave="CT", rotulo="C.T 48h", coluna=5, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL72", rotulo="B.L 72h", coluna=6, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL120", rotulo="B.L 120h", coluna=7, tipo="resultado"),
+)
+
+
+def _converter_campo_fcoj(campo: laudo_linhas.CampoEditavel, texto: str) -> object:
+    """Texto digitado -> o que app.laudo_editar_linha espera. Resultado: a mesma regra do lançamento (0 vira "<10", "<10" e ">N"
+    ficam como digitados); vazio = limpar (continua vazio, nunca 0). Texto: aparado; fábrica em maiúsculas."""
+    texto = texto.strip()
+    if campo.tipo == "resultado":
+        if not texto:
+            return None
+        sinal, valor = _resultado_ufc(texto)
+        return {"sinal": sinal, "valor": valor}
+    if not texto:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{campo.rotulo}: não pode ficar vazio.")
+    if campo.chave == "fabrica":
+        return texto.upper()
+    return texto
+
+
 laudos.registrar(
     laudos.Laudo(
         editor=laudo_linhas.EditorDeLinhas(
             tipo="recebimento_lotes", colunas=COLUNAS_DO_EDITOR, listar=_editor_fcoj,
+            campos=CAMPOS_DO_EDITOR_FCOJ, converter=_converter_campo_fcoj,
             exclusao="tira a linha do laudo e manda o lote (com as leituras dele) para a Lixeira; some também da tela Recebimento",
         ),
         nome=NOME_DO_LAUDO, titulo="Recebimento de FCOJ", modelo=NOME_DO_LAUDO, capacidade=TABELA.linhas,
