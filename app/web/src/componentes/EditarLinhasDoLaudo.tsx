@@ -19,12 +19,20 @@ interface Linha {
   rotulo: string;
 }
 
+interface Campo {
+  chave: string;
+  rotulo: string;
+  coluna: number;
+  tipo: "texto" | "resultado";
+}
+
 interface Lista {
   editavel: boolean;
   motivo: string | null;
   tipo: string;
   colunas: string[];
   exclusao: string;
+  campos?: Campo[];
   linhas: Linha[];
 }
 
@@ -34,6 +42,8 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
   const [editando, setEditando] = useState<number | null>(null);
   const [data, setData] = useState("");
   const [gravando, setGravando] = useState(false);
+  const [abertaLinha, setAbertaLinha] = useState<number | null>(null); // a linha com os campos abertos ("Editar")
+  const [valores, setValores] = useState<Record<string, string>>({});
   const exclusao = useExclusaoEmLinha();
   const url = `${base}/${paginaId}/linhas`;
 
@@ -63,14 +73,35 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
     }
   }
 
+  async function salvarCampos(linha: Linha, campos: Campo[]) {
+    setErro("");
+    // só o que mudou: o servidor ignora o igual, mas assim o histórico e a mensagem de "nada mudou" ficam certas
+    const mudados = Object.fromEntries(campos.filter((c) => (valores[c.chave] ?? "") !== linha.textos[c.coluna]).map((c) => [c.chave, valores[c.chave] ?? ""]));
+    if (Object.keys(mudados).length === 0) {
+      setErro("Nada mudou: altere algum campo antes de salvar.");
+      return;
+    }
+    setGravando(true);
+    try {
+      setLista(await enviarJson<Lista>(`${url}/${linha.id}`, { campos: mudados }, "PUT"));
+      setAbertaLinha(null);
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível salvar a linha.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
   if (!lista) return erro ? <p className="mensagem-erro" role="alert">{erro}</p> : <p className="texto-secundario">Abrindo as linhas…</p>;
   if (!lista.editavel) return <p className="texto-secundario" role="status">{lista.motivo}</p>;
+  const campos = lista.campos ?? [];
   const colunaDaData = lista.colunas.findIndex((c) => /^data/i.test(c));
 
   return (
     <div className="editar-linhas" role="region" aria-label="Linhas da folha">
       <p className="texto-secundario">
-        As linhas saem na ordem da data da análise. Mudar a data muda o registro (o app e o laudo ficam iguais). Excluir {lista.exclusao}.
+        As linhas saem na ordem da data da análise. Mudar a data{campos.length > 0 ? " ou editar os campos" : ""} muda o registro (o app e o laudo ficam iguais).{campos.length > 0 && " Load, item e fábrica valem para o load inteiro."} Excluir {lista.exclusao}.
       </p>
       {erro && (
         <p className="mensagem-erro" role="alert">
@@ -111,6 +142,21 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                         </span>
                       ) : (
                         <span className="acoes-linha">
+                          {campos.length > 0 && (
+                            <button
+                              type="button"
+                              className="link-botao"
+                              aria-label={`Editar os campos de ${l.rotulo}`}
+                              onClick={() => {
+                                exclusao.fechar();
+                                setEditando(null);
+                                setValores(Object.fromEntries(campos.map((c) => [c.chave, l.textos[c.coluna] ?? ""])));
+                                setAbertaLinha(l.id);
+                              }}
+                            >
+                              Editar
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="link-botao"
@@ -128,6 +174,40 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                       )}
                     </td>
                   </tr>
+                  {abertaLinha === l.id && (
+                    <tr>
+                      <td colSpan={lista.colunas.length + 1}>
+                        <form
+                          className="campos-da-linha"
+                          aria-label={`Editar os campos de ${l.rotulo}`}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void salvarCampos(l, campos);
+                          }}
+                        >
+                          {campos.map((c) => (
+                            <label className="campo" key={c.chave}>
+                              {c.rotulo}
+                              <input
+                                value={valores[c.chave] ?? ""}
+                                maxLength={c.tipo === "resultado" ? 12 : 10}
+                                placeholder={c.tipo === "resultado" ? "vazio, <10, 210 ou >300" : undefined}
+                                onChange={(e) => setValores((v) => ({ ...v, [c.chave]: e.target.value }))}
+                              />
+                            </label>
+                          ))}
+                          <span className="acoes-linha">
+                            <button type="submit" className="acao-laudo acao-principal" disabled={gravando}>
+                              Salvar linha
+                            </button>
+                            <button type="button" className="acao-laudo" disabled={gravando} onClick={() => setAbertaLinha(null)}>
+                              Cancelar
+                            </button>
+                          </span>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
                   {exclusao.aberta(l.id) && (
                     <LinhaDeConfirmacao
                       colunas={lista.colunas.length + 1}

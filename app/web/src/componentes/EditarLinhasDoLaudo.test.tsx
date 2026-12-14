@@ -101,4 +101,41 @@ describe("Editar linhas do laudo", () => {
     expect(regiao).toHaveTextContent("<img src=x onerror=alert(1)>");
     expect(regiao.querySelector("img")).toBeNull();
   });
+
+  it("Editar abre os campos já preenchidos e manda só o que mudou (resultado vazio vai vazio)", async () => {
+    const campos = [
+      { chave: "numero", rotulo: "Load", coluna: 0, tipo: "texto" },
+      { chave: "lote", rotulo: "Lote", coluna: 3, tipo: "texto" },
+      { chave: "CT", rotulo: "C.T 48h", coluna: 5, tipo: "resultado" },
+      { chave: "BL72", rotulo: "B.L 72h", coluna: 6, tipo: "resultado" },
+    ];
+    const base = lista([{ id: 1, data: "2026-11-26", lote: "1" }]);
+    const depois = lista([{ id: 1, data: "2026-11-26", lote: "1" }]);
+    depois.linhas[0].textos[5] = "<10";
+    const api = abrir({
+      "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: { ...base, campos } }),
+      "PUT /laudos/recebimento-nfc/5/linhas/1": () => ({ status: 200, corpo: { ...depois, campos } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Editar os campos de o lote 1 do load 90001" }));
+    const form = await screen.findByRole("form", { name: "Editar os campos de o lote 1 do load 90001" });
+    expect(within(form).getByLabelText("Load")).toHaveValue("90001");
+    expect(within(form).getByLabelText("C.T 48h")).toHaveValue("12");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar linha" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada mudou");
+    expect(api.vezes("PUT /laudos/recebimento-nfc/5/linhas/1")).toBe(0);
+    const ct = within(form).getByLabelText("C.T 48h");
+    await userEvent.clear(ct);
+    await userEvent.type(ct, "<10");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar linha" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /laudos/recebimento-nfc/5/linhas/1")?.corpo).toEqual({ campos: { CT: "<10" } });
+    expect(within(await screen.findByRole("region", { name: "Linhas da folha" })).getAllByRole("row")[1]).toHaveTextContent("<10");
+  });
+
+  it("sem campos editáveis (outros laudos) o botão Editar não aparece", async () => {
+    abrir({ "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: lista([{ id: 1, data: "2026-11-26", lote: "1" }]) }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    await screen.findByRole("region", { name: "Linhas da folha" });
+    expect(screen.queryByRole("button", { name: /Editar os campos/ })).not.toBeInTheDocument();
+  });
 });

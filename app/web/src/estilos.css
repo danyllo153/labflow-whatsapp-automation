@@ -4722,3 +4722,13 @@ h2 {
 .tabela-editar-linhas td:last-child {
   white-space: normal;
 }
+.campos-da-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.campos-da-linha .campo {
+  min-width: 90px;
+  max-width: 140px;
+}
