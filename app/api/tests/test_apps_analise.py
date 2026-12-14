@@ -384,3 +384,16 @@ def test_a_chamada_antiga_do_bot_continua_valendo(cliente, logado, hoje, conexao
     quem = conexao.execute("SELECT id FROM usuarios WHERE cargo = 'Analista' ORDER BY id DESC LIMIT 1").fetchone()[0]
     conexao.execute("SELECT teste_acao(%s, 'howard', 'HOWARD', %s, NULL, %s)", (quem, [composta], 10))
     assert conexao.execute("SELECT data_feito FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0] == hoje
+
+
+def test_howard_ja_numa_folha_finalizada_nao_e_relancado(cliente, logado, hoje, conexao):
+    logado()
+    composta = _composta_de_howard(cliente, hoje, "NAVIO TESTE 915", "98745")
+    assert cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20}).status_code == 200
+    cliente.get("/laudos/howard")
+    teste_id = conexao.execute("SELECT id FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0]
+    pagina = conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (str(teste_id),)).fetchone()[0]
+    assert cliente.post(f"/laudos/howard/{pagina}/finalizar").status_code == 200
+    r = cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 40, "data": str(hoje - timedelta(days=1))})
+    assert r.status_code == 422 and "finalizada" in r.json()["detail"]
+    assert conexao.execute("SELECT percentual, data_feito FROM testes WHERE id = %s", (teste_id,)).fetchone() == (20, hoje)

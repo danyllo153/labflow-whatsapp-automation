@@ -33,6 +33,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM compostas WHERE id = p_composta_id AND embarque_id IS NOT NULL) THEN
         RAISE EXCEPTION 'O Howard é da composta de embarque: a composta #% não é de embarque.', p_composta_id;
     END IF;
+    IF EXISTS (SELECT 1 FROM testes t JOIN app.laudo_linhas l ON l.laudo = 'howard' AND l.ref = t.id::text
+                 JOIN app.paginas_laudo p ON p.id = l.pagina_id
+                WHERE t.tipo = 'HOWARD' AND t.composta_id = p_composta_id AND p.impresso_em IS NOT NULL) THEN
+        RAISE EXCEPTION 'A folha deste laudo está finalizada (ou a linha não está numa folha). Reabra a folha antes de mudar a data.';
+    END IF;
     INSERT INTO testes (tipo, composta_id, status, data_feito, feito_por, percentual, campos_positivos, resultado_em, resultado_por)
     VALUES ('HOWARD', p_composta_id, 'Concluída', v_data, p_quem, p_percentual, (p_percentual / 2)::int, now(), p_quem)
     ON CONFLICT (tipo, composta_id) DO UPDATE
