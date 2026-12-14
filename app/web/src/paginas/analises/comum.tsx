@@ -107,6 +107,7 @@ export function useLista<T>(url: string, busca = "") {
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
   useEffect(() => {
+    if (!url) return; // url vazia = lista desligada (ex.: tanques terra só existem no TAB)
     const t = setTimeout(async () => {
       try {
         const q = busca.trim() ? `${url.includes("?") ? "&" : "?"}busca=${encodeURIComponent(busca.trim())}` : "";
