@@ -419,6 +419,7 @@ def teste_feito(
 class Howard(BaseModel):
     composta_id: int
     percentual: int = Field(ge=0, le=100)
+    data: date | None = None  # data da análise; sem valor = hoje em São Paulo (o banco recusa futura)
 
 
 @roteador.post("/testes/howard", response_model=Gravacao)
@@ -428,7 +429,7 @@ def howard(
     if pedido.percentual % 2:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "O Howard é par: cada campo positivo de 50 vale 2%.")
     r = _chamar(
-        con, "SELECT teste_acao(%s, 'howard', 'HOWARD', %s, NULL, %s)", (pessoa.usuario_id, [pedido.composta_id], pedido.percentual)
+        con, "SELECT teste_howard(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.composta_id, pedido.percentual, pedido.data)
     )
     return _resposta(r, False)
 

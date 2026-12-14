@@ -11,7 +11,7 @@ from datetime import date
 
 import psycopg
 
-from labflow_api import laudo_esterilizacao, laudos, nomes_laudo
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo
 from labflow_api.rotas_analise_recebimento import modelo_deitado_valido
 
 DESDE = date(2026, 10, 20)  # o que entra nas folhas na primeira vez (o que veio antes já está no papel)
@@ -242,6 +242,22 @@ def _gerar_howard(con: psycopg.Connection, pagina_id: int, modelo: bytes | None)
             celulas.append(laudos.Celula("+" if campo < campos else "-", xs[coluna], xs[coluna + 1],
                                          y(HOWARD_LINHAS[linha], n), y(HOWARD_LINHAS[linha + 1], n)))
     return laudos.preencher(modelo, DEMO_HOWARD, celulas)
+
+
+def _editor_howard(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    linhas = laudos.linhas_da_pagina(con, pagina_id)
+    testes = _testes(con, "HOWARD", [r for r, _ in linhas])
+    saida = []
+    for ref, _ in linhas:
+        t = testes.get(ref)
+        if not t:
+            continue
+        campos = t[5] if t[5] is not None else (round(float(t[4]) * CAMPOS_LIDOS / 100) if t[4] is not None else None)
+        saida.append(laudo_linhas.LinhaDoLaudo(
+            id=int(ref), data=t[1], rotulo=f"o Howard de {_amostra(t)}",
+            textos=[_amostra(t), _br_ano(t[1]), "" if campos is None else str(campos), "" if t[4] is None else f"{float(t[4]):g}%".replace(".", ",")],
+        ))
+    return saida
 
 
 # --- Análises Microbiológica de NFC (folha deitada): uma folha por tanque de terra ou por navio, 13 coletas ------------
@@ -502,6 +518,10 @@ for _nome, _titulo, _tabela, _gerar, _preparar, _aceitar in (
 ):
     laudos.registrar(
         laudos.Laudo(
+            editor=laudo_linhas.EditorDeLinhas(
+                tipo="testes", colunas=("Amostra", "Data da análise", "Campos positivos", "Howard"), listar=_editor_howard,
+                exclusao="tira o Howard do laudo e manda o registro dele para a Lixeira; a composta volta a esperar o Howard",
+            ) if _nome == "howard" else None,
             nome=_nome, titulo=_titulo, modelo=_nome, capacidade=_tabela.linhas, contar_sql=laudos.CONTAR_LINHAS,
             # o Howard não leva o traço ao finalizar (pedido de 01/11): os blocos dele são fixos, não linhas vazias
             gerar=_gerar, aceitar_modelo=_aceitar, preparar=_preparar, traco=None if _nome == "howard" else _tabela,

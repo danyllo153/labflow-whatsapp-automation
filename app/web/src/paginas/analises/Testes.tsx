@@ -526,14 +526,16 @@ function Howard() {
   const lista = useLista<Composta[]>("/analises/testes/compostas?tipo=HOWARD");
   const [composta, setComposta] = useState<number | null>(null);
   const [campos, setCampos] = useState("");
-  const acao = useAcao(() => (setComposta(null), setCampos(""), lista.recarregar()));
+  const [data, setData] = useState(hojeEmSaoPaulo());
+  const acao = useAcao(() => (setComposta(null), setCampos(""), setData(hojeEmSaoPaulo()), lista.recarregar()));
   const n = Number(campos);
   const valido = campos.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 50;
   const escolhida = lista.dados?.find((c) => c.composta_id === composta);
   const lancar = () =>
-    acao.perguntar("/analises/testes/howard", `Howard de ${escolhida?.alvo}: ${n} campos positivos de 50 = ${n * 2}%.`, {
+    acao.perguntar("/analises/testes/howard", `Howard de ${escolhida?.alvo}, em ${data.split("-").reverse().join("/")}: ${n} campos positivos de 50 = ${n * 2}%.`, {
       composta_id: composta,
       percentual: n * 2,
+      data,
     });
   return (
     <div className="cartao" onKeyDown={semApagarComEsc}>
@@ -554,6 +556,10 @@ function Howard() {
             </select>
           </label>
           <label className="campo">
+            Data
+            <CampoData max={hojeEmSaoPaulo()} value={data} onChange={(e) => setData(e.target.value)} />
+          </label>
+          <label className="campo">
             Campos positivos (de 50)
             <input
               inputMode="numeric"
@@ -568,7 +574,7 @@ function Howard() {
           </label>
         </div>
       )}
-      <button type="button" className="botao botao-principal" disabled={!escolhida || !valido} onClick={lancar}>
+      <button type="button" className="botao botao-principal" disabled={!escolhida || !valido || !data} onClick={lancar}>
         Lançar resultado
       </button>
       <PerguntaDaAcao a={acao} titulo="O que vai ser gravado" />
