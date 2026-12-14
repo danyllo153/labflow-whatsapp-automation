@@ -100,6 +100,8 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- ordem das travas: load -> lote -> folha da linha -> outras folhas (a mesma em toda edição: sem deadlock entre lotes do mesmo load)
+    PERFORM 1 FROM loads WHERE id = (SELECT load_id FROM recebimento_lotes WHERE id = p_id) FOR UPDATE;
     SELECT * INTO v_lote FROM recebimento_lotes WHERE id = p_id FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Linha não encontrada (talvez outra pessoa a tenha excluído).';
@@ -110,7 +112,7 @@ BEGIN
     IF v_aberta IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'A folha deste laudo está finalizada (ou a linha não está numa folha). Reabra a folha antes de editar a linha.';
     END IF;
-    SELECT * INTO v_load FROM loads WHERE id = v_lote.load_id FOR UPDATE;
+    SELECT * INTO v_load FROM loads WHERE id = v_lote.load_id;
 
     -- Load, item e fábrica (valem para o load inteiro)
     IF p_campos ? 'numero' AND trim(COALESCE(p_campos ->> 'numero', '')) IS DISTINCT FROM v_load.numero THEN

@@ -167,4 +167,6 @@ def editar_campos(
         mensagem = erro.diag.message_primary or "O banco recusou o pedido."
         codigo = status.HTTP_404_NOT_FOUND if "não encontrada" in mensagem else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(codigo, mensagem) from None
+    except (psycopg.errors.DeadlockDetected, psycopg.errors.LockNotAvailable):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Outra pessoa está editando agora. Tente de novo.") from None
     return _lista(con, editor, pagina_id)
