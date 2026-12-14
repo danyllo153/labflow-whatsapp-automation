@@ -442,6 +442,8 @@ def teste_feito(
             (pessoa.usuario_id, pedido.tipo, _ids(pedido.composta_ids), pedido.data, pedido.previa),
         )
         return _resposta(r, pedido.previa)
+    if pedido.data > _hoje(con):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data do TAB dos tanques não pode ser no futuro.")
     # compostas e tanques terra na mesma gravação: tudo ou nada (uma transação só)
     try:
         with con.transaction():
@@ -454,6 +456,8 @@ def teste_feito(
             ).fetchone()[0]
     except psycopg.errors.RaiseException as erro:
         raise _recusa_do_banco(erro) from None
+    except (psycopg.errors.UniqueViolation, psycopg.errors.LockNotAvailable):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Outra pessoa acabou de iniciar esse TAB. Atualize a tela.") from None
     if rc is None:
         return _resposta(rt, pedido.previa)
     texto = f"{rc.get('texto', '')} {rt.get('texto', '')}".strip()

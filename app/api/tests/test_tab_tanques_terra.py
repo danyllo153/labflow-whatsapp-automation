@@ -121,3 +121,20 @@ def test_composta_e_tanque_numa_gravacao_e_no_laudo_as_compostas_vem_primeiro(cl
     texto = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
     assert texto.index("98750 (1-3)") < texto.index("98750 (4-6)") < texto.index("Tanque 9958") < texto.index("Tanque 9961")  # compostas, depois tanques (TQ 9958 antes do 9961)
     assert f"Tanque 9958, {hoje:%d/%m/%Y}" in texto
+
+
+def test_data_futura_e_recusada_so_nos_tanques(cliente, logado, hoje):
+    _coleta(cliente, "9962", hoje)
+    cid = _lista(cliente)["9962"]["coleta_id"]
+    r = _iniciar(cliente, [cid], hoje + timedelta(days=1))
+    assert r.status_code == 422 and "futuro" in r.json()["detail"]
+    assert "9962" in _lista(cliente)
+
+
+def test_folha_finalizada_mantem_a_ordem_antiga_dos_tanques(cliente, logado, hoje, conexao):
+    def teste(ref, tanque, coleta):
+        return (1, 0, "", "", "", "", "", None, None, "", "", None, None, None, tanque, None, coleta)
+    testes = {"1": teste("1", "9961", hoje), "2": teste("2", "9958", hoje - timedelta(days=3)), "3": teste("3", "10001", hoje)}
+    linhas = [("1", ""), ("2", ""), ("3", "")]
+    assert [r for r, _ in laudos_analises._em_ordem(linhas, testes, aberta=True)] == ["2", "1", "3"]  # data da coleta, depois o número
+    assert [r for r, _ in laudos_analises._em_ordem(linhas, testes, aberta=False)] == ["3", "2", "1"]  # a de antes (texto do tanque)

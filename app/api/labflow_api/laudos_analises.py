@@ -85,13 +85,16 @@ def _testes(con: psycopg.Connection, tipo: str, ids: list[str]) -> dict[str, tup
     }
 
 
-def _em_ordem(linhas: list[tuple[str, str]], testes: dict[str, tuple]) -> list[tuple[str, str]]:
-    """As compostas do mesmo load uma embaixo da outra, na ordem dos lotes; os tanques no fim (27/10)."""
+def _em_ordem(linhas: list[tuple[str, str]], testes: dict[str, tuple], aberta: bool = False) -> list[tuple[str, str]]:
+    """As compostas do mesmo load uma embaixo da outra, na ordem dos lotes; os tanques no fim (27/10). Só na folha ABERTA os tanques
+    vão pela data da coleta e pelo número (159); a folha finalizada mantém a ordem de antes, para o PDF reimpresso sair igual."""
     def chave(linha: tuple[str, str]) -> tuple:
         t = testes.get(linha[0])
         if not t:
             return (2, "", 0, 0, "", linha[0])
         if t[7] is None:  # tanque
+            if not aberta:
+                return (1, str(t[15] or ""), 0, 0, str(t[14] or ""), linha[0])
             # tanques depois das compostas: pela data da coleta e pelo número do tanque (TQ 9 antes de TQ 12)
             return (1, str(t[15] or ""), t[16].toordinal() if t[16] else 0, len(str(t[14] or "")), str(t[14] or ""), linha[0])
         primeiro = int(str(t[13] or "0").split("-")[0].split(",")[0] or 0)
@@ -126,7 +129,7 @@ def _gerar_tab(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) ->
         dia = date.fromisoformat(linhas[0][1])
         for (x0, x1), texto in zip(TAB_DATA, (dia.strftime("%d"), dia.strftime("%m"), dia.strftime("%Y"))):
             celulas.append(laudos.Celula(texto, x0, x1, TAB_DATA_Y[0] + desvio, TAB_DATA_Y[1] + desvio))
-    for n, (ref, _) in enumerate(_em_ordem(linhas, testes)):
+    for n, (ref, _) in enumerate(_em_ordem(linhas, testes, laudos.folha_aberta(con, pagina_id))):
         t = testes.get(ref)
         if not t:
             continue

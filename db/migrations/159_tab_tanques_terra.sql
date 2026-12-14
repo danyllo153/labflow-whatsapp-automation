@@ -31,6 +31,9 @@ BEGIN
     IF p_data IS NULL THEN
         RAISE EXCEPTION 'Diga a data.';
     END IF;
+    IF p_data > (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN
+        RAISE EXCEPTION 'A data do TAB dos tanques não pode ser no futuro.';
+    END IF;
     SELECT array_agg(DISTINCT x ORDER BY x) INTO v_ids FROM unnest(p_coleta_ids) x WHERE x IS NOT NULL;
     IF v_ids IS NULL THEN
         RAISE EXCEPTION 'Diga os tanques.';
