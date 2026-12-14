@@ -187,7 +187,9 @@ def test_criar_grava_tudo_de_uma_vez(cliente, logado, destinos, conexao):
     ).fetchone()[0]
     assert liga is True
     cartao = [v for v in cliente.get("/navios/viagens").json() if v["id"] == vid][0]
-    assert cartao["navio"] == "NAVIO EXEMPLO" and cartao["revisao"] == 2 and cartao["amostras"] == banco and cartao["coletadas"] == 0
+    assert cartao["navio"] == "NAVIO EXEMPLO" and cartao["revisao"] == 2 and cartao["amostras"] == banco
+    # tanque de item diferente de 129 não é coletado por nós: já conta como coletado (9C e 8C do exemplo: 5 + 5 amostras)
+    assert cartao["coletadas"] == 10
 
 
 def test_mesma_viagem_duas_vezes_manda_subir_como_nova_revisao(cliente, logado, destinos, conexao):
@@ -628,7 +630,8 @@ def test_cartao_da_viagem_traz_a_proxima_acao_do_servidor(cliente, logado, desti
     nid = _navio(cliente)
     assert _pedido_criar(cliente, nid).status_code == 201
     cartao = cliente.get("/navios/viagens").json()[0]
-    assert cartao["proxima_acao"] == f"faltam {cartao['amostras']} coletas"
+    # os tanques de item diferente de 129 (10 amostras no exemplo) não entram na conta de coleta
+    assert cartao["proxima_acao"] == f"faltam {cartao['amostras'] - 10} coletas"
     conexao.execute("UPDATE app.navio_viagens SET situacao = 'encerrada' WHERE id = %s", (cartao["id"],))
     assert cliente.get("/navios/viagens").json()[0]["proxima_acao"] == "Viagem encerrada"
 

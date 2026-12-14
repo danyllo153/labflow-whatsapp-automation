@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 from labflow_api import planta_navio
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.destinos_analises import RegraDestino, analises_extras
+from labflow_api.embarque_do_navio import ajustar_contagens, situacao_do_tanque, tanques_analisados
 from labflow_api.proxima_acao_navio import pendencias_por_viagem, proxima_acao
 from labflow_api.montagem_navio import (
     ColetaTT,
@@ -1045,6 +1046,8 @@ def listar_viagens(
     # S10: a próxima ação do cartão, calculada aqui (nunca no navegador); o detalhe por composta só vale para viagem em andamento
     pendentes = pendencias_por_viagem(con, [v["id"] for v in linhas if v["situacao"] == "em andamento"])
     for v in linhas:
+        if v["situacao"] == "em andamento" and v["revisao"] is not None:
+            v.update(_contagens_do_embarque(con, v["id"], v))
         v["proxima_acao"] = proxima_acao(
             v["situacao"], v["revisao"] is not None, v["amostras"], v["coletadas"], v["analisadas"], pendentes.get(v["id"], ())
         )
@@ -1062,17 +1065,29 @@ def cabecalho(
         f"SELECT {_SQL_CONTAGENS} FROM app.navio_viagens v WHERE v.id = %s", (viagem_id,)
     ).fetchone()
     atual = _revisao_atual(con, viagem_id)
+    if atual:
+        contagens = _contagens_do_embarque(con, viagem_id, contagens)
     return {**v, **contagens, "revisao_atual": atual}
 
 
-def _situacao_amostra(a: dict) -> str:
+def _contagens_do_embarque(con: psycopg.Connection, viagem_id: int, contagens: dict) -> dict:
+    """Contagens do cartão e do cabeçalho com a regra do item: tanque que não é 129 não é coletado por nós (ver embarque_do_navio)."""
+    atual = _revisao_atual(con, viagem_id)
+    if atual is None:
+        return {k: contagens[k] for k in ("amostras", "coletadas", "analisadas")}
+    base = {k: contagens[k] for k in ("amostras", "coletadas", "analisadas")}
+    return ajustar_contagens(con, viagem_id, _tanques_da_revisao(con, atual["id"]), base)
+
+
+def _situacao_amostra(a: dict, analisado_no_embarque: bool = False) -> str:
     if a["fora_da_revisao_atual"]:
         return "Fora da revisão atual"
-    if a["analisada"]:
-        return "Analisada"
-    if a["coleta_id"] is not None:
-        return "Coletada"
-    return "Falta coletar"
+    return situacao_do_tanque(
+        a["item"] or a["item_amostra"],
+        analisada_na_coleta=a["analisada"],
+        coletada=a["coleta_id"] is not None,
+        analisado_no_embarque=analisado_no_embarque,
+    )
 
 
 @roteador.get("/viagens/{viagem_id}/amostras")
@@ -1100,7 +1115,9 @@ def amostras(
         (atual["id"] if atual else None, viagem_id),
     ).fetchall()
     # a ordem dos tanques é a da revisão (a 1ª de cada tanque), não a alfabética
-    ordem_tanque = {r["tq_navio"]: i for i, r in enumerate(_tanques_da_revisao(con, atual["id"]))} if atual else {}
+    tanques_atuais = _tanques_da_revisao(con, atual["id"]) if atual else []
+    ordem_tanque = {r["tq_navio"]: i for i, r in enumerate(tanques_atuais)}
+    no_embarque = tanques_analisados(con, viagem_id, tanques_atuais) if atual else set()  # resultado lançado no Embarque FCOJ
     saida, total_por_tanque = [], Counter((a["tq_navio"], a["tipo"]) for a in linhas)
     for a in sorted(linhas, key=lambda x: (x["fora_da_revisao_atual"], ordem_tanque.get(x["tq_navio"], 999), x["tipo"], x["numero"])):
         regra = RegraDestino(grupo=a["destino_grupo"], tab_individual=bool(a["destino_tab"])) if a["destino_nome"] else None
@@ -1120,7 +1137,7 @@ def amostras(
                 "destino_cor": a["destino_cor"],
                 "coleta_id": a["coleta_id"],
                 "data_coleta": a["data_coleta"],
-                "situacao": _situacao_amostra(a),
+                "situacao": _situacao_amostra(a, a["tq_navio"] in no_embarque),
                 "fora_da_revisao_atual": a["fora_da_revisao_atual"],
                 "extras": [] if a["fora_da_revisao_atual"] or a["vazio"] else analises_extras(regra, a["item"]),
             }
@@ -1261,6 +1278,7 @@ def planta(
     ):
         am.setdefault(r["tq_navio"], []).append(r)
     quadro = _quadro_tt(_como_entrada(db), _coletas_tt(con, viagem_id))
+    no_embarque = tanques_analisados(con, viagem_id, db)  # tanque que não é 129: resultado lançado no Embarque FCOJ
     datas_tt: dict[str, list] = {}
     for c in quadro["coletados"]:
         for tq in c["tanques"]:
@@ -1286,7 +1304,12 @@ def planta(
                 analises.append(
                     {
                         "analise": a["tipo"] + (f" {a['numero']}" if a["tipo"] == "Normal" and n_normal > 1 else ""),
-                        "situacao": "Analisada" if a["analisada"] else ("Coletada" if a["coleta_id"] else "Falta coletar"),
+                        "situacao": situacao_do_tanque(
+                            r["item"],
+                            analisada_na_coleta=a["analisada"],
+                            coletada=a["coleta_id"] is not None,
+                            analisado_no_embarque=codigo in no_embarque,
+                        ),
                     }
                 )
             analises += [{"analise": e, "situacao": "Prevista"} for e in analises_extras(regra, r["item"])]

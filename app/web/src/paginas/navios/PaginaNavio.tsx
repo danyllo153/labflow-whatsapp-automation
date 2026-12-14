@@ -281,7 +281,7 @@ function AbaAmostras({ viagemId, versao }: { viagemId: number; versao: number })
                   ))}
                 </td>
                 <td>
-                  <span className={a.situacao === "Analisada" ? "etiqueta etiqueta-ok" : a.situacao === "Coletada" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-neutra"}>{a.situacao}</span>
+                  <span className={a.situacao === "Analisada" || a.situacao === "Analisado" ? "etiqueta etiqueta-ok" : a.situacao === "Coletada" ? "etiqueta etiqueta-pendente" : "etiqueta etiqueta-neutra"}>{a.situacao}</span>
                   {a.data_coleta && <span className="texto-secundario"> {formatarData(a.data_coleta)}</span>}
                 </td>
               </tr>
