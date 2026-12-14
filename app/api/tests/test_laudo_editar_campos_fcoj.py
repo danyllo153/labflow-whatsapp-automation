@@ -191,7 +191,7 @@ def test_load_com_outro_lote_em_folha_finalizada_nao_muda(cliente, logado, hoje,
     assert aberta != pagina
     linha = _linha(cliente, aberta, "98811", "2")
     r = cliente.put(_url(aberta, linha["id"]), json={"campos": {"numero": "98812"}})
-    assert r.status_code == 422 and "folha finalizada" in r.json()["detail"]
+    assert r.status_code == 422 and "Recebimento FCOJ" in r.json()["detail"] and "finalizado" in r.json()["detail"]
     assert cliente.put(_url(aberta, linha["id"]), json={"campos": {"CT": "3"}}).status_code == 200  # só o resultado desta linha pode
 
 
@@ -221,3 +221,52 @@ def test_linha_de_outra_folha_do_mesmo_laudo_da_404(cliente, logado, hoje):
     # pede a linha da folha B dentro da folha A (finalizada) e dentro de uma aberta que não a contém
     assert cliente.put(_url(primeira, linha_da_outra["id"]), json={"campos": {"CT": "5"}}).status_code in (404, 409)
     assert _linha(cliente, outra, "98815")["textos"][5] == ""
+
+
+def _finalizada_com_teste(conexao, laudo, tipo, load_id, lote_id, hoje):
+    """Uma folha FINALIZADA de outro laudo (TAB, Coliformes ou Howard) com um teste da composta do load (direto no banco)."""
+    comp = conexao.execute("INSERT INTO compostas (load_id) VALUES (%s) RETURNING id", (load_id,)).fetchone()[0]
+    conexao.execute("INSERT INTO composta_lotes (composta_id, recebimento_lote_id) VALUES (%s, %s)", (comp, lote_id))
+    teste = conexao.execute(
+        "INSERT INTO testes (tipo, composta_id, status, data_feito) VALUES (%s, %s, 'No caldo', %s) RETURNING id", (tipo, comp, hoje)).fetchone()[0]
+    pagina = conexao.execute("INSERT INTO app.paginas_laudo (laudo, impresso_por, impresso_em) VALUES (%s, (SELECT min(id) FROM usuarios), now()) RETURNING id", (laudo,)).fetchone()[0]
+    conexao.execute("INSERT INTO app.laudo_linhas (laudo, ref, pagina_id) VALUES (%s, %s, %s)", (laudo, str(teste), pagina))
+
+
+@pytest.mark.parametrize("laudo,tipo,nome", [("tab", "TAB", "TAB"), ("coliformes", "COLIFORMES", "Coliformes"), ("howard", "HOWARD", "Howard")])
+def test_folha_finalizada_de_tab_coliformes_howard_trava_load_lote_e_resultado(cliente, logado, hoje, conexao, laudo, tipo, nome):
+    logado()
+    _registrar(cliente, "98820", hoje - timedelta(days=2), lotes="1-2")
+    pagina = _pagina_com(cliente, "98820")
+    linha = _linha(cliente, pagina, "98820", "1")
+    outra = _linha(cliente, pagina, "98820", "2")
+    load_id = conexao.execute("SELECT load_id FROM recebimento_lotes WHERE id = %s", (linha["id"],)).fetchone()[0]
+    _finalizada_com_teste(conexao, laudo, tipo, load_id, linha["id"], hoje)
+    for campos in ({"numero": "98821"}, {"fabrica": "AQA"}, {"lote": "9"}, {"CT": "5"}):
+        r = cliente.put(_url(pagina, linha["id"]), json={"campos": campos})
+        assert r.status_code == 422 and nome in r.json()["detail"] and "finalizado" in r.json()["detail"], (campos, r.text)
+    # o lote 2 não está em composta nenhuma: o resultado dele pode, mas load/item/fábrica (o load inteiro) não
+    assert cliente.put(_url(pagina, outra["id"]), json={"campos": {"CT": "5"}}).status_code == 200
+    assert cliente.put(_url(pagina, outra["id"]), json={"campos": {"fabrica": "AQA"}}).status_code == 422
+    assert conexao.execute("SELECT count(*) FROM contagens WHERE recebimento_lote_id = %s", (linha["id"],)).fetchone()[0] == 0
+
+
+def test_folha_de_incubacao_finalizada_do_dia_trava_o_resultado(cliente, logado, hoje, conexao):
+    logado()
+    dia = hoje - timedelta(days=2)
+    _registrar(cliente, "98822", dia)
+    pagina = _pagina_com(cliente, "98822")
+    linha = _linha(cliente, pagina, "98822")
+    inc = conexao.execute("INSERT INTO app.paginas_laudo (laudo, impresso_por, impresso_em) VALUES ('incubacao', (SELECT min(id) FROM usuarios), now()) RETURNING id").fetchone()[0]
+    conexao.execute("INSERT INTO app.incubacao_dias (dia, pagina_id, bloco, blocos) VALUES (%s, %s, 0, 1)", (dia, inc))
+    r = cliente.put(_url(pagina, linha["id"]), json={"campos": {"CT": "5"}})
+    assert r.status_code == 422 and "Incubação" in r.json()["detail"]
+
+
+def test_campo_longo_da_422(cliente, logado, hoje):
+    logado()
+    _registrar(cliente, "98823", hoje - timedelta(days=2))
+    pagina = _pagina_com(cliente, "98823")
+    linha = _linha(cliente, pagina, "98823")
+    assert cliente.put(_url(pagina, linha["id"]), json={"campos": {"numero": "9" * 5000}}).status_code == 422
+    assert cliente.put(_url(pagina, linha["id"]), json={"campos": {"CT": "1" * 21}}).status_code == 422

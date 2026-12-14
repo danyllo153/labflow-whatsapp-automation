@@ -10,7 +10,7 @@ reimpresso sair igual ao que foi finalizado.
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -67,7 +67,8 @@ class NovaData(BaseModel):
 
 
 class NovosCampos(BaseModel):
-    campos: dict[str, str] = Field(min_length=1, max_length=12)  # chave -> texto digitado (só as chaves do editor)
+    # chave -> texto digitado (só as chaves do editor); 20 cabe com folga: load 6, item 6, fábrica 3, lote 4, resultado 12
+    campos: dict[str, Annotated[str, Field(max_length=20)]] = Field(min_length=1, max_length=12)
     motivo: str | None = Field(default=None, max_length=300)
 
 

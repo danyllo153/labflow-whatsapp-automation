@@ -23,6 +23,50 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
+-- Que laudo FINALIZADO (além da folha da própria linha) lê esta linha ao vivo? Devolve os nomes, ou NULL.
+--   p_lote = NULL: o load inteiro (load, item e fábrica valem para todos os lotes dele); com p_lote: só esse lote (troca de lote,
+--   mudar ou limpar resultado). Quem lê load/lote/resultado na hora de gerar o PDF: o próprio Recebimento FCOJ (outros lotes do
+--   load), TAB, Coliformes e Howard (testes das compostas do load, vw_compostas), a Contra-amostra do recebimento (arquivo do load)
+--   e a Incubação (o dia do recebimento). TODAS as folhas ligadas (abertas ou finalizadas) são travadas com FOR SHARE, em ordem de
+--   id, para ninguém finalizar ou reabrir uma delas no meio da edição.
+CREATE OR REPLACE FUNCTION app.laudo_fcoj_finalizado(p_load bigint, p_lote bigint) RETURNS text AS $$
+DECLARE
+    v_pag   record;
+    v_nomes text[] := '{}';
+BEGIN
+    FOR v_pag IN
+        SELECT p.id, p.laudo, p.impresso_em FROM app.paginas_laudo p
+        WHERE p.excluida_em IS NULL AND p.id IN (
+            SELECT x.pagina_id FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
+            WHERE r.load_id = p_load AND (p_lote IS NULL OR r.id = p_lote)
+            UNION
+            SELECT ll.pagina_id FROM app.laudo_linhas ll
+            WHERE (ll.laudo IN ('tab', 'howard', 'coliformes') AND ll.ref ~ '^[0-9]{1,15}$' AND ll.ref::bigint IN (
+                       SELECT t.id FROM testes t LEFT JOIN testes pai ON pai.id = t.teste_pai_id
+                       WHERE coalesce(t.composta_id, pai.composta_id) IN (
+                                 SELECT c.id FROM compostas c WHERE c.load_id = p_load
+                                   AND (p_lote IS NULL OR EXISTS (SELECT 1 FROM composta_lotes cl WHERE cl.composta_id = c.id AND cl.recebimento_lote_id = p_lote)))
+                          OR t.recebimento_lote_id IN (SELECT r.id FROM recebimento_lotes r WHERE r.load_id = p_load AND (p_lote IS NULL OR r.id = p_lote))))
+               OR (ll.laudo = 'contra-recebimento' AND ll.ref ~ '^recebimento:[0-9]{1,15}$' AND substr(ll.ref, 13)::bigint IN (
+                       SELECT a.id FROM arquivo_recebimento a WHERE a.load_id = p_load
+                         AND (p_lote IS NULL OR (SELECT r.lote FROM recebimento_lotes r WHERE r.id = p_lote) = ANY (a.lotes))))
+            UNION
+            SELECT d.pagina_id FROM app.incubacao_dias d
+            WHERE d.dia IN (SELECT r.data_recebimento FROM recebimento_lotes r WHERE r.load_id = p_load AND (p_lote IS NULL OR r.id = p_lote))
+        )
+        ORDER BY p.id FOR SHARE OF p
+    LOOP
+        IF v_pag.impresso_em IS NOT NULL THEN
+            v_nomes := v_nomes || CASE v_pag.laudo WHEN 'recebimento-fcoj' THEN 'Recebimento FCOJ' WHEN 'tab' THEN 'TAB' WHEN 'coliformes' THEN 'Coliformes'
+                WHEN 'howard' THEN 'Howard' WHEN 'contra-recebimento' THEN 'Contra-amostra do recebimento' WHEN 'incubacao' THEN 'Incubação' ELSE v_pag.laudo END;
+        END IF;
+    END LOOP;
+    RETURN (SELECT string_agg(DISTINCT n, ', ') FROM unnest(v_nomes) n);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app, pg_temp;
+
+REVOKE ALL ON FUNCTION app.laudo_fcoj_finalizado(bigint, bigint) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION app.laudo_editar_linha(p_quem bigint, p_tipo text, p_id bigint, p_campos jsonb, p_motivo text DEFAULT NULL)
 RETURNS jsonb AS $$
 DECLARE
@@ -36,6 +80,7 @@ DECLARE
     v_cargo_f jsonb := '{}'::jsonb;
     v_lote_f  jsonb := '{}'::jsonb;
     v_mudou   int := 0;
+    v_final   text;
     v_analise text;
     v_novo    jsonb;
     v_atual   contagens;
@@ -84,13 +129,11 @@ BEGIN
         END IF;
     END IF;
     IF v_cargo_f <> '{}'::jsonb THEN
-        -- o conteúdo de uma folha finalizada não muda: se outro lote deste load está numa, recusa
-        IF EXISTS (
-            SELECT 1 FROM recebimento_lotes r2 JOIN app.recebimento_laudo x2 ON x2.recebimento_lote_id = r2.id
-            JOIN app.paginas_laudo p2 ON p2.id = x2.pagina_id
-            WHERE r2.load_id = v_lote.load_id AND r2.id <> p_id AND p2.impresso_em IS NOT NULL AND p2.excluida_em IS NULL
-        ) THEN
-            RAISE EXCEPTION 'Outro lote deste load está numa folha finalizada: load, item e fábrica valem para o load inteiro. Reabra essa folha antes.';
+        -- o conteúdo de uma folha finalizada não muda: se outro laudo finalizado lê este load (outro lote, TAB, Coliformes, Howard,
+        -- contra-amostra, incubação), recusa; load, item e fábrica valem para o load inteiro
+        v_final := app.laudo_fcoj_finalizado(v_lote.load_id, NULL);
+        IF v_final IS NOT NULL THEN
+            RAISE EXCEPTION 'Load, item e fábrica valem para o load inteiro e o laudo % já está finalizado com ele: reabra essa folha antes.', v_final;
         END IF;
         PERFORM corrigir_load(v_lote.load_id, v_cargo_f, p_quem, v_motivo);
         v_mudou := v_mudou + 1;
@@ -102,12 +145,22 @@ BEGIN
             RAISE EXCEPTION 'Número do lote inválido.';
         END IF;
         IF (p_campos ->> 'lote')::int IS DISTINCT FROM v_lote.lote THEN
+            v_final := app.laudo_fcoj_finalizado(v_lote.load_id, p_id);
+            IF v_final IS NOT NULL THEN
+                RAISE EXCEPTION 'O lote já aparece no laudo % finalizado: reabra essa folha antes de trocar o número do lote.', v_final;
+            END IF;
             PERFORM corrigir_recebimento(p_id, jsonb_build_object('lote', p_campos ->> 'lote'), p_quem, v_motivo);
             v_mudou := v_mudou + 1;
         END IF;
     END IF;
 
-    -- Resultados (C.T 48h, B.L 72h, B.L 120h)
+    -- Resultados (C.T 48h, B.L 72h, B.L 120h): a Incubação (e os laudos que leem o lote) mostram se o resultado existe
+    IF (p_campos ? 'CT' OR p_campos ? 'BL72' OR p_campos ? 'BL120') THEN
+        v_final := app.laudo_fcoj_finalizado(v_lote.load_id, p_id);
+        IF v_final IS NOT NULL THEN
+            RAISE EXCEPTION 'O lote já aparece no laudo % finalizado: reabra essa folha antes de mudar um resultado.', v_final;
+        END IF;
+    END IF;
     FOREACH v_analise IN ARRAY ARRAY['CT', 'BL72', 'BL120'] LOOP
         CONTINUE WHEN NOT p_campos ? v_analise;
         v_novo := p_campos -> v_analise;
