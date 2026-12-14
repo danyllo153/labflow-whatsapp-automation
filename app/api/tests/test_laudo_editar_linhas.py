@@ -234,3 +234,25 @@ def test_o_banco_recusa_a_data_de_folha_finalizada_mesmo_sem_a_api(cliente, loga
     with pytest.raises(psycopg.errors.RaiseException, match="finalizada"):
         with conexao.transaction():
             conexao.execute("SELECT app.laudo_mudar_data(%s, 'recebimento_nfc', %s, %s)", (uid, linha["id"], hoje - timedelta(days=1)))
+
+
+def test_howard_editar_data_muda_o_registro_e_o_laudo_e_excluir_vai_para_a_lixeira(cliente, logado, hoje, conexao):
+    logado()
+    embarque = {"navio": "NAVIO TESTE 914", "linha": 1, "fase": 2, "load": "98744", "item": "99902", "amostras": "1-2", "data": str(hoje), "previa": False}
+    assert cliente.post("/analises/embarque/registrar", json=embarque).status_code == 200
+    assert cliente.post("/analises/embarque/compostas", json={"navio": "NAVIO TESTE 914", "linha": 1, "fase": 2, "grupos": "(1-2)", "howard": True, "previa": False}).status_code == 200
+    composta = next(c["composta_id"] for c in cliente.get("/analises/testes/compostas", params={"tipo": "HOWARD"}).json() if "NAVIO TESTE 914" in c["alvo"])
+    assert cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20}).status_code == 200  # lançado "hoje" por engano
+    teste_id = conexao.execute("SELECT id FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0]
+    assert cliente.get("/laudos/howard").json()["editar_linhas"] is True
+    pagina = next(p["id"] for p in _paginas(cliente, "howard") if not p["impresso"] and any(l["id"] == teste_id for l in _linhas(cliente, p["id"], "howard")["linhas"]))
+    corpo = _linhas(cliente, pagina, "howard")
+    assert corpo["tipo"] == "testes" and corpo["colunas"][1] == "Data da análise"
+    nova = hoje - timedelta(days=2)
+    r = cliente.put(f"/laudos/howard/{pagina}/linhas/{teste_id}/data", json={"data": str(nova)})
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT data_feito FROM testes WHERE id = %s", (teste_id,)).fetchone()[0] == nova
+    assert conexao.execute("SELECT dia FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (str(teste_id),)).fetchone()[0] == nova
+    assert conexao.execute("SELECT count(*) FROM historico_alteracoes WHERE tabela = 'public.testes' AND registro_id = %s", (teste_id,)).fetchone()[0] == 1
+    assert nova.strftime("%d/%m/%Y") in PdfReader(io.BytesIO(cliente.get(f"/laudos/howard/{pagina}/pdf").content)).pages[0].extract_text()
+    assert cliente.put(f"/laudos/howard/{pagina}/linhas/{teste_id}/data", json={"data": str(hoje + timedelta(days=1))}).status_code == 422

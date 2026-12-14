@@ -335,3 +335,65 @@ def test_compostas_sugeridas_em_grupos_de_5_e_aceita_qualquer_combinacao(cliente
     # a pessoa ajusta: qualquer combinação continua valendo
     _confirmar(cliente, "/analises/embarque/compostas", {"navio": nav, "linha": 1, "fase": 1, "grupos": "(1-3)(4-12)"})
     assert cliente.get("/analises/embarque/compostas-sugeridas", params={"navio": nav, "linha": 1, "fase": 1}).json()["grupos"] == []
+
+
+def _composta_de_howard(cliente, hoje, navio, load):
+    """Uma composta de embarque que pede Howard (dados fictícios)."""
+    embarque = {"navio": navio, "linha": 1, "fase": 2, "load": load, "item": "99902", "amostras": "1-2", "data": str(hoje)}
+    _confirmar(cliente, "/analises/embarque/registrar", embarque)
+    _confirmar(cliente, "/analises/embarque/compostas", {"navio": navio, "linha": 1, "fase": 2, "grupos": "(1-2)", "howard": True})
+    return next(c["composta_id"] for c in cliente.get("/analises/testes/compostas", params={"tipo": "HOWARD"}).json() if navio in c["alvo"])
+
+
+def test_howard_com_data_escolhida_vai_para_o_registro_e_para_o_laudo(cliente, logado, hoje, conexao):
+    import io
+
+    from pypdf import PdfReader
+
+    logado()
+    composta = _composta_de_howard(cliente, hoje, "NAVIO TESTE 911", "98741")
+    dia = hoje - timedelta(days=3)
+    r = cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20, "data": str(dia)})
+    assert r.status_code == 200, r.text
+    teste_id, gravada = conexao.execute("SELECT id, data_feito FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()
+    assert gravada == dia
+    pagina = conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (str(teste_id),)).fetchone()
+    if pagina is None:  # a folha nasce quando o laudo é listado
+        cliente.get("/laudos/howard")
+        pagina = conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (str(teste_id),)).fetchone()
+    pdf = cliente.get(f"/laudos/howard/{pagina[0]}/pdf")
+    assert pdf.status_code == 200
+    assert dia.strftime("%d/%m/%Y") in PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+
+
+def test_howard_sem_data_e_hoje_e_data_futura_e_recusada(cliente, logado, hoje, conexao):
+    logado()
+    composta = _composta_de_howard(cliente, hoje, "NAVIO TESTE 912", "98742")
+    futuro = cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20, "data": str(hoje + timedelta(days=1))})
+    assert futuro.status_code == 422 and "futuro" in futuro.json()["detail"]
+    assert conexao.execute("SELECT count(*) FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0] == 0
+    r = cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20})
+    assert r.status_code == 200, r.text
+    assert conexao.execute("SELECT data_feito FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0] == hoje
+
+
+def test_a_chamada_antiga_do_bot_continua_valendo(cliente, logado, hoje, conexao):
+    """teste_acao (043) não mudou: sem data, grava hoje."""
+    logado()
+    composta = _composta_de_howard(cliente, hoje, "NAVIO TESTE 913", "98743")
+    quem = conexao.execute("SELECT id FROM usuarios WHERE cargo = 'Analista' ORDER BY id DESC LIMIT 1").fetchone()[0]
+    conexao.execute("SELECT teste_acao(%s, 'howard', 'HOWARD', %s, NULL, %s)", (quem, [composta], 10))
+    assert conexao.execute("SELECT data_feito FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0] == hoje
+
+
+def test_howard_ja_numa_folha_finalizada_nao_e_relancado(cliente, logado, hoje, conexao):
+    logado()
+    composta = _composta_de_howard(cliente, hoje, "NAVIO TESTE 915", "98745")
+    assert cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 20}).status_code == 200
+    cliente.get("/laudos/howard")
+    teste_id = conexao.execute("SELECT id FROM testes WHERE tipo = 'HOWARD' AND composta_id = %s", (composta,)).fetchone()[0]
+    pagina = conexao.execute("SELECT pagina_id FROM app.laudo_linhas WHERE laudo = 'howard' AND ref = %s", (str(teste_id),)).fetchone()[0]
+    assert cliente.post(f"/laudos/howard/{pagina}/finalizar").status_code == 200
+    r = cliente.post("/analises/testes/howard", json={"composta_id": composta, "percentual": 40, "data": str(hoje - timedelta(days=1))})
+    assert r.status_code == 422 and "finalizada" in r.json()["detail"]
+    assert conexao.execute("SELECT percentual, data_feito FROM testes WHERE id = %s", (teste_id,)).fetchone() == (20, hoje)
