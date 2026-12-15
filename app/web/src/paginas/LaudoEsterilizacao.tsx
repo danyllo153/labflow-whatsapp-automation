@@ -43,6 +43,54 @@ function dm(data: string | null): string {
 }
 
 const POR_PAGINA_DO_ARQUIVO = 10;
+const POR_PAGINA_DAS_ABERTAS = 10; // folhas em preenchimento por página (15/12): todas aparecem, mais nova primeiro
+
+/** Números das páginas: sempre a 1ª, a última e as vizinhas da atual; o resto vira reticências. */
+function numerosDaPaginacao(atual: number, total: number): (number | null)[] {
+  const ver = new Set([1, total, atual - 1, atual, atual + 1].filter((n) => n >= 1 && n <= total));
+  const ordem = [...ver].sort((a, b) => a - b);
+  const saida: (number | null)[] = [];
+  ordem.forEach((n, i) => {
+    if (i > 0 && n - ordem[i - 1] > 1) saida.push(null);
+    saida.push(n);
+  });
+  return saida;
+}
+
+function Paginacao({ rotulo, atual, total, aoMudar }: { rotulo: string; atual: number; total: number; aoMudar: (n: number) => void }) {
+  if (total <= 1) return null;
+  return (
+    <nav className="paginacao-arquivo" aria-label={rotulo}>
+      <button type="button" className="botao botao-simples" aria-label="Anterior" disabled={atual <= 1} onClick={() => aoMudar(atual - 1)}>
+        ‹
+      </button>
+      {numerosDaPaginacao(atual, total).map((n, i) =>
+        n === null ? (
+          <span key={`p${i}`} aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <button
+            key={n}
+            type="button"
+            className={n === atual ? "botao" : "botao botao-simples"}
+            aria-current={n === atual ? "page" : undefined}
+            aria-label={`Ir para a página ${n} da lista`}
+            onClick={() => aoMudar(n)}
+          >
+            {n}
+          </button>
+        ),
+      )}
+      <button type="button" className="botao botao-simples" aria-label="Próxima" disabled={atual >= total} onClick={() => aoMudar(atual + 1)}>
+        ›
+      </button>
+      <span>
+        Página {atual} de {total}
+      </span>
+    </nav>
+  );
+}
 
 interface ConfigDoLaudo {
   base: string; // ex.: "/esterilizacao/laudos"
@@ -102,6 +150,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
 
   const [apagandoVencidas, setApagandoVencidas] = useState(false);
   const [paginaDoArquivo, setPaginaDoArquivo] = useState(1);
+  const [paginaDasAbertas, setPaginaDasAbertas] = useState(1);
 
   async function apagarVencidas() {
     setErro("");
@@ -132,6 +181,9 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   // Arquivo (29/11): a API só manda as finalizadas dos últimos 30 dias; aqui, 10 por página
   const totalPaginas = Math.max(1, Math.ceil(arquivo.length / POR_PAGINA_DO_ARQUIVO));
   const paginaAtual = Math.min(paginaDoArquivo, totalPaginas);
+  const totalDasAbertas = Math.max(1, Math.ceil(pendentes.length / POR_PAGINA_DAS_ABERTAS));
+  const atualDasAbertas = Math.min(paginaDasAbertas, totalDasAbertas);
+  const abertasDaPagina = pendentes.slice((atualDasAbertas - 1) * POR_PAGINA_DAS_ABERTAS, atualDasAbertas * POR_PAGINA_DAS_ABERTAS);
   const doArquivo = arquivo.slice((paginaAtual - 1) * POR_PAGINA_DO_ARQUIVO, paginaAtual * POR_PAGINA_DO_ARQUIVO);
 
   return (
@@ -154,7 +206,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
         <p className="texto-secundario">Nenhuma página pendente de impressão.</p>
       ) : (
         <ul className="lista-simples">
-          {pendentes.map((p) => (
+          {abertasDaPagina.map((p) => (
             <li key={p.id}>
               <div className="linha-turno">
                 <span>
@@ -217,6 +269,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
           ))}
         </ul>
       )}
+      {pendentes.length > 0 && <Paginacao rotulo="Páginas das folhas em preenchimento" atual={atualDasAbertas} total={totalDasAbertas} aoMudar={setPaginaDasAbertas} />}
       {arquivo.length > 0 && (
         <details className="recolhivel">
           <summary>
@@ -249,19 +302,7 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
               </li>
             ))}
           </ul>
-          {totalPaginas > 1 && (
-            <nav className="paginacao-arquivo" aria-label="Páginas do Arquivo">
-              <button type="button" className="botao botao-simples" disabled={paginaAtual <= 1} onClick={() => setPaginaDoArquivo(paginaAtual - 1)}>
-                Anterior
-              </button>
-              <span>
-                Página {paginaAtual} de {totalPaginas}
-              </span>
-              <button type="button" className="botao botao-simples" disabled={paginaAtual >= totalPaginas} onClick={() => setPaginaDoArquivo(paginaAtual + 1)}>
-                Próxima
-              </button>
-            </nav>
-          )}
+          <Paginacao rotulo="Páginas do Arquivo" atual={paginaAtual} total={totalPaginas} aoMudar={setPaginaDoArquivo} />
         </details>
       )}
       {(dados.vencidas ?? 0) > 0 && (
