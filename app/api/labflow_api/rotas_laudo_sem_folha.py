@@ -70,6 +70,7 @@ def distribuir_sem_folha(
     nome: str, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Distribuidos:
     _, distribuir, _ = _do_laudo(nome)
+    con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (nome,))  # a mesma trava da distribuição: o "antes" é lido já com ela
     antes = con.execute(_LAUDOS[nome][0]).fetchone()[0]
     distribuir(con, date(2000, 1, 1))
     depois = con.execute(_LAUDOS[nome][0]).fetchone()[0]
