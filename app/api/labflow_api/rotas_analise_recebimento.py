@@ -129,11 +129,17 @@ class Painel(BaseModel):
 
 
 PENDENTES_SQL = """
-SELECT r.id, l.numero, r.lote, a.cod, r.data_recebimento + a.dias AS prevista
+SELECT r.id, l.numero, r.lote, a.cod, r.data_recebimento + a.dias AS prevista, false AS repeticao
 FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
 CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)  -- libera: P33, B.L 72h com o C.T
 WHERE i.codigo <> '129' AND r.data_recebimento + a.libera <= %(hoje)s  -- sem janela: a mesma conta do Início
   AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.recebimento_lote_id = r.id AND c.analise = a.cod)
+UNION ALL  -- a Repetição FQ (160) conta como uma amostra normal: mesmo prazo, a partir da data da análise dela
+SELECT q.id, l.numero, r.lote, a.cod, q.data_analise + a.dias, true
+FROM app.repeticoes_fcoj q JOIN recebimento_lotes r ON r.id = q.recebimento_lote_id
+JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
+CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)
+WHERE i.codigo <> '129' AND q.data_analise + a.libera <= %(hoje)s AND NOT (q.resultados ? a.cod)
 """
 
 
@@ -142,13 +148,25 @@ def painel(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.C
     """O essencial: o que está atrasado e o que vence hoje (por análise, com os loads e lotes) e o não ok por fábrica."""
     hoje = _hoje(con)
     grupos: dict[tuple[str, str], dict[str, list[int]]] = {}
-    for _, load, lote, cod, prevista in con.execute(PENDENTES_SQL, {"hoje": hoje}):
+    reps: dict[tuple[str, str], dict[str, list[int]]] = {}  # as Repetições FQ: contam como amostra e aparecem à parte no texto
+    for _, load, lote, cod, prevista, repeticao in con.execute(PENDENTES_SQL, {"hoje": hoje}):
         situacao = "Atrasado" if prevista < hoje else "Para hoje"
-        grupos.setdefault((cod, situacao), {}).setdefault(load, []).append(lote)
+        grupos.setdefault((cod, situacao), {})
+        (reps if repeticao else grupos).setdefault((cod, situacao), {}).setdefault(load, []).append(lote)
+    for chave, loads in reps.items():
+        for load in loads:
+            grupos[chave].setdefault(load, [])
+
+    def _texto_do_load(chave: tuple[str, str], load: str, lotes: list[int]) -> str:
+        r = reps.get(chave, {}).get(load)
+        partes = [p for p in (_faixas(lotes), f"repetição FQ do {_faixas(r)}" if r else "") if p]
+        return f"L {load} ({'; '.join(partes)})"
+
     hoje_lista = [
         GrupoDeHoje(
-            analise=ANALISES[cod], situacao=situacao, n=sum(len(v) for v in loads.values()),
-            loads=", ".join(f"L {load} ({_faixas(lotes)})" for load, lotes in sorted(loads.items())),
+            analise=ANALISES[cod], situacao=situacao,
+            n=sum(len(v) for v in loads.values()) + sum(len(v) for v in reps.get((cod, situacao), {}).values()),
+            loads=", ".join(_texto_do_load((cod, situacao), load, lotes) for load, lotes in sorted(loads.items())),
         )
         for (cod, situacao), loads in sorted(grupos.items(), key=lambda g: (g[0][1] != "Atrasado", list(ANALISES).index(g[0][0])))
     ]
@@ -472,8 +490,8 @@ def dispensar_pulo(
 
 
 class ItemLancado(BaseModel):
-    recebimento_lote_id: int | None = None
-    repeticao_id: int | None = None  # a repetição FQ (160): no lugar do lote
+    recebimento_lote_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    repeticao_id: int | None = Field(default=None, ge=1, le=2_000_000_000)  # a repetição FQ (160): no lugar do lote
     resultado: str = Field(max_length=12)
 
     @model_validator(mode="after")
@@ -967,15 +985,22 @@ COLUNAS_DO_EDITOR = ("Load", "Fábrica", "Item", "Lote", "Data da análise", "C.
 
 
 def _editor_fcoj(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
-    return [
-        laudo_linhas.LinhaDoLaudo(
-            id=d["id"], data=d["recebido"], rotulo=f"o lote {d['lote']} do load {d['load']}",
-            textos=[d["load"], d["fab"], d["item"], str(d["lote"]), d["recebido"].strftime("%d/%m/%Y"),
-                    *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES), d["obs"]],
-        )
-        for d in _linhas_fcoj(con, pagina_id)
-        if not d["repeticao_id"]  # a repetição FQ (160) não se edita por aqui: o resultado dela se lança em Leituras
-    ]
+    saida = []
+    for d in _linhas_fcoj(con, pagina_id):
+        textos = [d["load"], d["fab"], d["item"], str(d["lote"]), d["recebido"].strftime("%d/%m/%Y"),
+                  *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES), d["obs"]]
+        if d["repeticao_id"]:
+            # a Repetição FQ (160) é uma linha como as outras: Editar (data e resultados) e Excluir (Lixeira). Load, fábrica, item e lote
+            # são do lote dela (se mudam, mudam no lote): por isso só os resultados abrem no Editar
+            saida.append(laudo_linhas.LinhaDoLaudo(
+                id=d["repeticao_id"], tipo="repeticoes_fcoj", campos=["CT", "BL72", "BL120"], data=d["recebido"],
+                rotulo=f"a repetição FQ do lote {d['lote']} do load {d['load']}", textos=textos,
+            ))
+        else:
+            saida.append(laudo_linhas.LinhaDoLaudo(
+                id=d["id"], data=d["recebido"], rotulo=f"o lote {d['lote']} do load {d['load']}", textos=textos,
+            ))
+    return saida
 
 
 # Campos que o botão "Editar" da linha abre (índices = COLUNAS_DO_EDITOR). Load, item e fábrica valem para o load inteiro

@@ -999,7 +999,7 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                 <td>{am.embarque}</td>
                 <td>
                   {am.amostra}
-                  {am.repeticao_id ? <span className="texto-secundario"> · Repetição FQ{am.repeticao && am.repeticao > 1 ? ` ${am.repeticao}` : ""}</span> : null}
+                  {am.repeticao_id ? <span className="texto-secundario"> · Repetição FQ</span> : null}
                 </td>
                 <td>{am.load ?? "—"}</td>
                 <td>{dm(am.data)}</td>

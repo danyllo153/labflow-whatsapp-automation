@@ -14,7 +14,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from labflow_api import desvios_do_app
 from labflow_api.dependencias import PessoaLogada, obter_conexao
@@ -1067,6 +1067,18 @@ def painel_do_embarque(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), co
         """,
         {"hoje": hoje},
     ).fetchone()
+    # a Repetição FQ (160) conta como uma amostra normal: mesmo prazo e mesma regra de "vence hoje" (B.L 72h junto com o C.T 48h)
+    ra, rh = con.execute(
+        """
+        SELECT count(*) FILTER (WHERE q.data_analise + a.dias < %(hoje)s),
+               count(*) FILTER (WHERE q.data_analise + a.dias >= %(hoje)s
+                                  AND (q.data_analise + a.dias = %(hoje)s OR (a.cod = 'BL72' AND q.data_analise + a.dias - 1 <= %(hoje)s)))
+        FROM app.repeticoes_fcoj q CROSS JOIN (VALUES ('CT', 2), ('BL72', 3), ('BL120', 5)) AS a(cod, dias)
+        WHERE q.embarque_amostra_id IS NOT NULL AND NOT (q.resultados ? a.cod)
+        """,
+        {"hoje": hoje},
+    ).fetchone()
+    a, h = a + ra, h + rh
     navios = con.execute(
         """
         SELECT navio, count(*), count(*) FILTER (WHERE alarme)
@@ -1140,9 +1152,23 @@ def navios_dos_tanques(
     ])
 
 
+class ItemLancadoNoEmbarque(BaseModel):
+    """Uma amostra do embarque OU a repetição FQ dela (160): exatamente um dos dois ids. Id inválido é 422, nunca 500."""
+
+    embarque_amostra_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    repeticao_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    resultado: str = Field(default="", max_length=20)
+
+    @model_validator(mode="after")
+    def _um_so(self) -> "ItemLancadoNoEmbarque":
+        if (self.embarque_amostra_id is None) == (self.repeticao_id is None):
+            raise ValueError("Cada item leva a amostra do embarque ou a repetição, não os dois nem nenhum.")
+        return self
+
+
 class LancarNoEmbarque(BaseModel):
     analise: Literal["CT", "BL72", "BL120"]
-    itens: list[dict] = Field(min_length=1, max_length=200)  # [{embarque_amostra_id, resultado "<1"}]
+    itens: list[ItemLancadoNoEmbarque] = Field(min_length=1, max_length=200)  # [{embarque_amostra_id | repeticao_id, resultado "<1"}]
     previa: bool = True
 
 
@@ -1152,11 +1178,11 @@ def lancar_no_embarque(
 ) -> Gravacao:
     itens, repeticoes_ = [], []
     for i in pedido.itens:
-        sinal, valor = _resultado_ufc(str(i.get("resultado", "")))
-        if i.get("repeticao_id") is not None:  # a repetição FQ (160) no lugar da amostra
-            repeticoes_.append((int(i["repeticao_id"]), sinal, valor))
+        sinal, valor = _resultado_ufc(i.resultado)
+        if i.repeticao_id is not None:  # a repetição FQ (160) no lugar da amostra
+            repeticoes_.append((i.repeticao_id, sinal, valor))
         else:
-            itens.append({"embarque_amostra_id": int(i["embarque_amostra_id"]), "sinal": sinal, "valor": valor})
+            itens.append({"embarque_amostra_id": i.embarque_amostra_id, "sinal": sinal, "valor": valor})
     with con.transaction():  # amostra e repetição no mesmo pedido: tudo ou nada
         textos, dados = [], {}
         if itens:

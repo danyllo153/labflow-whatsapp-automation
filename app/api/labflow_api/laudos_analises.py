@@ -12,6 +12,7 @@ from datetime import date
 import psycopg
 
 from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, repeticoes_fcoj
+from labflow_api.rotas_analise_recebimento import _converter_campo_fcoj as _converter_resultado_embarque
 from labflow_api.rotas_analise_recebimento import modelo_deitado_valido
 
 DESDE = date(2026, 10, 20)  # o que entra nas folhas na primeira vez (o que veio antes já está no papel)
@@ -426,6 +427,46 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
     return laudos.preencher(modelo, DEMO_EMB, celulas)
 
 
+COLUNAS_DO_EDITOR_EMBARQUE = ("Data da análise", "Linha/Fase", "Load", "Amostra", "C.T 48h", "B.L 72h", "B.L 120h", "Observação")
+
+
+def _editor_embarque(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    """Só as Repetições FQ (160) da folha, na ordem do PDF: Editar (data e resultados) e Excluir (Lixeira). As amostras normais
+    seguem sendo excluídas e corrigidas na tela Embarque, como sempre."""
+    ordem = {ref: n for n, (ref, _) in enumerate(laudos.linhas_da_pagina(con, pagina_id))}
+    ids = [int(r[1:]) for r in ordem if r.startswith("r") and r[1:].isdigit()]
+    saida = []
+    for qid, data, linha, fase, load, amostra, nome, viagem, res, item, outros in con.execute(
+        """
+        SELECT q.id, q.data_analise, e.linha, e.fase, l.numero, ea.numero, n.nome, n.viagem, q.resultados, i.codigo,
+               (SELECT string_agg(l2.numero || ' (item ' || i2.codigo || ')', ', ' ORDER BY l2.numero) FROM embarque_loads el
+                JOIN loads l2 ON l2.id = el.load_id JOIN itens i2 ON i2.id = l2.item_id
+                WHERE el.embarque_id = e.id AND el.load_id <> ea.load_id)
+        FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id JOIN embarques e ON e.id = ea.embarque_id
+        JOIN navios n ON n.id = e.navio_id JOIN loads l ON l.id = ea.load_id JOIN itens i ON i.id = l.item_id
+        WHERE q.id = ANY(%s)
+        """,
+        (ids,),
+    ).fetchall():
+        res = res or {}
+        obs = "; ".join(t for t in (repeticoes_fcoj.observacao(), f"Item {item}" if item else "", outros or "") if t)
+        saida.append((ordem[f"r{qid}"], laudo_linhas.LinhaDoLaudo(
+            id=qid, tipo="repeticoes_fcoj", campos=["CT", "BL72", "BL120"], data=data,
+            rotulo=f"a repetição FQ da amostra A{amostra} do load {load}",
+            textos=[data.strftime("%d/%m/%Y"), f"{linha}/{fase}", load, f"A{amostra}",
+                    *(repeticoes_fcoj.texto_resultado(res.get(c)) or "" for c in ("CT", "BL72", "BL120")), obs],
+        )))
+    return [l for _, l in sorted(saida, key=lambda x: x[0])]
+
+
+# O "Editar" abre só os resultados (índices = COLUNAS_DO_EDITOR_EMBARQUE); a data é o "Mudar data"
+CAMPOS_DO_EDITOR_EMBARQUE = (
+    laudo_linhas.CampoEditavel(chave="CT", rotulo="C.T 48h", coluna=4, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL72", rotulo="B.L 72h", coluna=5, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL120", rotulo="B.L 120h", coluna=6, tipo="resultado"),
+)
+
+
 # --- Contra-amostra – Embarque: uma folha por caixa de navio (28 linhas) e o navio na Observação ------------------------
 
 CA_EMB = laudos.Tabela(colunas=(43.0, 113.4, 390.4, 475.8, 560.9), topo=197.0, base=604.0, linhas=28)
@@ -554,7 +595,12 @@ for _nome, _titulo, _tabela, _gerar, _preparar, _aceitar in (
             editor=laudo_linhas.EditorDeLinhas(
                 tipo="testes", colunas=("Amostra", "Data da análise", "Campos positivos", "Howard"), listar=_editor_howard,
                 exclusao="tira o Howard do laudo e manda o registro dele para a Lixeira; a composta volta a esperar o Howard",
-            ) if _nome == "howard" else None,
+            ) if _nome == "howard" else laudo_linhas.EditorDeLinhas(
+                tipo="embarque_amostras", colunas=COLUNAS_DO_EDITOR_EMBARQUE, listar=_editor_embarque,
+                campos=CAMPOS_DO_EDITOR_EMBARQUE, converter=_converter_resultado_embarque,
+                exclusao="tira a repetição do laudo e manda o registro dela para a Lixeira (volta em 30 dias)",
+                vazio="Esta folha não tem Repetição FQ. As amostras normais se corrigem e se excluem na tela Embarque.",
+            ) if _nome == "embarque-fcoj" else None,
             nome=_nome, titulo=_titulo, modelo=_nome, capacidade=_tabela.linhas, contar_sql=laudos.CONTAR_LINHAS,
             # o Howard não leva o traço ao finalizar (pedido de 01/11): os blocos dele são fixos, não linhas vazias
             gerar=_gerar, aceitar_modelo=_aceitar, preparar=_preparar, traco=None if _nome == "howard" else _tabela,

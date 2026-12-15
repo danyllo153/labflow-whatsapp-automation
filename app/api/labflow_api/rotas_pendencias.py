@@ -69,6 +69,24 @@ CONTAGENS_PENDENTES_SQL = """
     WHERE vp.prevista <= CURRENT_DATE + 1
       AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.analise = vp.analise AND c.recebimento_lote_id = vp.recebimento_lote_id)
       AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.analise = vp.analise AND c.embarque_amostra_id = vp.embarque_amostra_id)
+    UNION ALL
+    -- a Repetição FQ (160) conta como uma amostra normal, com o prazo a partir da data da análise dela (os resultados dela ficam em
+    -- app.repeticoes_fcoj.resultados, não em contagens). Só nesta consulta: a referência sem poda (bi.contagens) não a conhece.
+    SELECT CASE WHEN q.recebimento_lote_id IS NOT NULL THEN 'Recebimento' ELSE 'Embarque' END,
+           l.numero, trim(nv.nome || ' ' || nv.viagem), e.linha, e.fase,
+           CASE WHEN q.embarque_amostra_id IS NOT NULL THEN 'A' || ea.numero ELSE r.lote::text END || ' (repetição)',
+           a.nome, q.data_analise + a.dias,
+           CASE WHEN q.data_analise + a.dias < CURRENT_DATE THEN 'Atrasado'
+                WHEN q.data_analise + a.dias = CURRENT_DATE OR (a.cod = 'BL72' AND q.data_analise + a.dias - 1 <= CURRENT_DATE) THEN 'Vence hoje'
+                ELSE 'No prazo' END
+    FROM app.repeticoes_fcoj q
+    CROSS JOIN (VALUES ('CT', 'C.T 48h', 2), ('BL72', 'B.L 72h', 3), ('BL120', 'B.L 120h', 5)) AS a(cod, nome, dias)
+    LEFT JOIN recebimento_lotes r ON r.id = q.recebimento_lote_id
+    LEFT JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id
+    LEFT JOIN embarques e ON e.id = ea.embarque_id
+    LEFT JOIN navios nv ON nv.id = e.navio_id
+    JOIN loads l ON l.id = coalesce(r.load_id, ea.load_id)
+    WHERE q.data_analise + a.dias <= CURRENT_DATE + 1 AND NOT (q.resultados ? a.cod)
 """
 
 

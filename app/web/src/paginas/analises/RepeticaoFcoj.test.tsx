@@ -40,7 +40,7 @@ describe("Recebimento FCOJ: Criar repetição", () => {
         status: 200,
         corpo: { ok: true, previa: c.previa, texto: "Load 98704 (item 99902, fábrica COL): todos esses lotes já tinham sido recebidos, nada novo.", novos: [], repetidos: [2], gravados: 0, alarmes: 0 },
       }),
-      "POST /analises/recebimento-fcoj/repeticao": (c) => ({ status: 200, corpo: { ok: true, previa: c.previa, texto: "Repetição do load 98704 (item 99902): lote 2 (repetição 1).", criadas: 1 } }),
+      "POST /analises/recebimento-fcoj/repeticao": (c) => ({ status: 200, corpo: { ok: true, previa: c.previa, texto: "Repetição do load 98704 (item 99902): lote 2 (repetição).", criadas: 1 } }),
     });
     const form = await screen.findByRole("form", { name: "Registrar recebimento" });
     await userEvent.type(within(form).getByLabelText("Load"), "98704");
@@ -53,7 +53,7 @@ describe("Recebimento FCOJ: Criar repetição", () => {
     expect(botoes.slice(-3)).toEqual(["Salvar", "Criar repetição", "Cancelar"]);
     expect(within(form).getByRole("button", { name: "Salvar" })).toBeDisabled(); // nada novo para salvar
     await userEvent.click(repetir);
-    expect(await within(form).findByText(/lote 2 \(repetição 1\)/)).toBeInTheDocument();
+    expect(await within(form).findByText(/lote 2 \(repetição\)/)).toBeInTheDocument();
     const enviado = posts("POST /analises/recebimento-fcoj/repeticao");
     expect(enviado).toHaveLength(1);
     expect(enviado[0]).toMatchObject({ load: "98704", item: "99902", lotes: "2", previa: false });
@@ -128,7 +128,7 @@ describe("Embarque FCOJ: Criar repetição", () => {
       "POST /analises/embarque/registrar": (c) => ({
         status: 200, corpo: { ok: true, previa: c.previa, texto: "NAVIO TESTE 1 linha 8 fase 1, load 90003 (item 2002): todas essas amostras já estavam registradas, nada novo.", dados: { existentes: [{ numero: 2, load: "90003" }] } },
       }),
-      "POST /analises/embarque/repeticao": (c) => ({ status: 200, corpo: { ok: true, previa: c.previa, texto: "Repetição de NAVIO TESTE 1 linha 8 fase 1: A2 (repetição 1).", dados: {} } }),
+      "POST /analises/embarque/repeticao": (c) => ({ status: 200, corpo: { ok: true, previa: c.previa, texto: "Repetição de NAVIO TESTE 1 linha 8 fase 1: A2 (repetição).", dados: {} } }),
     });
     const form = await screen.findByRole("form", { name: "Registrar embarque" });
     await userEvent.selectOptions(await within(form).findByLabelText("Navio"), "1");
@@ -141,7 +141,7 @@ describe("Embarque FCOJ: Criar repetição", () => {
     const repetir = await within(form).findByRole("button", { name: "Criar repetição" });
     expect(within(form).getAllByRole("button").map((b) => b.textContent).slice(-3)).toEqual(["Salvar", "Criar repetição", "Cancelar"]);
     await userEvent.click(repetir);
-    expect(await within(form).findByText(/A2 \(repetição 1\)/)).toBeInTheDocument();
+    expect(await within(form).findByText(/A2 \(repetição\)/)).toBeInTheDocument();
     expect(posts("POST /analises/embarque/repeticao")[0]).toMatchObject({ navio: "NAVIO TESTE 1", linha: 8, fase: 1, amostras: "2", previa: false });
   });
 });

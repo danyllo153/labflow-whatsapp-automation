@@ -8,9 +8,9 @@ o laudo e as telas dividem; as rotas moram nos roteadores do Recebimento e do Em
 ROTULO = "Repetição FQ"
 
 
-def observacao(numero: int) -> str:
-    """A Observação do laudo: "Repetição FQ" na primeira; da segunda em diante o número ("Repetição FQ 2")."""
-    return ROTULO if numero <= 1 else f"{ROTULO} {numero}"
+def observacao(numero: int | None = None) -> str:
+    """A Observação do laudo: sempre "Repetição FQ", sem número (decisão de 15/12; `numero` só existe para quem já o passava)."""
+    return ROTULO
 
 
 def texto_resultado(c: dict | None) -> str | None:

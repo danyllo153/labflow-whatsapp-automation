@@ -4,6 +4,14 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DROP FUNCTION IF EXISTS lancar_repeticao_fcoj(bigint, bigint, text, text, numeric, boolean);
+DROP FUNCTION IF EXISTS app.repeticao_fcoj_editar(bigint, bigint, jsonb, text);
+DROP FUNCTION IF EXISTS app.repeticao_fcoj_mudar_data(bigint, bigint, date);
+DROP FUNCTION IF EXISTS app.repeticao_fcoj_travar(bigint, boolean);
+-- Lixeira: o tipo e as repetições que estavam nela (a foto de um lote excluído que levou repetição junto deixa de restaurar essa
+-- parte: restaure antes de desfazer, se importar)
+DELETE FROM app.lixeira_laudo_linhas WHERE tabela = 'app.repeticoes_fcoj';
+DELETE FROM app.lixeira WHERE tipo = 'repeticoes_fcoj';
+DELETE FROM app.lixeira_tipos WHERE tipo = 'repeticoes_fcoj';
 DROP FUNCTION IF EXISTS criar_repeticao_embarque(bigint, text, int, int, int[], date, boolean);
 DROP FUNCTION IF EXISTS criar_repeticao_recebimento(bigint, text, text, int[], date, boolean);
 

@@ -836,7 +836,7 @@ function Resultados({
                   </td>
                   <td>
                     {l.lote}
-                    {l.repeticao_id ? <span className="texto-secundario"> · Repetição FQ{l.repeticao && l.repeticao > 1 ? ` ${l.repeticao}` : ""}</span> : null}
+                    {l.repeticao_id ? <span className="texto-secundario"> · Repetição FQ</span> : null}
                   </td>
                   <td>{l.fabrica ?? "—"}</td>
                   <td>{dm(l.recebido_em)}</td>

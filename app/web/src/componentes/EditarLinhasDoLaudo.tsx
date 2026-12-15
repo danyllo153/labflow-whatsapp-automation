@@ -17,6 +17,8 @@ interface Linha {
   data: string | null;
   textos: string[];
   rotulo: string;
+  tipo?: string | null; // linha de outro tipo no mesmo laudo (a Repetição FQ): a Lixeira, a data e os campos usam este tipo
+  campos?: string[] | null; // só estes campos abrem no "Editar" desta linha (null = todos)
 }
 
 interface Campo {
@@ -33,16 +35,17 @@ interface Lista {
   colunas: string[];
   exclusao: string;
   campos?: Campo[];
+  vazio?: string;
   linhas: Linha[];
 }
 
 export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base: string; paginaId: number; aoMudar: () => void }) {
   const [lista, setLista] = useState<Lista | null>(null);
   const [erro, setErro] = useState("");
-  const [editando, setEditando] = useState<number | null>(null);
+  const [editando, setEditando] = useState<string | null>(null); // chave da linha: tipo + id
   const [data, setData] = useState("");
   const [gravando, setGravando] = useState(false);
-  const [abertaLinha, setAbertaLinha] = useState<number | null>(null); // a linha com os campos abertos ("Editar")
+  const [abertaLinha, setAbertaLinha] = useState<string | null>(null); // a linha com os campos abertos ("Editar")
   const [valores, setValores] = useState<Record<string, string>>({});
   const exclusao = useExclusaoEmLinha();
   const url = `${base}/${paginaId}/linhas`;
@@ -59,11 +62,16 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
     void carregar();
   }, [carregar]);
 
+  // o id é do registro; lote e repetição podem ter o mesmo número: a chave junta o tipo
+  const tipoDa = (l: Linha) => l.tipo ?? lista?.tipo ?? "";
+  const chaveDa = (l: Linha) => `${tipoDa(l)}:${l.id}`;
+  const consulta = (l: Linha) => (l.tipo ? `?tipo=${encodeURIComponent(l.tipo)}` : "");
+
   async function salvar(linha: Linha) {
     setErro("");
     setGravando(true);
     try {
-      setLista(await enviarJson<Lista>(`${url}/${linha.id}/data`, { data }, "PUT"));
+      setLista(await enviarJson<Lista>(`${url}/${linha.id}/data${consulta(linha)}`, { data }, "PUT"));
       setEditando(null);
       aoMudar(); // a folha pode ter mudado de lugar (ordem por data): recarrega a lista de folhas
     } catch (e) {
@@ -73,7 +81,8 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
     }
   }
 
-  async function salvarCampos(linha: Linha, campos: Campo[]) {
+  async function salvarCampos(linha: Linha, todos: Campo[]) {
+    const campos = todos.filter((c) => !linha.campos || linha.campos.includes(c.chave));
     setErro("");
     // só o que mudou: o servidor ignora o igual, mas assim o histórico e a mensagem de "nada mudou" ficam certas
     const mudados = Object.fromEntries(campos.filter((c) => (valores[c.chave] ?? "") !== linha.textos[c.coluna]).map((c) => [c.chave, valores[c.chave] ?? ""]));
@@ -83,7 +92,7 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
     }
     setGravando(true);
     try {
-      setLista(await enviarJson<Lista>(`${url}/${linha.id}`, { campos: mudados }, "PUT"));
+      setLista(await enviarJson<Lista>(`${url}/${linha.id}${consulta(linha)}`, { campos: mudados }, "PUT"));
       setAbertaLinha(null);
       aoMudar();
     } catch (e) {
@@ -109,7 +118,7 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
         </p>
       )}
       {lista.linhas.length === 0 ? (
-        <p className="texto-secundario">Esta folha não tem linhas.</p>
+        <p className="texto-secundario">{lista.vazio ?? "Esta folha não tem linhas."}</p>
       ) : (
         <div className="tabela-rolavel">
           <table className="tabela-editar-linhas">
@@ -123,15 +132,15 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
             </thead>
             <tbody>
               {lista.linhas.map((l) => (
-                <Fragment key={l.id}>
+                <Fragment key={chaveDa(l)}>
                   <tr>
                     {l.textos.map((t, i) => (
-                      <td key={i}>{i === colunaDaData && editando === l.id ? (
+                      <td key={i}>{i === colunaDaData && editando === chaveDa(l) ? (
                         <CampoData value={data} required aria-label={`Nova data da análise: ${l.rotulo}`} onChange={(e) => setData(e.target.value)} />
                       ) : t}</td>
                     ))}
                     <td>
-                      {editando === l.id ? (
+                      {editando === chaveDa(l) ? (
                         <span className="acoes-linha">
                           <button type="button" className="acao-laudo acao-principal" disabled={gravando || !data} onClick={() => void salvar(l)}>
                             Salvar data
@@ -142,7 +151,7 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                         </span>
                       ) : (
                         <span className="acoes-linha">
-                          {campos.length > 0 && (
+                          {campos.some((c) => !l.campos || l.campos.includes(c.chave)) && (
                             <button
                               type="button"
                               className="link-botao"
@@ -151,7 +160,7 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                                 exclusao.fechar();
                                 setEditando(null);
                                 setValores(Object.fromEntries(campos.map((c) => [c.chave, l.textos[c.coluna] ?? ""])));
-                                setAbertaLinha(l.id);
+                                setAbertaLinha(chaveDa(l));
                               }}
                             >
                               Editar
@@ -164,17 +173,17 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                             onClick={() => {
                               exclusao.fechar();
                               setData(l.data ?? "");
-                              setEditando(l.id);
+                              setEditando(chaveDa(l));
                             }}
                           >
                             Mudar data
                           </button>
-                          <BotaoDaLinha oQue={l.rotulo} aoClicar={() => { setEditando(null); exclusao.abrir(l.id); }} />
+                          <BotaoDaLinha oQue={l.rotulo} aoClicar={() => { setEditando(null); exclusao.abrir(chaveDa(l)); }} />
                         </span>
                       )}
                     </td>
                   </tr>
-                  {abertaLinha === l.id && (
+                  {abertaLinha === chaveDa(l) && (
                     <tr>
                       <td colSpan={lista.colunas.length + 1}>
                         <form
@@ -185,7 +194,7 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                             void salvarCampos(l, campos);
                           }}
                         >
-                          {campos.map((c) => (
+                          {campos.filter((c) => !l.campos || l.campos.includes(c.chave)).map((c) => (
                             <label className="campo" key={c.chave}>
                               {c.rotulo}
                               <input
@@ -208,10 +217,10 @@ export default function EditarLinhasDoLaudo({ base, paginaId, aoMudar }: { base:
                       </td>
                     </tr>
                   )}
-                  {exclusao.aberta(l.id) && (
+                  {exclusao.aberta(chaveDa(l)) && (
                     <LinhaDeConfirmacao
                       colunas={lista.colunas.length + 1}
-                      tipo={lista.tipo}
+                      tipo={tipoDa(l)}
                       id={l.id}
                       oQue={`${l.rotulo} (${l.data ? formatarData(l.data) : "sem data"}) do laudo`}
                       aoCancelar={exclusao.fechar}
