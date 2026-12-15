@@ -99,6 +99,7 @@ interface ConfigDoLaudo {
   explicacao: string;
   unidade: string; // "linhas" ou "dias"
   nomes?: string; // laudo com o NOME escolhido por folha ou data (086): o nome em /laudos-nomes
+  semFolha?: boolean; // Recebimento FCOJ e NFC (15/12): conta os lotes anteriores ao corte de data e deixa distribuir em folhas
 }
 
 export const LAUDO_ESTERILIZACAO: ConfigDoLaudo = {
@@ -118,13 +119,17 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
   const { pessoa } = useSessao();
   const podeApagar = !!pessoa?.pode.includes("gerenciar_pessoas"); // 01/11: só o Admin apaga a folha de vez
 
+  const [semFolha, setSemFolha] = useState(0);
+  const [confirmandoSemFolha, setConfirmandoSemFolha] = useState(false);
+
   const carregar = useCallback(async () => {
     try {
       setDados(await lerJson<DadosLaudos>(config.base));
+      if (config.semFolha) setSemFolha(await lerJson<{ quantidade: number }>(`${config.base}/sem-folha`).then((r) => r.quantidade, () => 0));
     } catch {
       setDados(null); // sem permissão ou sem rede: o laudo é um extra da tela
     }
-  }, [config.base]);
+  }, [config.base, config.semFolha]);
 
   useEffect(() => {
     void carregar();
@@ -145,6 +150,17 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
       setConfirmar(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível gravar.");
+    }
+  }
+
+  async function distribuirSemFolha() {
+    setErro("");
+    try {
+      await enviarJson<{ distribuidos: number }>(`${config.base}/distribuir-sem-folha`, undefined);
+      setConfirmandoSemFolha(false);
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível distribuir.");
     }
   }
 
@@ -201,6 +217,34 @@ export default function LaudoEsterilizacao({ versao, config = LAUDO_ESTERILIZACA
         <p className="mensagem-erro" role="alert">
           {erro}
         </p>
+      )}
+      {config.semFolha && semFolha > 0 && (
+        <>
+          <p className="aviso-modelo" role="status">
+            {semFolha === 1 ? "1 lote registrado está sem folha" : `${semFolha} lotes registrados estão sem folha`}: a data {semFolha === 1 ? "dele é anterior" : "deles é anterior"} ao início automático do laudo.
+          </p>
+          {!confirmandoSemFolha ? (
+            <p>
+              <button type="button" className="botao botao-simples" onClick={() => setConfirmandoSemFolha(true)}>
+                Distribuir lotes sem folha
+              </button>
+            </p>
+          ) : (
+            <div className="previa-app" role="group" aria-label="Confirmar: distribuir lotes sem folha">
+              <p>
+                Distribuir {semFolha === 1 ? "1 lote" : `${semFolha} lotes`} em folhas, do mais antigo para o mais novo? Eles entram nas folhas em preenchimento ou em folhas novas. Folha finalizada não muda.
+              </p>
+              <div className="acoes-linha">
+                <button type="button" className="botao" onClick={() => void distribuirSemFolha()}>
+                  Distribuir {semFolha === 1 ? "1 lote" : `${semFolha} lotes`}
+                </button>
+                <button type="button" className="botao botao-simples" onClick={() => setConfirmandoSemFolha(false)}>
+                  Voltar
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
       {pendentes.length === 0 ? (
         <p className="texto-secundario">Nenhuma página pendente de impressão.</p>

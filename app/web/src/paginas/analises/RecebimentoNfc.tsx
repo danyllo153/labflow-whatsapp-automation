@@ -65,6 +65,7 @@ export const ABAS_NFC = [
 const LAUDO = {
   base: "/laudos/recebimento-nfc",
   nomes: "recebimento-nfc",
+  semFolha: true,
   titulo: "Laudo do recebimento de NFC",
   rotulo: "Laudo do recebimento de NFC",
   explicacao:
