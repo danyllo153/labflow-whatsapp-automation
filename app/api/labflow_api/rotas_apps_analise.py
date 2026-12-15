@@ -929,6 +929,8 @@ class AmostraDoEmbarque(BaseModel):
     composta: int | None  # a primeira composta da amostra (a de menor número); com TAB 1x1 (149) a amostra tem 2 ou mais: ver `compostas`
     compostas: list[int] = []  # todas as compostas em que a amostra está (149: TAB 1x1 + Coliformes/Howard em grupos)
     situacao: str = "Ok"  # como no recebimento (01/11): Não ok, Atrasado, Para hoje, No prazo ou Ok
+    repeticao: int = 0  # 0 = a amostra; 1, 2... = a repetição FQ (160); nela `data` é a data da análise da repetição
+    repeticao_id: int | None = None  # app.repeticoes_fcoj.id (lançar o resultado da repetição usa este, não o `id`)
 
 
 def _nao_ok(resultado: str | None, cod: str) -> bool:
@@ -983,6 +985,61 @@ def amostras_do_embarque(
         for i, em, am, ld, d, r, c in linhas
     ]
     return [a for a in saida if a.situacao not in ("Ok", "No prazo")] if so_pendentes else saida
+
+
+REPETICOES_EMBARQUE_SQL = """
+SELECT a.id, n.nome || ' ' || n.viagem || ' L' || e.linha || ' F' || e.fase, 'A' || a.numero, l.numero, q.data_analise,
+       (SELECT jsonb_object_agg(k, CASE WHEN v ->> 'sinal' = '=' THEN '' ELSE v ->> 'sinal' END || trim_scale((v ->> 'valor')::numeric)::text)
+        FROM jsonb_each(q.resultados) AS t(k, v)), q.id, q.numero
+FROM app.repeticoes_fcoj q JOIN embarque_amostras a ON a.id = q.embarque_amostra_id JOIN embarques e ON e.id = a.embarque_id
+JOIN navios n ON n.id = e.navio_id LEFT JOIN loads l ON l.id = a.load_id
+WHERE q.data_analise >= %(desde)s
+  AND (%(termo)s = '' OR (n.nome || ' ' || n.viagem) ILIKE %(parecido)s OR coalesce(l.numero, '') ILIKE %(parecido)s)
+ORDER BY q.data_analise DESC, n.nome, e.linha, e.fase, a.numero, q.numero LIMIT 400
+"""
+
+
+@roteador.get("/embarque/repeticoes", response_model=list[AmostraDoEmbarque])
+def repeticoes_do_embarque(
+    busca: str = Query(default="", max_length=40),
+    dias: int = Query(default=30, ge=1, le=365),
+    so_pendentes: bool = Query(default=False),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> list[AmostraDoEmbarque]:
+    """As repetições FQ (160) no formato da amostra, para a tela de lançar resultado. Ficam à parte de /embarque/amostras: as compostas e
+    as listas de hoje não contam repetição."""
+    termo, hoje = busca.strip(), _hoje(con)
+    linhas = con.execute(REPETICOES_EMBARQUE_SQL, {"desde": hoje - timedelta(days=dias), "termo": termo, "parecido": f"%{termo}%"}).fetchall()
+    saida = [
+        AmostraDoEmbarque(id=i, embarque=em, amostra=am, load=ld, data=d, ct=(r or {}).get("CT"), bl72=(r or {}).get("BL72"),
+                          bl120=(r or {}).get("BL120"), composta=None, compostas=[], situacao=_situacao_da_amostra(d, r or {}, hoje),
+                          repeticao=n, repeticao_id=rep_id)
+        for i, em, am, ld, d, r, rep_id, n in linhas
+    ]
+    return [a for a in saida if a.situacao not in ("Ok", "No prazo")] if so_pendentes else saida
+
+
+class RepeticaoDoEmbarque(BaseModel):
+    navio: str = Field(max_length=40)
+    linha: int = Field(ge=1, le=99)
+    fase: int = Field(ge=1, le=99)
+    amostras: str = Field(max_length=200)  # as já registradas que serão repetidas: "3" ou "2-3"
+    data: date  # a data da análise da repetição
+    previa: bool = True
+
+
+@roteador.post("/embarque/repeticao", response_model=Gravacao)
+def criar_repeticao_do_embarque(
+    pedido: RepeticaoDoEmbarque, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> Gravacao:
+    """"Criar repetição" do Registrar do embarque: a amostra já registrada ganha uma linha nova no laudo, com "Repetição FQ" na Observação
+    e resultados próprios (função criar_repeticao_embarque, 160). A repetição não entra em composta."""
+    if pedido.data > _hoje(con):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data da repetição não pode ser depois de hoje.")
+    r = _chamar(con, "SELECT criar_repeticao_embarque(%s, %s, %s, %s, %s, %s, %s)",
+                (pessoa.usuario_id, pedido.navio, pedido.linha, pedido.fase, _lotes(pedido.amostras), pedido.data, pedido.previa))
+    return _resposta(r, pedido.previa)
 
 
 class NavioNaoOk(BaseModel):
@@ -1093,12 +1150,24 @@ class LancarNoEmbarque(BaseModel):
 def lancar_no_embarque(
     pedido: LancarNoEmbarque, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Gravacao:
-    itens = []
+    itens, repeticoes_ = [], []
     for i in pedido.itens:
         sinal, valor = _resultado_ufc(str(i.get("resultado", "")))
-        itens.append({"embarque_amostra_id": int(i["embarque_amostra_id"]), "sinal": sinal, "valor": valor})
-    r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
-    return _resposta(r, pedido.previa)
+        if i.get("repeticao_id") is not None:  # a repetição FQ (160) no lugar da amostra
+            repeticoes_.append((int(i["repeticao_id"]), sinal, valor))
+        else:
+            itens.append({"embarque_amostra_id": int(i["embarque_amostra_id"]), "sinal": sinal, "valor": valor})
+    with con.transaction():  # amostra e repetição no mesmo pedido: tudo ou nada
+        textos, dados = [], {}
+        if itens:
+            r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
+            textos.append(r["texto"])
+            dados = r
+        for rep_id, sinal, valor in repeticoes_:
+            r = _chamar(con, "SELECT lancar_repeticao_fcoj(%s::bigint, %s::bigint, %s::text, %s::text, %s::numeric, %s::boolean)", (pessoa.usuario_id, rep_id, pedido.analise, sinal, valor, pedido.previa))
+            textos.append(r["texto"])
+            dados = dados or r
+    return _resposta(dados, pedido.previa, " ".join(textos))
 
 
 # --- E7: recebimento de NFC (046) -------------------------------------------------------------------------------------

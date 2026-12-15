@@ -11,7 +11,7 @@ from datetime import date
 
 import psycopg
 
-from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, repeticoes_fcoj
 from labflow_api.rotas_analise_recebimento import modelo_deitado_valido
 
 DESDE = date(2026, 10, 20)  # o que entra nas folhas na primeira vez (o que veio antes já está no papel)
@@ -350,13 +350,24 @@ def _preparar_embarque(con: psycopg.Connection) -> None:
             (DESDE,),
         ).fetchall()
     ]
+    # a repetição FQ (160) é uma linha normal da folha do navio (ref "r<id>"), com a data da análise dela
+    itens += [
+        (f"r{i}", str(navio), d)
+        for i, navio, d in con.execute(
+            """
+            SELECT q.id, e.navio_id, q.data_analise FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id
+            JOIN embarques e ON e.id = ea.embarque_id WHERE q.data_analise >= %s ORDER BY e.navio_id, q.data_analise, q.id
+            """,
+            (DESDE,),
+        ).fetchall()
+    ]
     laudos.distribuir_linhas(con, "embarque-fcoj", itens, EMB.linhas)
 
 
 def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
     linhas = laudos.linhas_da_pagina(con, pagina_id)
     dados = {
-        str(r[0]): r
+        str(r[0]): (*r, 0)
         for r in con.execute(
             """
             SELECT ea.id, ea.data_embarque, e.linha, e.fase, l.numero,
@@ -371,9 +382,27 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
             LEFT JOIN usuarios u ON u.id = ea.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = ea.registrado_por
             WHERE ea.id = ANY(%s)
             """,
-            ([int(r) for r, _ in linhas],),
+            ([int(r) for r, _ in linhas if r.isdigit()],),
         ).fetchall()
     }
+    # a repetição FQ (160): a mesma linha da amostra, com a data e os resultados da repetição e a Observação "Repetição FQ"
+    for r in con.execute(
+        """
+        SELECT q.id, q.data_analise, e.linha, e.fase, l.numero, ea.numero, n.nome, n.viagem, q.resultados,
+               coalesce(u.nome, cr.usuario), i.codigo,
+               (SELECT string_agg(l2.numero || ' (item ' || i2.codigo || ')', ', ' ORDER BY l2.numero) FROM embarque_loads el
+                JOIN loads l2 ON l2.id = el.load_id JOIN itens i2 ON i2.id = l2.item_id
+                WHERE el.embarque_id = e.id AND el.load_id <> ea.load_id), q.numero
+        FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id JOIN embarques e ON e.id = ea.embarque_id
+        JOIN navios n ON n.id = e.navio_id JOIN loads l ON l.id = ea.load_id JOIN itens i ON i.id = l.item_id
+        LEFT JOIN usuarios u ON u.id = q.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = q.registrado_por
+        WHERE q.id = ANY(%s)
+        """,
+        ([int(r[1:]) for r, _ in linhas if r.startswith("r")],),
+    ).fetchall():
+        # os resultados da repetição ficam em jsonb ({"CT": {"sinal", "valor"}}): viram o mesmo texto do laudo ("<10", "250")
+        textos_rep = {k: repeticoes_fcoj.texto_resultado(v) or "" for k, v in (r[8] or {}).items()}
+        dados[f"r{r[0]}"] = (*r[:8], textos_rep, *r[9:12], r[12])
     celulas, analistas = [], []
     primeiro = dados.get(linhas[0][0]) if linhas else None
     if primeiro:  # Navio (o nome) e Embarque (a viagem), decidido em 25/10
@@ -385,7 +414,7 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
             continue
         cont = d[8] or {}
         # 01/11: no Load, só o load da amostra (o principal); o item e os outros loads da linha e fase vão na Observação
-        obs = "; ".join(t for t in (f"Item {d[10]}" if d[10] else "", f"{d[11]}" if d[11] else "") if t)
+        obs = "; ".join(t for t in (repeticoes_fcoj.observacao(d[12]) if d[12] else "", f"Item {d[10]}" if d[10] else "", f"{d[11]}" if d[11] else "") if t)
         textos = [_br(d[1]), f"{d[2]}/{d[3]}", d[4], f"A{d[5]}", cont.get("CT", ""), cont.get("BL72", ""), cont.get("BL120", ""), obs]
         celulas += [laudos.TABELA_CELULA(EMB, texto or "", n, i, centro=i != 7) for i, texto in enumerate(textos)]
         nome = laudo_esterilizacao.primeiro_nome(d[9]) if d[9] else ""

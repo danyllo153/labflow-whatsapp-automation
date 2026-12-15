@@ -46,7 +46,12 @@ interface Amostra {
   composta: number | null;
   compostas?: number[]; // todas as compostas da amostra (149: pode ter uma de TAB e uma de Coliformes/Howard)
   situacao?: string; // Não ok, Atrasado, Para hoje, No prazo, Ok (01/11)
+  repeticao?: number; // 0 ou ausente = a amostra; 1, 2... = a repetição FQ (nela `data` é a data da análise)
+  repeticao_id?: number | null; // o lançamento do resultado da repetição usa este, não o `id`
 }
+
+/** A chave de uma linha de lançar: a amostra e a repetição dela têm o mesmo `id` de amostra. */
+const chaveDaAmostra = (a: { id: number; repeticao_id?: number | null }) => (a.repeticao_id ? `r${a.repeticao_id}` : String(a.id));
 
 export const ABAS_EMBARQUE = [
   { aba: "painel", rotulo: "Painel" },
@@ -71,6 +76,11 @@ export function LeituraDoEmbarque() {
   // como no recebimento (01/11): de início só atrasados, para hoje e não ok
   const [soPendentes, setSoPendentes] = useState(true);
   const lista = useLista<Amostra[]>(`/analises/embarque/amostras${soPendentes ? "?so_pendentes=true" : ""}`, busca);
+  // as repetições FQ vêm de outra rota (as compostas e as listas de hoje não as contam); se ela falhar, a tela segue só com as amostras
+  const repeticoes = useLista<Amostra[]>(`/analises/embarque/repeticoes${soPendentes ? "?so_pendentes=true" : ""}`, busca);
+  const todas = lista.dados
+    ? [...lista.dados, ...(repeticoes.dados ?? [])].sort((a, b) => b.data.localeCompare(a.data) || a.embarque.localeCompare(b.embarque) || a.amostra.localeCompare(b.amostra, "pt-BR", { numeric: true }) || (a.repeticao ?? 0) - (b.repeticao ?? 0))
+    : null;
   return (
     <>
       <Busca valor={busca} aoMudar={setBusca} rotulo="Procurar navio ou load" dica="Navio ou load (ex.: NAVIO TESTE 1)" />
@@ -80,7 +90,7 @@ export function LeituraDoEmbarque() {
       </label>
       {lista.erro && <p className="mensagem-erro">{lista.erro}</p>}
       {!lista.dados && !lista.erro && <p className="carregando">Carregando...</p>}
-      {lista.dados && <Lancar amostras={lista.dados} pode={pode} aoGravar={lista.recarregar} />}
+      {todas && <Lancar amostras={todas} pode={pode} aoGravar={() => (lista.recarregar(), repeticoes.recarregar())} />}
     </>
   );
 }
@@ -407,6 +417,28 @@ function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irPara
     };
   }, [viagemId]);
 
+  // "Criar repetição": a amostra já registrada ganha uma linha nova no laudo ("Repetição FQ"), com resultados próprios
+  const [feitoRepeticao, setFeitoRepeticao] = useState("");
+  const [erroRepeticao, setErroRepeticao] = useState("");
+  const existentes = ((g.previa?.dados as { existentes?: { numero: number }[] } | undefined)?.existentes ?? []).map((e) => e.numero);
+  async function criarRepeticao() {
+    setErroRepeticao("");
+    try {
+      const r = await enviarJson<{ texto: string }>("/analises/embarque/repeticao", {
+        navio: campos.navio,
+        linha: Number(campos.linha),
+        fase: Number(campos.fase),
+        amostras: existentes.join(","),
+        data: campos.data,
+        previa: false,
+      });
+      g.voltar();
+      setFeitoRepeticao(r.texto);
+      aoGravar();
+    } catch (e) {
+      setErroRepeticao(mensagem(e, "Não foi possível criar a repetição."));
+    }
+  }
   const sugestao = useSugestaoDaRevisao(campos.navio, campos.linha, campos.fase, versao);
   const completa = gravou && !!sugestao?.esperadas && (sugestao.registradas ?? 0) >= sugestao.esperadas;
   const achados = revisao && campos.linha && campos.fase ? tanquesDaRevisao(revisao, campos.linha, campos.fase) : null;
@@ -448,6 +480,17 @@ function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irPara
       <h2>Registrar amostras do embarque</h2>
       <p className="texto-secundario">Tab pula de campo na ordem da tela e Enter confere. Nada é gravado antes de você confirmar.</p>
       <RegistradoNoTopo g={g} />
+      {feitoRepeticao && (
+        <p className="recado-feito" role="status">
+          <span aria-hidden="true">✓ </span>
+          {feitoRepeticao}
+        </p>
+      )}
+      {erroRepeticao && (
+        <p className="mensagem-erro" role="alert">
+          {erroRepeticao}
+        </p>
+      )}
       <CamposDoEmbarque campos={campos} mudar={mudar} />
       {aviso && <p className="texto-secundario">{aviso}</p>}
       {completa && (
@@ -567,7 +610,16 @@ function Registrar({ aoGravar, irParaCompostas }: { aoGravar: () => void; irPara
           Revisar
         </button>
       )}
-      <PreviaDaGravacao g={g} feitoNoTopo />
+      <PreviaDaGravacao
+        g={g}
+        feitoNoTopo
+        extra={existentes.length > 0 ? { rotulo: "Criar repetição", aoClicar: () => void criarRepeticao() } : undefined}
+        detalhe={
+          existentes.length > 0
+            ? `${existentes.length > 1 ? "As amostras" : "A amostra"} ${existentes.map((n) => `A${n}`).join(", ")} já ${existentes.length > 1 ? "estavam registradas" : "estava registrada"}. Para refazer a análise (resultado alto), use Criar repetição: entra no laudo como uma linha nova, com “Repetição FQ” na Observação, na data de “Data”.`
+            : undefined
+        }
+      />
     </form>
   );
 }
@@ -897,12 +949,12 @@ function CompostasRecentes({ lista }: { lista: ReturnType<typeof useLista<Testes
 
 function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boolean; aoGravar: () => void }) {
   const [analise, setAnalise] = useState<(typeof ANALISES)[number]>(ANALISES[0]);
-  const [valores, setValores] = useState<Record<number, string>>({});
+  const [valores, setValores] = useState<Record<string, string>>({});
   const g = useGravacao("/analises/embarque/lancar", () => (setValores({}), aoGravar()));
   const exclusao = useExclusaoEmLinha();
   if (amostras.length === 0) return <p className="texto-secundario">Nenhuma amostra de embarque para mostrar (nada atrasado, para hoje ou não ok).</p>;
   const vazias = amostras.filter((a) => a[analise.chave] === null);
-  const preenchidas = vazias.filter((a) => (valores[a.id] ?? "").trim());
+  const preenchidas = vazias.filter((a) => (valores[chaveDaAmostra(a)] ?? "").trim());
   return (
     <div className="cartao">
       {pode && (
@@ -917,7 +969,7 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
             <button
               type="button"
               className="botao botao-simples"
-              onClick={() => (setValores(Object.fromEntries(vazias.map((a) => [a.id, valores[a.id]?.trim() || "<10"]))), g.voltar())}
+              onClick={() => (setValores(Object.fromEntries(vazias.map((a) => [chaveDaAmostra(a), valores[chaveDaAmostra(a)]?.trim() || "<10"]))), g.voltar())}
             >
               &lt;10 em todos os vazios ({vazias.length})
             </button>
@@ -942,10 +994,13 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
           </thead>
           <tbody>
             {amostras.map((am) => (
-              <Fragment key={am.id}>
+              <Fragment key={chaveDaAmostra(am)}>
               <tr>
                 <td>{am.embarque}</td>
-                <td>{am.amostra}</td>
+                <td>
+                  {am.amostra}
+                  {am.repeticao_id ? <span className="texto-secundario"> · Repetição FQ{am.repeticao && am.repeticao > 1 ? ` ${am.repeticao}` : ""}</span> : null}
+                </td>
                 <td>{am.load ?? "—"}</td>
                 <td>{dm(am.data)}</td>
                 {ANALISES.map((a) =>
@@ -955,11 +1010,11 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                         className="entrada-resultado"
                         data-col={a.cod}
                         onKeyDown={(e) => enterProximaLinha(e)}
-                        aria-label={`${a.rotulo} de ${am.embarque} ${am.amostra}`}
+                        aria-label={`${a.rotulo} de ${am.embarque} ${am.amostra}${am.repeticao_id ? " (repetição)" : ""}`}
                         maxLength={12}
-                        value={valores[am.id] ?? ""}
-                        onChange={(e) => (setValores({ ...valores, [am.id]: e.target.value }), g.voltar())}
-                        onBlur={(e) => setValores({ ...valores, [am.id]: zeroParaMenorQue(e.target.value) })}
+                        value={valores[chaveDaAmostra(am)] ?? ""}
+                        onChange={(e) => (setValores({ ...valores, [chaveDaAmostra(am)]: e.target.value }), g.voltar())}
+                        onBlur={(e) => setValores({ ...valores, [chaveDaAmostra(am)]: zeroParaMenorQue(e.target.value) })}
                       />
                     </td>
                   ) : (
@@ -970,11 +1025,11 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
                 <td>{am.situacao && <span className={classeDaSituacao(am.situacao === "Para hoje" ? "Vence hoje" : am.situacao)}>{am.situacao}</span>}</td>
                 {pode && (
                   <td className="acoes-celula">
-                    <BotaoDaLinha oQue={`a amostra ${am.embarque} ${am.amostra}`} aoClicar={() => exclusao.abrir(am.id)} />
+                    {!am.repeticao_id && <BotaoDaLinha oQue={`a amostra ${am.embarque} ${am.amostra}`} aoClicar={() => exclusao.abrir(am.id)} />}
                   </td>
                 )}
               </tr>
-              {exclusao.aberta(am.id) && (
+              {!am.repeticao_id && exclusao.aberta(am.id) && (
                 <LinhaDeConfirmacao
                   colunas={ANALISES.length + 6}
                   tipo="embarque_amostras"
@@ -995,7 +1050,10 @@ function Lancar({ amostras, pode, aoGravar }: { amostras: Amostra[]; pode: boole
           className="botao botao-principal"
           disabled={g.enviando}
           onClick={() =>
-            void g.ver({ analise: analise.cod, itens: preenchidas.map((a) => ({ embarque_amostra_id: a.id, resultado: valores[a.id].trim() })) })
+            void g.ver({
+              analise: analise.cod,
+              itens: preenchidas.map((a) => ({ ...(a.repeticao_id ? { repeticao_id: a.repeticao_id } : { embarque_amostra_id: a.id }), resultado: valores[chaveDaAmostra(a)].trim() })),
+            })
           }
         >
           Revisar ({preenchidas.length})
