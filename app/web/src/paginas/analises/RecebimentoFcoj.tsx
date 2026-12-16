@@ -82,7 +82,12 @@ interface Lote {
   bl72: Leitura;
   bl120: Leitura;
   situacao: string;
+  repeticao?: number; // 0 ou ausente = o lote; 1, 2... = a repetição FQ (nela `recebido_em` é a data da análise)
+  repeticao_id?: number | null; // o lançamento do resultado da repetição usa este, não o `id`
 }
+
+/** A chave de uma linha da tabela de lançar: o lote e a repetição dele têm o mesmo `id` de lote. */
+export const chaveDaLinha = (l: { id: number; repeticao_id?: number | null }) => (l.repeticao_id ? `r${l.repeticao_id}` : String(l.id));
 
 interface Resposta {
   ok: boolean;
@@ -94,6 +99,7 @@ interface Resposta {
   compostas?: string; // no registrar: as compostas que vão junto ("(1-5)(6-10)")
   texto_compostas?: string;
   texto_caixa?: string; // no registrar: o arquivamento dos lotes na caixa da contra-amostra
+  repetidos?: number[]; // no registrar: os lotes que já tinham sido recebidos (a repetição FQ é para eles)
 }
 
 /** "3, 4" -> o aviso de amostra pulada (pedido de 24/10): chegou lote depois, mas estes ainda não. */
@@ -424,6 +430,29 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
 
   if (!pode) return <p className="texto-secundario">Só Analista e Admin registram o recebimento.</p>;
 
+  /** "Criar repetição": o lote já recebido ganha uma linha nova no laudo ("Repetição FQ"), com resultados próprios. */
+  async function criarRepeticao() {
+    if (!previa?.repetidos?.length) return;
+    setEnviando(true);
+    setErro("");
+    try {
+      const r = await enviarJson<{ texto: string }>("/analises/recebimento-fcoj/repeticao", {
+        load: campos.load,
+        item: campos.item,
+        lotes: previa.repetidos.join(","),
+        data: campos.data,
+        previa: false,
+      });
+      setFeito(r.texto);
+      setPrevia(null);
+      aoGravar();
+    } catch (e) {
+      setErro(mensagem(e, "Não foi possível criar a repetição."));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   async function enviar(confirmar: boolean) {
     setEnviando(true);
     setErro("");
@@ -537,10 +566,21 @@ function Registrar({ pode, aoGravar }: { pode: boolean; aoGravar: () => void }) 
           {previa.texto_compostas ? <p>{previa.texto_compostas}</p> : <p className="texto-secundario">Sem compostas agora.</p>}
           {previa.texto_caixa && <p>{previa.texto_caixa}</p>}
           {previa.pulados && previa.pulados.length > 0 && <p className="aviso-pulo-texto">⚠️ {avisoDePulo(previa.pulados)}</p>}
+          {previa.repetidos && previa.repetidos.length > 0 && (
+            <p className="texto-secundario">
+              {previa.repetidos.length > 1 ? "Os lotes" : "O lote"} {previa.repetidos.join(", ")} já {previa.repetidos.length > 1 ? "foram recebidos" : "foi recebido"}. Para refazer a análise
+              (resultado alto), use Criar repetição: entra no laudo como uma linha nova, com “Repetição FQ” na Observação, na data de “Recebido em”.
+            </p>
+          )}
           <div className="botoes-lado">
             <button type="button" className="botao botao-principal" disabled={enviando || previa.texto.includes("nada novo")} onClick={() => void enviar(true)}>
               Salvar
             </button>
+            {previa.repetidos && previa.repetidos.length > 0 && (
+              <button type="button" className="botao botao-secundario" disabled={enviando} onClick={() => void criarRepeticao()}>
+                Criar repetição
+              </button>
+            )}
             <button type="button" className="botao botao-simples" onClick={() => setPrevia(null)}>
               Cancelar
             </button>
@@ -591,7 +631,7 @@ function Resultados({
   const [lotes, setLotes] = useState<Lote[] | null>(null);
   const [erro, setErro] = useState("");
   const [analise, setAnalise] = useState<Analise>(ANALISES.find((a) => a.cod === analiseInicial) ?? ANALISES[0]);
-  const [valores, setValores] = useState<Record<number, string>>({});
+  const [valores, setValores] = useState<Record<string, string>>({});
   const [previa, setPrevia] = useState<Resposta | null>(null);
   const [feito, setFeito] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -602,7 +642,14 @@ function Resultados({
     const q = new URLSearchParams({ busca: busca.trim(), fabrica: filtros.fabrica, dias: filtros.dias });
     if (filtros.so_pendentes) q.set("so_pendentes", "true");
     try {
-      setLotes((await lerJson<{ lotes: Lote[] }>(`/analises/recebimento-fcoj/resultados?${q}`)).lotes);
+      const principais = (await lerJson<{ lotes: Lote[] }>(`/analises/recebimento-fcoj/resultados?${q}`)).lotes;
+      // as repetições FQ vêm de outra rota (o resto do app não as conta); sem ela, a tela segue só com os lotes
+      const repeticoes = await lerJson<Lote[]>(`/analises/recebimento-fcoj/repeticoes?${q}`).catch(() => [] as Lote[]);
+      setLotes(
+        [...principais, ...repeticoes].sort(
+          (a, b) => b.recebido_em.localeCompare(a.recebido_em) || a.load.localeCompare(b.load) || a.lote - b.lote || (a.repeticao ?? 0) - (b.repeticao ?? 0),
+        ),
+      );
       setErro("");
     } catch (e) {
       setErro(mensagem(e, "Não foi possível carregar os resultados."));
@@ -615,13 +662,16 @@ function Resultados({
   }, [carregar]);
 
   const lancaveis = (lotes ?? []).filter((l) => l[analise.chave].resultado === null && l[analise.chave].liberada <= hoje);
-  const preenchidos = lancaveis.filter((l) => (valores[l.id] ?? "").trim());
+  const preenchidos = lancaveis.filter((l) => (valores[chaveDaLinha(l)] ?? "").trim());
 
   async function lancar(confirmar: boolean) {
     setEnviando(true);
     setErro("");
     try {
-      const itens = preenchidos.map((l) => ({ recebimento_lote_id: l.id, resultado: valores[l.id].trim() }));
+      const itens = preenchidos.map((l) => ({
+        ...(l.repeticao_id ? { repeticao_id: l.repeticao_id } : { recebimento_lote_id: l.id }),
+        resultado: valores[chaveDaLinha(l)].trim(),
+      }));
       const r = await enviarJson<Resposta>("/analises/recebimento-fcoj/lancar", { analise: analise.cod, itens, previa: !confirmar });
       if (confirmar) {
         setPrevia(null);
@@ -737,7 +787,7 @@ function Resultados({
             <button
               type="button"
               className="botao botao-simples"
-              onClick={() => (setValores(Object.fromEntries(lancaveis.map((l) => [l.id, valores[l.id]?.trim() || "<10"]))), setPrevia(null))}
+              onClick={() => (setValores(Object.fromEntries(lancaveis.map((l) => [chaveDaLinha(l), valores[chaveDaLinha(l)]?.trim() || "<10"]))), setPrevia(null))}
             >
               &lt;10 em todos os vazios ({lancaveis.length})
             </button>
@@ -779,12 +829,15 @@ function Resultados({
             </thead>
             <tbody>
               {lotes.map((l) => (
-                <Fragment key={l.id}>
+                <Fragment key={chaveDaLinha(l)}>
                 <tr>
                   <td>
                     {l.load} <span className="texto-secundario">· {l.item}</span>
                   </td>
-                  <td>{l.lote}</td>
+                  <td>
+                    {l.lote}
+                    {l.repeticao_id ? <span className="texto-secundario"> · Repetição FQ</span> : null}
+                  </td>
                   <td>{l.fabrica ?? "—"}</td>
                   <td>{dm(l.recebido_em)}</td>
                   {ANALISES.map((a) => {
@@ -796,12 +849,12 @@ function Resultados({
                             className="entrada-resultado"
                             data-col={a.cod}
                             onKeyDown={(e) => enterProximaLinha(e)}
-                            aria-label={`${a.rotulo} do load ${l.load} lote ${l.lote}`}
+                            aria-label={`${a.rotulo} do load ${l.load} lote ${l.lote}${l.repeticao_id ? " (repetição)" : ""}`}
                             maxLength={12}
-                            value={valores[l.id] ?? ""}
+                            value={valores[chaveDaLinha(l)] ?? ""}
                             placeholder={leitura.prevista < hoje ? "atrasado" : "hoje"}
-                            onChange={(e) => (setValores({ ...valores, [l.id]: e.target.value }), setPrevia(null))}
-                            onBlur={(e) => setValores({ ...valores, [l.id]: zeroParaMenorQue(e.target.value) })}
+                            onChange={(e) => (setValores({ ...valores, [chaveDaLinha(l)]: e.target.value }), setPrevia(null))}
+                            onBlur={(e) => setValores({ ...valores, [chaveDaLinha(l)]: zeroParaMenorQue(e.target.value) })}
                           />
                         </td>
                       );
@@ -817,11 +870,11 @@ function Resultados({
                   </td>
                   {pode && (
                     <td className="acoes-celula">
-                      <BotaoDaLinha oQue={`o lote ${l.lote} do load ${l.load}`} aoClicar={() => exclusao.abrir(l.id)} />
+                      {!l.repeticao_id && <BotaoDaLinha oQue={`o lote ${l.lote} do load ${l.load}`} aoClicar={() => exclusao.abrir(l.id)} />}
                     </td>
                   )}
                 </tr>
-                {exclusao.aberta(l.id) && (
+                {!l.repeticao_id && exclusao.aberta(l.id) && (
                   <LinhaDeConfirmacao
                     colunas={ANALISES.length + 6}
                     tipo="recebimento_lotes"

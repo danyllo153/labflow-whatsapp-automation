@@ -209,6 +209,7 @@ export function CaixaDeConfirmar({
   enviando,
   aoConfirmar,
   aoVoltar,
+  extra,
 }: {
   titulo?: string;
   texto: string;
@@ -218,6 +219,7 @@ export function CaixaDeConfirmar({
   enviando: boolean;
   aoConfirmar: () => void;
   aoVoltar: () => void;
+  extra?: { rotulo: string; aoClicar: () => void }; // um segundo botão entre Salvar e Cancelar (ex.: "Criar repetição")
 }) {
   const botao = useRef<HTMLButtonElement>(null);
   // o quadro abre onde der: rola até ele e dá foco no botão de confirmar, para ficar à vista de quem clicou
@@ -237,6 +239,11 @@ export function CaixaDeConfirmar({
         <button ref={botao} type="button" className="botao botao-principal" disabled={enviando} onClick={aoConfirmar}>
           {rotulo}
         </button>
+        {extra && (
+          <button type="button" className="botao botao-secundario" disabled={enviando} onClick={extra.aoClicar}>
+            {extra.rotulo}
+          </button>
+        )}
         <button type="button" className="botao botao-simples" onClick={aoVoltar}>
           Cancelar
         </button>
@@ -283,17 +290,19 @@ export function PreviaDaGravacao({
   rotulo,
   detalhe,
   feitoNoTopo,
+  extra,
 }: {
   g: ReturnType<typeof useGravacao>;
   titulo?: string;
   rotulo?: string;
   detalhe?: string;
   feitoNoTopo?: boolean;
+  extra?: { rotulo: string; aoClicar: () => void };
 }) {
   return (
     <>
       {g.previa && (
-        <CaixaDeConfirmar titulo={titulo} rotulo={rotulo} texto={g.previa.texto} detalhe={detalhe} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} />
+        <CaixaDeConfirmar titulo={titulo} rotulo={rotulo} texto={g.previa.texto} detalhe={detalhe} enviando={g.enviando} aoConfirmar={() => void g.confirmar()} aoVoltar={g.voltar} extra={extra} />
       )}
       <Recados erro={g.erro} feito={feitoNoTopo ? "" : g.feito} />
     </>

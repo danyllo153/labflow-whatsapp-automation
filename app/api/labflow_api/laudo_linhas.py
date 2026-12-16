@@ -13,7 +13,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
@@ -27,6 +27,10 @@ class LinhaDoLaudo(BaseModel):
     data: date | None
     textos: list[str]  # na ordem de EditorDeLinhas.colunas
     rotulo: str  # "load 90001 · lote 3": vai na pergunta de excluir
+    # linha de OUTRO tipo no mesmo laudo (a Repetição FQ, 160): o `id` é o dela e a Lixeira/data/campos usam este tipo, não o do editor
+    tipo: str | None = None
+    # só estes campos (chaves de `EditorDeLinhas.campos`) abrem no "Editar" desta linha; None = todos
+    campos: list[str] | None = None
 
 
 class CampoEditavel(BaseModel):
@@ -50,6 +54,7 @@ class EditorDeLinhas:
     # (None = limpar o campo) ou levanta HTTPException 422 com a mensagem para a pessoa.
     campos: tuple[CampoEditavel, ...] = ()
     converter: Callable[[CampoEditavel, str], object] | None = None
+    vazio: str = "Esta folha não tem linhas."  # o que a tela diz quando a lista vem vazia
 
 
 class ListaDeLinhas(BaseModel):
@@ -59,6 +64,7 @@ class ListaDeLinhas(BaseModel):
     colunas: list[str]
     exclusao: str
     campos: list[CampoEditavel] = []
+    vazio: str = "Esta folha não tem linhas."
     linhas: list[LinhaDoLaudo]
 
 
@@ -74,6 +80,20 @@ class NovosCampos(BaseModel):
 
 roteador = APIRouter(prefix="/laudos", tags=["laudos"])
 
+# Tipos de linha que não passam por app.laudo_mudar_data / app.laudo_editar_linha (essas são do lote): (mudar data, editar campos)
+FUNCOES_POR_TIPO = {
+    "repeticoes_fcoj": ("SELECT app.repeticao_fcoj_mudar_data(%s, %s, %s)", "SELECT app.repeticao_fcoj_editar(%s, %s, %s, %s)"),
+}
+
+
+def _linha_do_pedido(con: psycopg.Connection, editor: EditorDeLinhas, pagina_id: int, linha_id: int, tipo: str | None) -> tuple[str, LinhaDoLaudo]:
+    """A linha pedida TEM de estar nesta folha: o par (tipo, id) vem da lista que o próprio servidor monta, nunca é confiado."""
+    tipo_pedido = tipo or editor.tipo
+    for l in editor.listar(con, pagina_id):
+        if l.id == linha_id and (l.tipo or editor.tipo) == tipo_pedido:
+            return tipo_pedido, l
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Essa linha não está mais nesta folha.")
+
 
 def _editor(nome: str) -> tuple[laudos.Laudo, EditorDeLinhas]:
     laudo = laudos._laudo(nome)
@@ -87,7 +107,7 @@ def _lista(con: psycopg.Connection, editor: EditorDeLinhas, pagina_id: int) -> L
     return ListaDeLinhas(
         editavel=aberta,
         motivo=None if aberta else 'A folha está finalizada. Use "Editar" na lista de finalizadas para reabri-la.',
-        tipo=editor.tipo, colunas=list(editor.colunas), exclusao=editor.exclusao, campos=list(editor.campos),
+        tipo=editor.tipo, colunas=list(editor.colunas), exclusao=editor.exclusao, campos=list(editor.campos), vazio=editor.vazio,
         linhas=editor.listar(con, pagina_id) if aberta else [],
     )
 
@@ -112,6 +132,7 @@ def mudar_data(
     pagina_id: int,
     linha_id: int,
     pedido: NovaData,
+    tipo: str | None = Query(default=None, max_length=40),
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> ListaDeLinhas:
@@ -120,11 +141,13 @@ def mudar_data(
     laudos._da_pagina(con, laudo, pagina_id)
     if not laudos.folha_aberta(con, pagina_id):
         raise HTTPException(status.HTTP_409_CONFLICT, 'A folha está finalizada. Use "Editar" para reabri-la antes.')
-    if linha_id not in {l.id for l in editor.listar(con, pagina_id)}:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Essa linha não está mais nesta folha.")
+    tipo_linha, _ = _linha_do_pedido(con, editor, pagina_id, linha_id, tipo)
     try:
         with con.transaction():
-            con.execute("SELECT app.laudo_mudar_data(%s, %s, %s, %s)", (pessoa.usuario_id, editor.tipo, linha_id, pedido.data))
+            if tipo_linha in FUNCOES_POR_TIPO:
+                con.execute(FUNCOES_POR_TIPO[tipo_linha][0], (pessoa.usuario_id, linha_id, pedido.data))
+            else:
+                con.execute("SELECT app.laudo_mudar_data(%s, %s, %s, %s)", (pessoa.usuario_id, editor.tipo, linha_id, pedido.data))
             if laudo.preparar:
                 laudo.preparar(con)  # a ordem mudou: as folhas em preenchimento se refazem (só elas)
     except psycopg.errors.RaiseException as erro:
@@ -140,6 +163,7 @@ def editar_campos(
     pagina_id: int,
     linha_id: int,
     pedido: NovosCampos,
+    tipo: str | None = Query(default=None, max_length=40),
     pessoa: PessoaLogada = Depends(exigir("registrar_analise")),
     con: psycopg.Connection = Depends(obter_conexao),
 ) -> ListaDeLinhas:
@@ -150,17 +174,20 @@ def editar_campos(
     laudos._da_pagina(con, laudo, pagina_id)
     if not laudos.folha_aberta(con, pagina_id):
         raise HTTPException(status.HTTP_409_CONFLICT, 'A folha está finalizada. Use "Editar" para reabri-la antes.')
-    if linha_id not in {l.id for l in editor.listar(con, pagina_id)}:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Essa linha não está mais nesta folha.")
+    tipo_linha, linha = _linha_do_pedido(con, editor, pagina_id, linha_id, tipo)
     por_chave = {c.chave: c for c in editor.campos}
-    desconhecidos = [k for k in pedido.campos if k not in por_chave]
+    permitidos = por_chave if linha.campos is None else {k: c for k, c in por_chave.items() if k in linha.campos}
+    desconhecidos = [k for k in pedido.campos if k not in permitidos]
     if desconhecidos:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Campo não editável: {desconhecidos[0]}.")
     valores = {k: editor.converter(por_chave[k], t) for k, t in pedido.campos.items()}
     motivo = (pedido.motivo or "").strip() or None
     try:
         with con.transaction():
-            con.execute("SELECT app.laudo_editar_linha(%s, %s, %s, %s, %s)", (pessoa.usuario_id, editor.tipo, linha_id, Jsonb(valores), motivo))
+            if tipo_linha in FUNCOES_POR_TIPO:
+                con.execute(FUNCOES_POR_TIPO[tipo_linha][1], (pessoa.usuario_id, linha_id, Jsonb(valores), motivo))
+            else:
+                con.execute("SELECT app.laudo_editar_linha(%s, %s, %s, %s, %s)", (pessoa.usuario_id, editor.tipo, linha_id, Jsonb(valores), motivo))
             if laudo.preparar:
                 laudo.preparar(con)  # a ordem/lote pode ter mudado: as folhas em preenchimento se refazem
     except psycopg.errors.RaiseException as erro:
