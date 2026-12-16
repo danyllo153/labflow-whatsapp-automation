@@ -946,6 +946,18 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:root .paginacao-arquivo .botao {
+  flex: 0 0 auto;
+  min-width: 40px;
+  width: auto;
+  min-height: 40px;
+  padding: 4px 12px;
+}
+:root .paginacao-arquivo > span:last-child {
+  margin-left: 8px;
 }
 
 /* ---- Auditoria de cliques (29/11): corrigir, relatório diário e escuro fosco ----------------------------------------------- */

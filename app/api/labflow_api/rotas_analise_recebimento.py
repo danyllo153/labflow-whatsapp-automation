@@ -791,13 +791,13 @@ def lotes_que_faltam(lotes: list[int]) -> list[int]:
     return [n for n in range(min(tem), max(tem) + 1) if n not in tem] if tem else []
 
 
-def distribuir_lotes(con: psycopg.Connection) -> None:
+def distribuir_lotes(con: psycopg.Connection, desde: date | None = None) -> None:
     """Põe nas folhas os lotes (e depois as repetições FQ) que ainda não têm linha."""
-    _distribuir_lotes_novos(con)
+    _distribuir_lotes_novos(con, desde)
     _distribuir_repeticoes(con)
 
 
-def _distribuir_lotes_novos(con: psycopg.Connection) -> None:
+def _distribuir_lotes_novos(con: psycopg.Connection, desde: date | None = None) -> None:
     """Põe nas folhas os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga.
 
     Regra do Danyllo (29/11): cada dia de registro tem a(s) sua(s) folha(s); nunca duas datas na mesma folha. O mesmo dia
@@ -805,7 +805,7 @@ def _distribuir_lotes_novos(con: psycopg.Connection) -> None:
     mesma data. Um load inteiro fica na mesma folha; se não cabe no que sobra, vai inteiro para a próxima. Só um load maior
     que uma folha continua na seguinte (Load, Fábrica, Item e Data se repetem na 1ª linha da continuação)."""
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (NOME_DO_LAUDO,))
-    inicio = con.execute(
+    inicio = desde or con.execute(
         "SELECT min(r.data_recebimento) FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id"
     ).fetchone()[0] or _hoje(con) - timedelta(days=DIAS_PARA_TRAS)
     novos = con.execute(
@@ -1066,10 +1066,10 @@ def _diluicao(n: int) -> str:
     return f"10^{n}"  # sempre o mesmo estilo (antes 10^0 misturava com 10¹, 10², 10³)
 
 
-def distribuir_lotes_nfc(con: psycopg.Connection) -> None:
+def distribuir_lotes_nfc(con: psycopg.Connection, desde: date | None = None) -> None:
     """Põe nas folhas, na ordem do recebimento, as linhas do NFC que ainda não têm lugar (a mesma trava do FCOJ)."""
     con.execute("SELECT pg_advisory_xact_lock(60, hashtext(%s))", (NOME_DO_LAUDO_NFC,))
-    inicio = con.execute(
+    inicio = desde or con.execute(
         "SELECT min(r.data_recebimento) FROM app.recebimento_nfc_laudo x JOIN recebimento_nfc r ON r.id = x.recebimento_nfc_id"
     ).fetchone()[0] or _hoje(con) - timedelta(days=DIAS_PARA_TRAS)
     for (linha_id,) in con.execute(
