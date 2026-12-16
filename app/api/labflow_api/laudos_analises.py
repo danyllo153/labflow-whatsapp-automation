@@ -11,7 +11,8 @@ from datetime import date
 
 import psycopg
 
-from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, repeticoes_fcoj
+from labflow_api.rotas_analise_recebimento import _converter_campo_fcoj as _converter_resultado_embarque
 from labflow_api.rotas_analise_recebimento import modelo_deitado_valido
 
 DESDE = date(2026, 10, 20)  # o que entra nas folhas na primeira vez (o que veio antes já está no papel)
@@ -350,13 +351,24 @@ def _preparar_embarque(con: psycopg.Connection) -> None:
             (DESDE,),
         ).fetchall()
     ]
+    # a repetição FQ (160) é uma linha normal da folha do navio (ref "r<id>"), com a data da análise dela
+    itens += [
+        (f"r{i}", str(navio), d)
+        for i, navio, d in con.execute(
+            """
+            SELECT q.id, e.navio_id, q.data_analise FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id
+            JOIN embarques e ON e.id = ea.embarque_id WHERE q.data_analise >= %s ORDER BY e.navio_id, q.data_analise, q.id
+            """,
+            (DESDE,),
+        ).fetchall()
+    ]
     laudos.distribuir_linhas(con, "embarque-fcoj", itens, EMB.linhas)
 
 
 def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) -> bytes:
     linhas = laudos.linhas_da_pagina(con, pagina_id)
     dados = {
-        str(r[0]): r
+        str(r[0]): (*r, 0)
         for r in con.execute(
             """
             SELECT ea.id, ea.data_embarque, e.linha, e.fase, l.numero,
@@ -371,9 +383,27 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
             LEFT JOIN usuarios u ON u.id = ea.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = ea.registrado_por
             WHERE ea.id = ANY(%s)
             """,
-            ([int(r) for r, _ in linhas],),
+            ([int(r) for r, _ in linhas if r.isdigit()],),
         ).fetchall()
     }
+    # a repetição FQ (160): a mesma linha da amostra, com a data e os resultados da repetição e a Observação "Repetição FQ"
+    for r in con.execute(
+        """
+        SELECT q.id, q.data_analise, e.linha, e.fase, l.numero, ea.numero, n.nome, n.viagem, q.resultados,
+               coalesce(u.nome, cr.usuario), i.codigo,
+               (SELECT string_agg(l2.numero || ' (item ' || i2.codigo || ')', ', ' ORDER BY l2.numero) FROM embarque_loads el
+                JOIN loads l2 ON l2.id = el.load_id JOIN itens i2 ON i2.id = l2.item_id
+                WHERE el.embarque_id = e.id AND el.load_id <> ea.load_id), q.numero
+        FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id JOIN embarques e ON e.id = ea.embarque_id
+        JOIN navios n ON n.id = e.navio_id JOIN loads l ON l.id = ea.load_id JOIN itens i ON i.id = l.item_id
+        LEFT JOIN usuarios u ON u.id = q.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = q.registrado_por
+        WHERE q.id = ANY(%s)
+        """,
+        ([int(r[1:]) for r, _ in linhas if r.startswith("r")],),
+    ).fetchall():
+        # os resultados da repetição ficam em jsonb ({"CT": {"sinal", "valor"}}): viram o mesmo texto do laudo ("<10", "250")
+        textos_rep = {k: repeticoes_fcoj.texto_resultado(v) or "" for k, v in (r[8] or {}).items()}
+        dados[f"r{r[0]}"] = (*r[:8], textos_rep, *r[9:12], r[12])
     celulas, analistas = [], []
     primeiro = dados.get(linhas[0][0]) if linhas else None
     if primeiro:  # Navio (o nome) e Embarque (a viagem), decidido em 25/10
@@ -385,7 +415,7 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
             continue
         cont = d[8] or {}
         # 01/11: no Load, só o load da amostra (o principal); o item e os outros loads da linha e fase vão na Observação
-        obs = "; ".join(t for t in (f"Item {d[10]}" if d[10] else "", f"{d[11]}" if d[11] else "") if t)
+        obs = "; ".join(t for t in (repeticoes_fcoj.observacao(d[12]) if d[12] else "", f"Item {d[10]}" if d[10] else "", f"{d[11]}" if d[11] else "") if t)
         textos = [_br(d[1]), f"{d[2]}/{d[3]}", d[4], f"A{d[5]}", cont.get("CT", ""), cont.get("BL72", ""), cont.get("BL120", ""), obs]
         celulas += [laudos.TABELA_CELULA(EMB, texto or "", n, i, centro=i != 7) for i, texto in enumerate(textos)]
         nome = laudo_esterilizacao.primeiro_nome(d[9]) if d[9] else ""
@@ -395,6 +425,46 @@ def _gerar_embarque(con: psycopg.Connection, pagina_id: int, modelo: bytes | Non
     if texto := nomes_laudo.no_pdf(con, "embarque-fcoj", pagina_id, None, analistas):
         celulas.append(laudos.Celula(texto, 140.0, 560.0, 436.0, 452.0, centro=False, tamanho=12, fixo=True))  # 12 = a letra do rótulo
     return laudos.preencher(modelo, DEMO_EMB, celulas)
+
+
+COLUNAS_DO_EDITOR_EMBARQUE = ("Data da análise", "Linha/Fase", "Load", "Amostra", "C.T 48h", "B.L 72h", "B.L 120h", "Observação")
+
+
+def _editor_embarque(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
+    """Só as Repetições FQ (160) da folha, na ordem do PDF: Editar (data e resultados) e Excluir (Lixeira). As amostras normais
+    seguem sendo excluídas e corrigidas na tela Embarque, como sempre."""
+    ordem = {ref: n for n, (ref, _) in enumerate(laudos.linhas_da_pagina(con, pagina_id))}
+    ids = [int(r[1:]) for r in ordem if r.startswith("r") and r[1:].isdigit()]
+    saida = []
+    for qid, data, linha, fase, load, amostra, nome, viagem, res, item, outros in con.execute(
+        """
+        SELECT q.id, q.data_analise, e.linha, e.fase, l.numero, ea.numero, n.nome, n.viagem, q.resultados, i.codigo,
+               (SELECT string_agg(l2.numero || ' (item ' || i2.codigo || ')', ', ' ORDER BY l2.numero) FROM embarque_loads el
+                JOIN loads l2 ON l2.id = el.load_id JOIN itens i2 ON i2.id = l2.item_id
+                WHERE el.embarque_id = e.id AND el.load_id <> ea.load_id)
+        FROM app.repeticoes_fcoj q JOIN embarque_amostras ea ON ea.id = q.embarque_amostra_id JOIN embarques e ON e.id = ea.embarque_id
+        JOIN navios n ON n.id = e.navio_id JOIN loads l ON l.id = ea.load_id JOIN itens i ON i.id = l.item_id
+        WHERE q.id = ANY(%s)
+        """,
+        (ids,),
+    ).fetchall():
+        res = res or {}
+        obs = "; ".join(t for t in (repeticoes_fcoj.observacao(), f"Item {item}" if item else "", outros or "") if t)
+        saida.append((ordem[f"r{qid}"], laudo_linhas.LinhaDoLaudo(
+            id=qid, tipo="repeticoes_fcoj", campos=["CT", "BL72", "BL120"], data=data,
+            rotulo=f"a repetição FQ da amostra A{amostra} do load {load}",
+            textos=[data.strftime("%d/%m/%Y"), f"{linha}/{fase}", load, f"A{amostra}",
+                    *(repeticoes_fcoj.texto_resultado(res.get(c)) or "" for c in ("CT", "BL72", "BL120")), obs],
+        )))
+    return [l for _, l in sorted(saida, key=lambda x: x[0])]
+
+
+# O "Editar" abre só os resultados (índices = COLUNAS_DO_EDITOR_EMBARQUE); a data é o "Mudar data"
+CAMPOS_DO_EDITOR_EMBARQUE = (
+    laudo_linhas.CampoEditavel(chave="CT", rotulo="C.T 48h", coluna=4, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL72", rotulo="B.L 72h", coluna=5, tipo="resultado"),
+    laudo_linhas.CampoEditavel(chave="BL120", rotulo="B.L 120h", coluna=6, tipo="resultado"),
+)
 
 
 # --- Contra-amostra – Embarque: uma folha por caixa de navio (28 linhas) e o navio na Observação ------------------------
@@ -525,7 +595,12 @@ for _nome, _titulo, _tabela, _gerar, _preparar, _aceitar in (
             editor=laudo_linhas.EditorDeLinhas(
                 tipo="testes", colunas=("Amostra", "Data da análise", "Campos positivos", "Howard"), listar=_editor_howard,
                 exclusao="tira o Howard do laudo e manda o registro dele para a Lixeira; a composta volta a esperar o Howard",
-            ) if _nome == "howard" else None,
+            ) if _nome == "howard" else laudo_linhas.EditorDeLinhas(
+                tipo="embarque_amostras", colunas=COLUNAS_DO_EDITOR_EMBARQUE, listar=_editor_embarque,
+                campos=CAMPOS_DO_EDITOR_EMBARQUE, converter=_converter_resultado_embarque,
+                exclusao="tira a repetição do laudo e manda o registro dela para a Lixeira (volta em 30 dias)",
+                vazio="Esta folha não tem Repetição FQ. As amostras normais se corrigem e se excluem na tela Embarque.",
+            ) if _nome == "embarque-fcoj" else None,
             nome=_nome, titulo=_titulo, modelo=_nome, capacidade=_tabela.linhas, contar_sql=laudos.CONTAR_LINHAS,
             # o Howard não leva o traço ao finalizar (pedido de 01/11): os blocos dele são fixos, não linhas vazias
             gerar=_gerar, aceitar_modelo=_aceitar, preparar=_preparar, traco=None if _nome == "howard" else _tabela,

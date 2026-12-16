@@ -138,4 +138,45 @@ describe("Editar linhas do laudo", () => {
     await screen.findByRole("region", { name: "Linhas da folha" });
     expect(screen.queryByRole("button", { name: /Editar os campos/ })).not.toBeInTheDocument();
   });
+
+  it("a Repetição FQ tem o mesmo número do lote: o tipo da linha vai na data, nos campos e no Excluir, e o Editar só abre os resultados", async () => {
+    const campos = [
+      { chave: "lote", rotulo: "Lote", coluna: 3, tipo: "texto" },
+      { chave: "CT", rotulo: "C.T 48h", coluna: 5, tipo: "resultado" },
+      { chave: "BL72", rotulo: "B.L 72h", coluna: 6, tipo: "resultado" },
+    ];
+    const l = lista([{ id: 1, data: "2026-11-26", lote: "2" }, { id: 1, data: "2026-11-26", lote: "2" }]);
+    l.tipo = "recebimento_lotes";
+    Object.assign(l.linhas[1], { tipo: "repeticoes_fcoj", campos: ["CT", "BL72"], rotulo: "a repetição FQ do lote 2 do load 90001" });
+    l.linhas[1].textos[8] = "Repetição FQ";
+    const depois = { ...l, linhas: [l.linhas[0], { ...l.linhas[1], data: "2026-12-01", textos: [...l.linhas[1].textos.slice(0, 4), "01/12/2026", ...l.linhas[1].textos.slice(5)] }] };
+    const api = abrir({
+      "GET /laudos/recebimento-nfc/5/linhas": () => ({ status: 200, corpo: { ...l, campos } }),
+      "PUT /laudos/recebimento-nfc/5/linhas/1/data?tipo=repeticoes_fcoj": () => ({ status: 200, corpo: { ...depois, campos } }),
+      "PUT /laudos/recebimento-nfc/5/linhas/1?tipo=repeticoes_fcoj": () => ({ status: 200, corpo: { ...depois, campos } }),
+      "GET /lixeira/previa?tipo=repeticoes_fcoj&id=1": () => ({ status: 200, corpo: { rotulo: "Repetição FQ", junto: [] } }),
+      "POST /lixeira/excluir": () => ({ status: 201, corpo: { lixeira_id: 9, rotulo: "Repetição FQ", itens: 1 } }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Editar linhas da página 1" }));
+    const regiao = await screen.findByRole("region", { name: "Linhas da folha" });
+    expect(within(regiao).getAllByRole("row")).toHaveLength(3); // as duas linhas têm o id 1 e aparecem as duas
+    // Editar da repetição: só C.T e B.L 72h (o lote é do lote)
+    await userEvent.click(screen.getByRole("button", { name: "Editar os campos de a repetição FQ do lote 2 do load 90001" }));
+    const form = await screen.findByRole("form", { name: "Editar os campos de a repetição FQ do lote 2 do load 90001" });
+    expect(within(form).queryByLabelText("Lote")).not.toBeInTheDocument();
+    const ct = within(form).getByLabelText("C.T 48h");
+    await userEvent.clear(ct);
+    await userEvent.type(ct, "250");
+    await userEvent.click(within(form).getByRole("button", { name: "Salvar linha" }));
+    expect(api.chamadas.find((c) => c.rota === "PUT /laudos/recebimento-nfc/5/linhas/1?tipo=repeticoes_fcoj")?.corpo).toEqual({ campos: { CT: "250" } });
+    // Mudar data da repetição
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar a data da análise de a repetição FQ do lote 2 do load 90001" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar data" }));
+    expect(api.vezes("PUT /laudos/recebimento-nfc/5/linhas/1/data?tipo=repeticoes_fcoj")).toBe(1);
+    // Excluir da repetição: manda o tipo dela, não o do lote
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir a repetição FQ do lote 2 do load 90001" }));
+    const aviso = await screen.findByRole("group", { name: /Confirmar exclusão/ });
+    await userEvent.click(within(aviso).getByRole("button", { name: "Excluir" }));
+    expect(api.chamadas.find((c) => c.rota === "POST /lixeira/excluir")?.corpo).toEqual({ tipo: "repeticoes_fcoj", id: 1 });
+  });
 });

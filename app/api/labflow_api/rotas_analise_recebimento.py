@@ -13,11 +13,11 @@ from typing import Literal
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
-from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, rotas_turno
+from labflow_api import laudo_esterilizacao, laudo_linhas, laudos, nomes_laudo, repeticoes_fcoj, rotas_turno
 from labflow_api.dependencias import PessoaLogada, obter_conexao
 from labflow_api.permissoes import exigir
 from labflow_api.rotas_admin import _recusa_do_banco
@@ -129,11 +129,17 @@ class Painel(BaseModel):
 
 
 PENDENTES_SQL = """
-SELECT r.id, l.numero, r.lote, a.cod, r.data_recebimento + a.dias AS prevista
+SELECT r.id, l.numero, r.lote, a.cod, r.data_recebimento + a.dias AS prevista, false AS repeticao
 FROM recebimento_lotes r JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
 CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)  -- libera: P33, B.L 72h com o C.T
 WHERE i.codigo <> '129' AND r.data_recebimento + a.libera <= %(hoje)s  -- sem janela: a mesma conta do Início
   AND NOT EXISTS (SELECT 1 FROM contagens c WHERE c.recebimento_lote_id = r.id AND c.analise = a.cod)
+UNION ALL  -- a Repetição FQ (160) conta como uma amostra normal: mesmo prazo, a partir da data da análise dela
+SELECT q.id, l.numero, r.lote, a.cod, q.data_analise + a.dias, true
+FROM app.repeticoes_fcoj q JOIN recebimento_lotes r ON r.id = q.recebimento_lote_id
+JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id
+CROSS JOIN (VALUES ('CT', 2, 2), ('BL72', 3, 2), ('BL120', 5, 5)) AS a(cod, dias, libera)
+WHERE i.codigo <> '129' AND q.data_analise + a.libera <= %(hoje)s AND NOT (q.resultados ? a.cod)
 """
 
 
@@ -142,13 +148,25 @@ def painel(pessoa: PessoaLogada = Depends(exigir("ver_paginas")), con: psycopg.C
     """O essencial: o que está atrasado e o que vence hoje (por análise, com os loads e lotes) e o não ok por fábrica."""
     hoje = _hoje(con)
     grupos: dict[tuple[str, str], dict[str, list[int]]] = {}
-    for _, load, lote, cod, prevista in con.execute(PENDENTES_SQL, {"hoje": hoje}):
+    reps: dict[tuple[str, str], dict[str, list[int]]] = {}  # as Repetições FQ: contam como amostra e aparecem à parte no texto
+    for _, load, lote, cod, prevista, repeticao in con.execute(PENDENTES_SQL, {"hoje": hoje}):
         situacao = "Atrasado" if prevista < hoje else "Para hoje"
-        grupos.setdefault((cod, situacao), {}).setdefault(load, []).append(lote)
+        grupos.setdefault((cod, situacao), {})
+        (reps if repeticao else grupos).setdefault((cod, situacao), {}).setdefault(load, []).append(lote)
+    for chave, loads in reps.items():
+        for load in loads:
+            grupos[chave].setdefault(load, [])
+
+    def _texto_do_load(chave: tuple[str, str], load: str, lotes: list[int]) -> str:
+        r = reps.get(chave, {}).get(load)
+        partes = [p for p in (_faixas(lotes), f"repetição FQ do {_faixas(r)}" if r else "") if p]
+        return f"L {load} ({'; '.join(partes)})"
+
     hoje_lista = [
         GrupoDeHoje(
-            analise=ANALISES[cod], situacao=situacao, n=sum(len(v) for v in loads.values()),
-            loads=", ".join(f"L {load} ({_faixas(lotes)})" for load, lotes in sorted(loads.items())),
+            analise=ANALISES[cod], situacao=situacao,
+            n=sum(len(v) for v in loads.values()) + sum(len(v) for v in reps.get((cod, situacao), {}).values()),
+            loads=", ".join(_texto_do_load((cod, situacao), load, lotes) for load, lotes in sorted(loads.items())),
         )
         for (cod, situacao), loads in sorted(grupos.items(), key=lambda g: (g[0][1] != "Atrasado", list(ANALISES).index(g[0][0])))
     ]
@@ -223,6 +241,8 @@ class LoteDoRecebimento(BaseModel):
     bl72: Leitura
     bl120: Leitura
     situacao: Literal["Não ok", "Atrasado", "Para hoje", "No prazo", "Ok"]
+    repeticao: int = 0  # 0 = o lote; 1, 2... = a repetição FQ (160); nela `recebido_em` é a data da análise da repetição
+    repeticao_id: int | None = None  # app.repeticoes_fcoj.id (lançar o resultado da repetição usa este, não o `id`)
 
 
 class Resultados(BaseModel):
@@ -251,6 +271,35 @@ def _texto(c: dict | None) -> str | None:
     return ("" if c["sinal"] == "=" else c["sinal"]) + numero
 
 
+def _lote_da_linha(
+    hoje: date, id_: int, load: str, item: str, fab: str | None, lote: int, recebido: date, contagens: dict | None,
+    repeticao_id: int | None = None, repeticao: int = 0,
+) -> LoteDoRecebimento:
+    contagens = contagens or {}
+    leituras = {}
+    for cod in ANALISES:
+        c = contagens.get(cod)
+        nao_ok = bool(c) and c["sinal"] != "<" and float(c["valor"]) >= LIMITE[cod]
+        leituras[cod] = Leitura(resultado=_texto(c), nao_ok=nao_ok, prevista=recebido + timedelta(days=PRAZO[cod]),
+                                liberada=recebido + timedelta(days=LIBERA[cod]))
+    pendentes = [l for l in leituras.values() if l.resultado is None]
+    if any(l.nao_ok for l in leituras.values()):
+        situacao = "Não ok"
+    elif any(l.prevista < hoje for l in pendentes):
+        situacao = "Atrasado"
+    elif any(l.liberada <= hoje for l in pendentes):
+        situacao = "Para hoje"
+    elif pendentes:
+        situacao = "No prazo"
+    else:
+        situacao = "Ok"
+    return LoteDoRecebimento(
+        id=id_, load=load, item=item, fabrica=fab, lote=lote, recebido_em=recebido,
+        ct=leituras["CT"], bl72=leituras["BL72"], bl120=leituras["BL120"], situacao=situacao,
+        repeticao=repeticao, repeticao_id=repeticao_id,
+    )
+
+
 @roteador.get("/resultados", response_model=Resultados)
 def resultados(
     busca: str = Query(default="", max_length=30),
@@ -268,33 +317,48 @@ def resultados(
         RESULTADOS_SQL,
         {"desde": hoje - timedelta(days=dias), "busca": termo, "parecido": f"%{termo}%", "fabrica": ",".join(f.strip() for f in fabrica.upper().split(",") if f.strip())},
     ):
-        contagens = contagens or {}
-        leituras = {}
-        for cod in ANALISES:
-            c = contagens.get(cod)
-            nao_ok = bool(c) and c["sinal"] != "<" and float(c["valor"]) >= LIMITE[cod]
-            leituras[cod] = Leitura(resultado=_texto(c), nao_ok=nao_ok, prevista=recebido + timedelta(days=PRAZO[cod]),
-                                    liberada=recebido + timedelta(days=LIBERA[cod]))
-        pendentes = [l for l in leituras.values() if l.resultado is None]
-        if any(l.nao_ok for l in leituras.values()):
-            situacao = "Não ok"
-        elif any(l.prevista < hoje for l in pendentes):
-            situacao = "Atrasado"
-        elif any(l.liberada <= hoje for l in pendentes):
-            situacao = "Para hoje"
-        elif pendentes:
-            situacao = "No prazo"
-        else:
-            situacao = "Ok"
-        if so_pendentes and situacao in ("Ok", "No prazo"):
+        linha = _lote_da_linha(hoje, id_, load, item, fab, lote, recebido, contagens)
+        if so_pendentes and linha.situacao in ("Ok", "No prazo"):
             continue
-        lotes.append(
-            LoteDoRecebimento(
-                id=id_, load=load, item=item, fabrica=fab, lote=lote, recebido_em=recebido,
-                ct=leituras["CT"], bl72=leituras["BL72"], bl120=leituras["BL120"], situacao=situacao,
-            )
-        )
+        lotes.append(linha)
     return Resultados(lotes=lotes, total=len(lotes))
+
+
+REPETICOES_SQL = """
+SELECT r.id, l.numero, i.codigo, f.nome, r.lote, q.data_analise, q.resultados, q.id, q.numero
+FROM app.repeticoes_fcoj q JOIN recebimento_lotes r ON r.id = q.recebimento_lote_id
+JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
+WHERE i.codigo <> '129' AND q.data_analise >= %(desde)s
+  AND (%(busca)s = '' OR l.numero ILIKE %(parecido)s OR f.nome ILIKE %(parecido)s OR i.codigo = %(busca)s)
+  AND (%(fabrica)s = '' OR f.nome = ANY(string_to_array(%(fabrica)s, ',')))
+ORDER BY q.data_analise DESC, l.numero, r.lote, q.numero
+LIMIT 400
+"""
+
+
+@roteador.get("/repeticoes", response_model=list[LoteDoRecebimento])
+def repeticoes(
+    busca: str = Query(default="", max_length=30),
+    fabrica: str = Query(default="", max_length=60),
+    so_pendentes: bool = Query(default=False),
+    dias: int = Query(default=30, ge=1, le=365),
+    pessoa: PessoaLogada = Depends(exigir("ver_paginas")),
+    con: psycopg.Connection = Depends(obter_conexao),
+) -> list[LoteDoRecebimento]:
+    """As repetições FQ (160) no mesmo formato do lote, para a tela de lançar resultado. Fica à parte de /resultados: o resto
+    do app (painel, listas de hoje) não conta repetição."""
+    hoje = _hoje(con)
+    termo = busca.strip()
+    saida = []
+    for id_, load, item, fab, lote, data, resultados_, rep_id, numero in con.execute(
+        REPETICOES_SQL,
+        {"desde": hoje - timedelta(days=dias), "busca": termo, "parecido": f"%{termo}%", "fabrica": ",".join(f.strip() for f in fabrica.upper().split(",") if f.strip())},
+    ):
+        linha = _lote_da_linha(hoje, id_, load, item, fab, lote, data, resultados_, rep_id, numero)
+        if so_pendentes and linha.situacao in ("Ok", "No prazo"):
+            continue
+        saida.append(linha)
+    return saida
 
 
 # --- registrar e lançar (as funções da 040) ---------------------------------------------------------------------------
@@ -426,8 +490,15 @@ def dispensar_pulo(
 
 
 class ItemLancado(BaseModel):
-    recebimento_lote_id: int
+    recebimento_lote_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    repeticao_id: int | None = Field(default=None, ge=1, le=2_000_000_000)  # a repetição FQ (160): no lugar do lote
     resultado: str = Field(max_length=12)
+
+    @model_validator(mode="after")
+    def _um_so(self) -> "ItemLancado":
+        if (self.recebimento_lote_id is None) == (self.repeticao_id is None):
+            raise ValueError("Diga o lote ou a repetição, um dos dois.")
+        return self
 
 
 class Lancamento(BaseModel):
@@ -440,12 +511,56 @@ class Lancamento(BaseModel):
 def lancar(
     pedido: Lancamento, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
 ) -> Resposta:
-    itens = []
+    itens, repeticoes_ = [], []
     for i in pedido.itens:
         sinal, valor = _resultado_ufc(i.resultado)
-        itens.append({"recebimento_lote_id": i.recebimento_lote_id, "sinal": sinal, "valor": valor})
-    r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
-    return Resposta(ok=r["ok"], previa=r["previa"], texto=r["texto"], gravados=r.get("gravados", 0), alarmes=r.get("alarmes", 0))
+        if i.repeticao_id is not None:
+            repeticoes_.append((i.repeticao_id, sinal, valor))
+        else:
+            itens.append({"recebimento_lote_id": i.recebimento_lote_id, "sinal": sinal, "valor": valor})
+    with con.transaction():  # lote e repetição no mesmo pedido: tudo ou nada
+        textos, gravados, alarmes = [], 0, 0
+        if itens:
+            r = _chamar(con, "SELECT lancar_contagem(%s, %s, %s, %s)", (pessoa.usuario_id, pedido.analise, Jsonb(itens), pedido.previa))
+            textos.append(r["texto"])
+            gravados, alarmes = r.get("gravados", 0), r.get("alarmes", 0)
+        for rep_id, sinal, valor in repeticoes_:
+            r = _chamar(con, "SELECT lancar_repeticao_fcoj(%s::bigint, %s::bigint, %s::text, %s::text, %s::numeric, %s::boolean)", (pessoa.usuario_id, rep_id, pedido.analise, sinal, valor, pedido.previa))
+            textos.append(r["texto"])
+            gravados += 0 if pedido.previa else 1
+            alarmes += 1 if r.get("alarme") and not pedido.previa else 0
+    return Resposta(ok=True, previa=pedido.previa, texto=" ".join(textos), gravados=gravados, alarmes=alarmes)
+
+
+# --- repetição FQ (160): a amostra já registrada que é refeita ------------------------------------------------------------
+
+
+class PedidoDeRepeticao(BaseModel):
+    load: str = Field(max_length=10)
+    item: str = Field(max_length=10)
+    lotes: str = Field(max_length=200)  # os lotes já recebidos que serão repetidos: "7" ou "3-4"
+    data: date  # a data da análise da repetição (sai na coluna "Data da análise" do laudo)
+    previa: bool = True
+
+
+class RespostaDeRepeticao(BaseModel):
+    ok: bool
+    previa: bool
+    texto: str
+    criadas: int = 0
+
+
+@roteador.post("/repeticao", response_model=RespostaDeRepeticao)
+def criar_repeticao(
+    pedido: PedidoDeRepeticao, pessoa: PessoaLogada = Depends(exigir("registrar_analise")), con: psycopg.Connection = Depends(obter_conexao)
+) -> RespostaDeRepeticao:
+    """"Criar repetição" do Registrar: o lote já recebido ganha uma linha nova no laudo, com "Repetição FQ" na Observação e resultados
+    próprios (função criar_repeticao_recebimento, 160). A repetição não entra em composta e não muda o lote."""
+    if pedido.data > _hoje(con):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A data da repetição não pode ser depois de hoje.")
+    r = _chamar(con, "SELECT criar_repeticao_recebimento(%s, %s, %s, %s, %s, %s)",
+                (pessoa.usuario_id, pedido.load, pedido.item, _lotes(pedido.lotes), pedido.data, pedido.previa))
+    return RespostaDeRepeticao(ok=r["ok"], previa=r["previa"], texto=r["texto"], criadas=len(r.get("criadas", [])))
 
 
 # --- compostas (a função criar_compostas da 043, PB13; permissão na 069) ----------------------------------------------
@@ -677,6 +792,12 @@ def lotes_que_faltam(lotes: list[int]) -> list[int]:
 
 
 def distribuir_lotes(con: psycopg.Connection, desde: date | None = None) -> None:
+    """Põe nas folhas os lotes (e depois as repetições FQ) que ainda não têm linha."""
+    _distribuir_lotes_novos(con, desde)
+    _distribuir_repeticoes(con)
+
+
+def _distribuir_lotes_novos(con: psycopg.Connection, desde: date | None = None) -> None:
     """Põe nas folhas os lotes que ainda não têm linha. Trava para duas telas não dividirem uma vaga.
 
     Regra do Danyllo (29/11): cada dia de registro tem a(s) sua(s) folha(s); nunca duas datas na mesma folha. O mesmo dia
@@ -702,7 +823,9 @@ def distribuir_lotes(con: psycopg.Connection, desde: date | None = None) -> None
     folhas: dict[int, list] = {}  # folhas abertas: id -> [linhas usadas, dia da folha (None = vazia)]
     for pagina_id, usadas, primeiro, ultimo in con.execute(
         """
-        SELECT p.id, count(r.id), min(r.data_recebimento), max(r.data_recebimento)
+        SELECT p.id, count(r.id) + (SELECT count(*) FROM app.repeticoes_fcoj q WHERE q.pagina_id = p.id),
+               LEAST(min(r.data_recebimento), (SELECT min(q.data_analise) FROM app.repeticoes_fcoj q WHERE q.pagina_id = p.id)),
+               GREATEST(max(r.data_recebimento), (SELECT max(q.data_analise) FROM app.repeticoes_fcoj q WHERE q.pagina_id = p.id))
         FROM app.paginas_laudo p LEFT JOIN app.recebimento_laudo x ON x.pagina_id = p.id
         LEFT JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
         WHERE p.laudo = %s AND p.impresso_em IS NULL AND p.excluida_em IS NULL GROUP BY p.id ORDER BY p.id
@@ -753,27 +876,60 @@ def distribuir_lotes(con: psycopg.Connection, desde: date | None = None) -> None
         da_load[(load_id, dia)] = destinos[0]
 
 
+def _distribuir_repeticoes(con: psycopg.Connection) -> None:
+    """Põe numa folha ABERTA cada repetição FQ que ainda não tem lugar (a folha finalizada nunca ganha linha). Mesma regra do dia:
+    a folha do mesmo dia da análise, com vaga; sem nenhuma, abre outra. Roda depois dos lotes (a trava já foi tomada)."""
+    for rep_id, dia in con.execute(
+        "SELECT id, data_analise FROM app.repeticoes_fcoj WHERE recebimento_lote_id IS NOT NULL AND pagina_id IS NULL ORDER BY data_analise, id"
+    ).fetchall():
+        achada = con.execute(
+            """
+            SELECT p.id FROM app.paginas_laudo p
+            WHERE p.laudo = %(n)s AND p.impresso_em IS NULL AND p.excluida_em IS NULL
+              AND (SELECT count(*) FROM app.recebimento_laudo x WHERE x.pagina_id = p.id)
+                  + (SELECT count(*) FROM app.repeticoes_fcoj q WHERE q.pagina_id = p.id) < %(cap)s
+              AND NOT EXISTS (SELECT 1 FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
+                              WHERE x.pagina_id = p.id AND r.data_recebimento <> %(dia)s)
+              AND NOT EXISTS (SELECT 1 FROM app.repeticoes_fcoj q WHERE q.pagina_id = p.id AND q.data_analise <> %(dia)s)
+            ORDER BY p.id LIMIT 1
+            """,
+            {"n": NOME_DO_LAUDO, "cap": TABELA.linhas, "dia": dia},
+        ).fetchone()
+        pagina_id = achada[0] if achada else con.execute("INSERT INTO app.paginas_laudo (laudo) VALUES (%s) RETURNING id", (NOME_DO_LAUDO,)).fetchone()[0]
+        con.execute("UPDATE app.repeticoes_fcoj SET pagina_id = %s WHERE id = %s", (pagina_id, rep_id))
+
+
 def _ordem_fcoj(aberta: bool) -> str:
     """Folha em preenchimento: pela data da análise e, no empate, pela ordem de registro (11/12). Finalizada: a de antes."""
-    return "r.data_recebimento, x.incluido_em, l.numero, r.lote, r.id" if aberta else "x.incluido_em, r.data_recebimento, l.numero, r.lote"
+    return "b.data, b.incluido_em, l.numero, b.lote, b.rep_n, b.rid" if aberta else "b.incluido_em, b.data, l.numero, b.lote, b.rep_n"
 
 
 def _linhas_fcoj(con: psycopg.Connection, pagina_id: int) -> list[dict]:
-    """As linhas da folha do FCOJ, na ordem do PDF (a mesma da tela "Editar linhas"). `primeira` = primeira linha do load na folha:
-    só nela o PDF escreve Load, Fábrica, Item, as caixas e o aviso de lote faltante."""
+    """As linhas da folha do FCOJ, na ordem do PDF (a mesma da tela "Editar linhas"): os lotes e as repetições FQ (160), que são linhas
+    normais com resultados próprios e "Repetição FQ" na Observação. `primeira` = primeira linha do load na folha: só nela o PDF escreve
+    Load, Fábrica e Item; as caixas e o aviso de lote faltante saem na primeira linha de lote (não de repetição) de cada load."""
     linhas = con.execute(
         """
-        SELECT l.id, l.numero, f.nome, i.codigo, r.lote, r.data_recebimento,
-               (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', c.valor))
-                FROM contagens c WHERE c.recebimento_lote_id = r.id),
+        WITH b AS (
+            SELECT r.id AS rid, NULL::bigint AS rep_id, 0 AS rep_n, r.load_id, r.lote, r.data_recebimento AS data, x.incluido_em,
+                   r.registrado_por, (SELECT jsonb_object_agg(c.analise, jsonb_build_object('sinal', c.sinal, 'valor', c.valor))
+                                      FROM contagens c WHERE c.recebimento_lote_id = r.id) AS leituras
+            FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id WHERE x.pagina_id = %(p)s
+            UNION ALL
+            SELECT r.id, q.id, q.numero, r.load_id, r.lote, q.data_analise,
+                   coalesce(xl.incluido_em, q.registrado_em),  -- na ordem de registro do lote: a repetição sai logo depois dele
+                   q.registrado_por, q.resultados
+            FROM app.repeticoes_fcoj q JOIN recebimento_lotes r ON r.id = q.recebimento_lote_id
+            LEFT JOIN app.recebimento_laudo xl ON xl.recebimento_lote_id = r.id WHERE q.pagina_id = %(p)s
+        )
+        SELECT l.id, l.numero, f.nome, i.codigo, b.lote, b.data, b.leituras,
                (SELECT array_agg(r2.lote) FROM recebimento_lotes r2 WHERE r2.load_id = l.id),
-               coalesce(u.nome, cr.usuario), r.id
-        FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
-        JOIN loads l ON l.id = r.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
-        LEFT JOIN usuarios u ON u.id = r.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = r.registrado_por
-        WHERE x.pagina_id = %s ORDER BY """ + _ordem_fcoj(laudos.folha_aberta(con, pagina_id)) + """
+               coalesce(u.nome, cr.usuario), b.rid, b.rep_id, b.rep_n
+        FROM b JOIN loads l ON l.id = b.load_id JOIN itens i ON i.id = l.item_id LEFT JOIN fabricas f ON f.id = l.fabrica_id
+        LEFT JOIN usuarios u ON u.id = b.registrado_por LEFT JOIN app.credenciais cr ON cr.usuario_id = b.registrado_por
+        ORDER BY """ + _ordem_fcoj(laudos.folha_aberta(con, pagina_id)) + """
         """,
-        (pagina_id,),
+        {"p": pagina_id},
     ).fetchall()
     caixas: dict[int, list[int]] = {}  # load -> caixas do arquivo de contra-amostra (ainda em uso), sai uma vez na Observação
     for load_id, caixa in con.execute(
@@ -781,15 +937,20 @@ def _linhas_fcoj(con: psycopg.Connection, pagina_id: int) -> list[dict]:
         ([l[0] for l in linhas],),
     ):
         caixas.setdefault(load_id, []).append(caixa)
-    saida, anterior = [], None
-    for load_id, load, fab, item, lote, recebido, leituras, todos, quem, rid in linhas:
+    saida, anterior, com_aviso = [], None, set()
+    for load_id, load, fab, item, lote, recebido, leituras, todos, quem, rid, rep_id, rep_n in linhas:
         primeira = load_id != anterior
-        faltam = lotes_que_faltam(todos or []) if primeira else []
+        notas = load_id not in com_aviso and not rep_id  # o "CX" e o "*" ficam na primeira linha de LOTE do load na folha
+        faltam = lotes_que_faltam(todos or []) if notas else []
         obs = " · ".join(t for t in (
-            ("CX: " + ", ".join(map(str, caixas[load_id]))) if primeira and load_id in caixas else "",  # caixa: uma vez por load
+            repeticoes_fcoj.observacao(rep_n) if rep_id else "",
+            ("CX: " + ", ".join(map(str, caixas[load_id]))) if notas and load_id in caixas else "",  # caixa: uma vez por load
             ("* " + ", ".join(map(str, faltam))) if faltam else "",  # * = lote faltante
         ) if t)
-        saida.append(dict(id=rid, load=load, fab=fab or "", item=item, lote=lote, recebido=recebido, leituras=leituras or {}, obs=obs, primeira=primeira, quem=quem))
+        if notas:
+            com_aviso.add(load_id)
+        saida.append(dict(id=rid, load=load, fab=fab or "", item=item, lote=lote, recebido=recebido, leituras=leituras or {}, obs=obs,
+                          primeira=primeira, quem=quem, repeticao_id=rep_id))
         anterior = load_id
     return saida
 
@@ -799,9 +960,11 @@ def _gerar_laudo(con: psycopg.Connection, pagina_id: int, modelo: bytes | None) 
     for n, d in enumerate(_linhas_fcoj(con, pagina_id)):
         primeira, recebido = d["primeira"], d["recebido"]
         textos = [
-            d["load"] if primeira else "", d["fab"] if primeira else "", d["item"] if primeira else "",
+            # a repetição FQ é uma linha completa: Load, Fábrica, Item e data sempre (como no papel), e a Observação "Repetição FQ"
+            d["load"] if primeira or d["repeticao_id"] else "", d["fab"] if primeira or d["repeticao_id"] else "",
+            d["item"] if primeira or d["repeticao_id"] else "",
             str(d["lote"]),
-            recebido.strftime("%d.%m.%y") if primeira or recebido != anterior else "",
+            recebido.strftime("%d.%m.%y") if primeira or d["repeticao_id"] or recebido != anterior else "",
             *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES),
             d["obs"],
         ]
@@ -822,14 +985,22 @@ COLUNAS_DO_EDITOR = ("Load", "Fábrica", "Item", "Lote", "Data da análise", "C.
 
 
 def _editor_fcoj(con: psycopg.Connection, pagina_id: int) -> list[laudo_linhas.LinhaDoLaudo]:
-    return [
-        laudo_linhas.LinhaDoLaudo(
-            id=d["id"], data=d["recebido"], rotulo=f"o lote {d['lote']} do load {d['load']}",
-            textos=[d["load"], d["fab"], d["item"], str(d["lote"]), d["recebido"].strftime("%d/%m/%Y"),
-                    *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES), d["obs"]],
-        )
-        for d in _linhas_fcoj(con, pagina_id)
-    ]
+    saida = []
+    for d in _linhas_fcoj(con, pagina_id):
+        textos = [d["load"], d["fab"], d["item"], str(d["lote"]), d["recebido"].strftime("%d/%m/%Y"),
+                  *(_texto(d["leituras"].get(cod)) or "" for cod in ANALISES), d["obs"]]
+        if d["repeticao_id"]:
+            # a Repetição FQ (160) é uma linha como as outras: Editar (data e resultados) e Excluir (Lixeira). Load, fábrica, item e lote
+            # são do lote dela (se mudam, mudam no lote): por isso só os resultados abrem no Editar
+            saida.append(laudo_linhas.LinhaDoLaudo(
+                id=d["repeticao_id"], tipo="repeticoes_fcoj", campos=["CT", "BL72", "BL120"], data=d["recebido"],
+                rotulo=f"a repetição FQ do lote {d['lote']} do load {d['load']}", textos=textos,
+            ))
+        else:
+            saida.append(laudo_linhas.LinhaDoLaudo(
+                id=d["id"], data=d["recebido"], rotulo=f"o lote {d['lote']} do load {d['load']}", textos=textos,
+            ))
+    return saida
 
 
 # Campos que o botão "Editar" da linha abre (índices = COLUNAS_DO_EDITOR). Load, item e fábrica valem para o load inteiro
@@ -870,8 +1041,13 @@ laudos.registrar(
         ),
         nome=NOME_DO_LAUDO, titulo="Recebimento de FCOJ", modelo=NOME_DO_LAUDO, capacidade=TABELA.linhas,
         contar_sql="""
-            SELECT count(*), min(r.data_recebimento), max(r.data_recebimento)
-            FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id WHERE x.pagina_id = %s
+            WITH pg AS (SELECT %s::bigint AS id)
+            SELECT count(*), min(d), max(d) FROM (
+                SELECT r.data_recebimento AS d FROM app.recebimento_laudo x JOIN recebimento_lotes r ON r.id = x.recebimento_lote_id
+                WHERE x.pagina_id = (SELECT id FROM pg)
+                UNION ALL
+                SELECT q.data_analise FROM app.repeticoes_fcoj q WHERE q.pagina_id = (SELECT id FROM pg)
+            ) t
         """,
         gerar=_gerar_laudo, aceitar_modelo=modelo_deitado_valido, preparar=distribuir_lotes, traco=TABELA,
     )
