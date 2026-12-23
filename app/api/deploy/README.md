@@ -1,5 +1,7 @@
 # Subir a API do app no servidor de demonstração (APP-011)
 
+> **23/12/2026: servidor de demonstração desligado.** A fase de teste terminou e o LabFlow saiu do VPS. A API pelo Tailscale não está mais no ar. O passo a passo vale para um servidor novo.
+
 Spec: [06 — API e autenticação](../../../docs/specs/lims/06-api-e-auth.md), "Arquitetura". Fase de testes: **só o Danyllo**, pelo **Tailscale** (rede privada). Nada fica exposto na internet.
 
 ## Como fica

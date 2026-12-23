@@ -5,7 +5,7 @@
 
 **Automação de laboratório de microbiologia pelo WhatsApp e por um app web.** O analista manda uma mensagem (no formato do comando ou do jeito que falaria) ou lança o resultado no app, e o LabFlow registra coletas, análises e resultados num banco PostgreSQL, calcula todos os prazos de leitura, mostra as pendências do dia, gera os laudos e monta sozinho o **relatório diário de microbiologia**.
 
-Projeto pessoal que une biomedicina e automação: o problema vem da rotina real de um laboratório de controle de qualidade de suco. Roda num servidor de demonstração, sempre com **dados fictícios**.
+Projeto pessoal que une biomedicina e automação: o problema vem da rotina real de um laboratório de controle de qualidade de suco. O bot e o app rodaram num servidor de demonstração de setembro a dezembro de 2026, com **dados fictícios**; hoje o que está em uso é a **versão Lite**.
 
 **O app do laboratório em 90 segundos**
 
@@ -293,7 +293,7 @@ PostgreSQL · SQL (funções, views, migrations) · Python · FastAPI · React �
 
 ## Dados e privacidade
 
-Nenhum dado real de empresa é usado. Tanques, loads, navios, nomes e telefones nos testes e na documentação são fictícios. O servidor atual é de demonstração; o uso com dados reais será na infraestrutura da empresa, com a TI, e depende de adequação à LGPD (base legal, controle de acesso e retenção dos dados).
+Nenhum dado real de empresa é usado. Tanques, loads, navios, nomes e telefones nos testes e na documentação são fictícios. O servidor de demonstração foi desligado em 23/12/2026, no fim da fase de teste; o uso com dados reais será na infraestrutura da empresa, com a TI, e depende de adequação à LGPD (base legal, controle de acesso e retenção dos dados).
 
 ## Autor
 

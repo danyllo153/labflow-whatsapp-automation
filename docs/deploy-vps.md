@@ -1,5 +1,7 @@
 # Deploy no VPS
 
+> **23/12/2026: servidor de demonstração desligado.** A fase de teste terminou e o LabFlow saiu do VPS. Este documento fica como registro de como o deploy foi feito e modelo para um servidor novo.
+
 Este documento descreve a migração do LabFlow de uma stack Docker local
 (no PC) para uma stack própria e isolada rodando num VPS Linux
 compartilhado, cedido por um amigo administrador do servidor. Cobre a
