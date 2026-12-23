@@ -624,6 +624,8 @@ documentados em `docs/troubleshooting.md`.
 
 ## Infraestrutura de deploy (VPS)
 
+> **Desligada em 23/12/2026**, no fim da fase de teste. A seção fica como registro.
+
 A partir de 21/09/2026, o LabFlow deixou de rodar em Docker local e passou
 a rodar numa stack própria e isolada num VPS Linux compartilhado (cedido
 por um administrador externo, que também hospeda outros serviços dele no

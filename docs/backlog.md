@@ -4,6 +4,7 @@
 > Legenda: 🤖 bot · 📱 app · 🧪 teste ao vivo · 🛠️ infra e piloto · 🎨 portfólio. "(precisa do Danyllo)" = depende de decisão, foto ou ação dele.
 
 ## ▶ Próximos passos (arrumado em 05/11/2026) — retomar daqui
+> **23/12/2026:** servidor de demonstração desligado (fim da fase de teste). Itens abertos do bot, do Tailscale e do Power BI pelo túnel só voltam com um servidor novo; o que está em uso é a versão Lite.
 > **05/11/2026:** sem teste ao vivo nem tarefa de portfólio em aberto; o Lite está com o Henry (design). Em aberto e com o Danyllo: Power BI online com gateway e domínio próprio antes do piloto do app (abaixo).
 > **Estado em 24/10/2026 (tarde):** **v1.4.0 lançada** (23/10). Bot no ar com **263 nós** (`pre79`), banco até a migration **040** do bot e a **064** do app; cargo **Analista** (antes Operador). App com os Marcos 1 a 4, o acabamento visual e os laudos de rastreio no ar. Piloto: por enquanto só o Danyllo testa; dados em dia em lote em 23/10. Detalhe e como publicar: `docs/handoff.md` seção 0 no repositório.
 
@@ -215,7 +216,7 @@
 - [ ] Ajustar o prompt da foto com o que a IA errar nas fotos reais (letra de mão, risco diagonal)
 - [ ] **Regressão do prompt de texto:** repetir só as 14 frases que nunca tiveram resposta em 14/10 (46 de 60 acertadas, 0 erradas), em hora calma; depois apagar o workflow de teste do prompt pela tela do n8n
 - [ ] Ampliar os testes dos nodes `Montar ...` (texto das respostas)
-- [ ] Se as pendências do piloto voltarem a acumular: `C:\Dev\estudos\ia\em-dia-2026-10-23.sql` (ensaio com `-v fim=ROLLBACK`; o `COMMIT` em massa o Danyllo roda no servidor)
+- [x] ~~Se as pendências do piloto voltarem a acumular: `C:\Dev\estudos\ia\em-dia-2026-10-23.sql` (ensaio com `-v fim=ROLLBACK`; o `COMMIT` em massa o Danyllo roda no servidor)~~ (cancelado em 23/12/2026: servidor desligado)
 
 ### 📱 App (sessão da nuvem)
 - **LabFlow Lite** (spec 12): o Henry está ajustando o design (05/11); depois: testar o pacote nos PCs da micro (servidor = o PC ligado 24 h, Windows 10), TI com a porta 8000, Henry descompacta no G:; depois: assistente dentro do app e acesso por Wi-Fi
@@ -286,7 +287,8 @@
 - [ ] **Power BI online com gateway** (decidido 16/10, precisa do Danyllo): no desktop, publicar o `.pbip` em "Meu workspace" (conta da faculdade), instalar o gateway em modo pessoal, credenciais do `labflow_leitura` e atualização agendada (até 8/dia); ver pelo app.powerbi.com e pelo app do celular. Não compartilhar nem "Publicar na Web". Na migração para a empresa, apagar o painel e o modelo publicados junto com a limpeza dos dados. **Não salvar** o `.pbip` depois de abrir (o Desktop tira o `$schema` dos arquivos)
 - [ ] **Domínio próprio** antes do piloto do app (precisa do Danyllo)
 - [ ] **Plano pago do Gemini** com teto de gasto (o 503 do plano gratuito oscila) e painel de uso da IA (decisão do Danyllo)
-- [ ] **Cópia do backup para fora do servidor:** semanal para `C:\Dev\backups-labflow` (ou OneDrive) e guardar a mensagem escrita do gestor
+- [x] **Cópia do backup para fora do servidor:** cópia final feita e testada em 23/12/2026, antes de desligar o servidor
+- [ ] Guardar a mensagem escrita do gestor (autorização do piloto)
 - [ ] **Fim do piloto (~13/11/2026):** `fim-do-piloto.sh` e apagar os backups, só com a confirmação do Danyllo
 - [ ] Apagar a branch local antiga `docs/handoff-piloto` (2 commits de 13/10 que nunca viraram PR, superados pelo handoff atual), se não precisar
 - [ ] Arquivar a planilha do Google Sheets quando o plano B (workflow antigo) não for mais necessário

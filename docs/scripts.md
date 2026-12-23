@@ -1,5 +1,7 @@
 # Scripts
 
+> **23/12/2026:** o servidor de demonstração foi desligado. Os scripts que dependem dele (publicação no n8n pelo servidor, túnel do Power BI e backup diário) ficam como modelo para um servidor novo.
+
 ## audit-workflow.py
 
 Arquivo: [`scripts/audit-workflow.py`](../scripts/audit-workflow.py)

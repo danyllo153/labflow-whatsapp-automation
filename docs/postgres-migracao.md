@@ -1,5 +1,7 @@
 # Migração Google Sheets → PostgreSQL (V4)
 
+> **23/12/2026:** o servidor de demonstração, com este banco, foi desligado no fim da fase de teste. O túnel do Power BI não funciona mais. O texto abaixo é o registro da migração.
+
 Plano da migração dos dados do LabFlow da planilha para o Postgres. O
 schema está em [`db/migrations/`](../db/migrations/).
 

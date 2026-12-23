@@ -9,6 +9,8 @@ created: 2026-10-15
 
 **Navegação:** [Índice](index.md) · [App (PWA)](07-app-pwa.md) · [Decisões](10-decisoes.md)
 
+> **23/12/2026:** o servidor de demonstração foi desligado; a API pelo Tailscale não está mais no ar. O app segue em uso na versão Lite ([spec 12](12-versao-lite.md)).
+
 > Leia esta nota **antes de cada tarefa do app** e de novo sempre que estiver em dúvida sobre o que fazer. Se uma tarefa não aparece aqui nem foi pedida pelo Danyllo, **pare e pergunte**. Esta nota fica igual no repositório (`docs/specs/lims/rumo-do-app.md`) e no Obsidian (`05-Specs-LIMS/rumo-do-app.md`).
 
 ## Para onde vamos

@@ -3,7 +3,7 @@
 Leia este arquivo e o `docs/handoff.md` (estado e pendências) antes de propor qualquer coisa.
 
 ## Projeto e jeito de trabalhar
-- Automação de laboratório de microbiologia: WhatsApp → Evolution API → n8n → PostgreSQL (Gemini para frase livre), e o app (FastAPI + React) em `app/`. Portfólio de transição de carreira do Danyllo. Servidor de **demonstração**.
+- Automação de laboratório de microbiologia: WhatsApp → Evolution API → n8n → PostgreSQL (Gemini para frase livre), e o app (FastAPI + React) em `app/`. Portfólio de transição de carreira do Danyllo. O servidor de **demonstração** foi desligado em 23/12/2026: não há servidor no ar; em uso, só a versão Lite.
 - Sempre em **português**, passos curtos, **um comando por vez**, em bloco de código próprio sem `$` nem saída misturada. Ele está aprendendo PostgreSQL, Power BI e n8n: explicar o porquê. Dicas de mercado e portfólio são bem-vindas.
 - **Economia de tokens:** respostas curtas; uma leva de trabalho por PR; conversa nova (`/clear`) depois de cada leva publicada (o estado fica no repositório); imagem só quando algo está errado na tela.
 
@@ -27,6 +27,7 @@ Leia este arquivo e o `docs/handoff.md` (estado e pendências) antes de propor q
 - Branch por mudança; **Conventional Commits** em português (`feat`, `fix`, `docs`, `chore`, `ci`). O Claude commita, faz `git push -u origin <branch>`, abre o PR, confere o CI e **pergunta** se pode aplicar. Nunca editar pelo site; nunca `push --force` (só `--force-with-lease`, avisando).
 - **Revisão antes de mesclar:** depois do CI e antes de perguntar "posso aplicar", rodar a skill `/revisar-pr` (agentes de contexto zerado; só lê e relata; o Danyllo escolhe o que corrigir). Em projeto novo (ex.: imobiliária, com front e back), recriar a skill a partir de `docs/revisao-por-agentes.md`.
 - **Mesclar, taguear e publicar só quando o Danyllo pede**, a cada rodada ("mescle o #N", "aplique", "mescle e publique" vale para as duas coisas). Antes de taguear: `git switch main && git pull` e `git log -1` (Bug 30).
+- **Sem servidor desde 23/12/2026:** não usar `ssh labflow`. As duas regras de publicar abaixo e os comandos com `ssh labflow` ficam como modelo para um servidor novo.
 - **Publicar o app** (pelo `ssh labflow`): `git -C ~/labflow/app-src pull` e conferir o commit; com migration, `~/labflow/backup-db.sh` e aplicar só se houver backup de menos de 30 min; depois o container (`cd ~/labflow/app-src/app/api/deploy`, carregar `~/labflow/.env`, `docker compose -p labflow-app --env-file ~/labflow/.env -f docker-compose.app.yml up -d --build labflow-api`) e conferir `Up`.
 - **Publicar no n8n:** `git pull` na `main`; conferir no servidor que o workflow no ar bate com a `main` (nº de nós e nodes da mudança, cópia do sqlite só leitura) e qual foi o último backup em `~/labflow/backups-n8n`; não bateu, parar e avisar. Depois de publicar (app ou bot): handoff com o que foi ao ar e o backup, no mesmo dia.
 - **`LabFlow.json` em conflito:** nunca à mão. Aplicar o patch da mudança sobre o arquivo da `main` (node mexido pelos dois: `git merge-file`) e rodar os testes.
